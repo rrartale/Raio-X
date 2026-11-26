@@ -208,6 +208,16 @@ export interface InstalledApp {
     "size": number;
     "sizeSource": string;
     "location": string;
+
+    /**
+     * LocationMissing: a pasta de instalação registrada não existe mais.
+     */
+    "locationMissing": boolean;
+
+    /**
+     * Orphan: o desinstalador e a pasta sumiram; só sobrou o registro.
+     */
+    "orphan": boolean;
     "canUninstall": boolean;
     "uninstallNote": string;
     "helpLink": string;

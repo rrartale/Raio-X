@@ -101,9 +101,15 @@ const APPS: T.InstalledApp[] = [
   scope: i % 3 ? "Todos os usuários" : "Usuário atual", arch: i % 4 ? "64 bits" : "32 bits",
   installed: now - (inst as number) * DAY, installedNote: i === 7 ? "Estimada pela criação da pasta do programa" : "",
   updated: upd ? now - (upd as number) * DAY : 0, updatedNote: "", size: (mb as number) * MB, sizeSource: "Informado pelo instalador",
-  location: mb ? "C:\\Program Files\\" + (name as string) : "C:\\Program Files (x86)\\" + (name as string), canUninstall: true, uninstallNote: "", helpLink: "", source: "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall",
+  location: mb ? "C:\\Program Files\\" + (name as string) : "C:\\Program Files (x86)\\" + (name as string), locationMissing: false, orphan: false,
+  canUninstall: true, uninstallNote: "", helpLink: "", source: "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall",
 }));
 APPS.push({ ...APPS[13], id: "sys1", name: "Microsoft.UI.Xaml.2.8", publisher: "Microsoft Corporation", system: true, size: 12 * MB, canUninstall: false, uninstallNote: "Componente do Windows" });
+APPS.push({
+  ...APPS[0], id: "orf1", name: "Editor Antigo", publisher: "Antiga Software", version: "3.2.1", size: 0, installed: now - 3 * DAY, installedNote: "Estimada pela gravação no registro", updated: 0,
+  location: "C:\\Program Files\\Editor Antigo", locationMissing: true, orphan: true, canUninstall: false,
+  uninstallNote: "O desinstalador não existe mais (C:\\Program Files\\Editor Antigo\\Desinstalar.exe). O programa parece ter sido apagado sem passar pelo desinstalador; só sobrou o registro no Windows.",
+});
 const UNINST: T.UninstallRecord[] = [];
 export async function ListInstalledApps(): Promise<T.AppsResult> { await wait(600); return { apps: APPS.map((a) => ({ ...a })), storeError: "", durationMs: 1840 }; }
 export async function MeasureAppSizes(ids: string[]): Promise<T.AppSize[]> { await wait(900); return ids.map((id, i) => ({ id, size: (i + 1) * 180 * MB, files: 900 + i * 40, note: "Medido na pasta de instalação" })); }

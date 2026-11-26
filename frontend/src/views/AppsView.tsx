@@ -115,7 +115,7 @@ export function AppsView({ active }: { active: boolean }) {
   }, [confirm, toast, showError, loadUninst]);
 
   const measure = useCallback(async () => {
-    const ids = (list || []).filter((x) => !x.size && x.location && (showSystem || !x.system)).map((x) => x.id);
+    const ids = (list || []).filter((x) => !x.size && x.location && !x.locationMissing && (showSystem || !x.system)).map((x) => x.id);
     if (!ids.length) return;
     busy.open("Medindo pastas de instalação", "Somando os arquivos de " + plural(ids.length, "pasta", "pastas") + " (somente leitura)…", () => api.CancelAppSizes());
     try {
@@ -186,15 +186,20 @@ export function AppsView({ active }: { active: boolean }) {
 
   const appCols = useMemo<ColDef<InstalledApp>[]>(() => [
     {
-      headerName: "Programa", field: "name", flex: 2.2, minWidth: 220, comparator: (a: string, b: string) => norm(a).localeCompare(norm(b), "pt-BR"),
+      headerName: "Programa", field: "name", flex: 2.2, minWidth: 200, comparator: (a: string, b: string) => norm(a).localeCompare(norm(b), "pt-BR"),
       cellRenderer: (p: { data: InstalledApp }) => (
         <div className="cell-2" title={p.data.source}>
           <span className="cell-name">{p.data.name}</span>{p.data.system && <Tag style={{ marginLeft: 6 }}>Windows</Tag>}
+          {p.data.orphan && (
+            <Tooltip title="A pasta e o desinstalador deste programa não existem mais: ele foi apagado sem passar pelo desinstalador e só sobrou o registro no Windows (que continua aparecendo em Configurações › Aplicativos).">
+              <Tag color="warning" icon={<WarningOutlined />} style={{ marginLeft: 6 }}>Só o registro</Tag>
+            </Tooltip>
+          )}
           <div className="sub">{p.data.publisher || "Editor não informado"}</div>
         </div>
       ),
     },
-    { headerName: "Versão", field: "version", width: 130, cellClass: "mono", tooltipField: "version", valueFormatter: (p) => p.value || "—" },
+    { headerName: "Versão", field: "version", width: 120, cellClass: "mono", tooltipField: "version", valueFormatter: (p) => p.value || "—" },
     {
       headerName: "Tipo", field: "kind", width: 120,
       cellRenderer: (p: { data: InstalledApp }) => (
@@ -202,11 +207,11 @@ export function AppsView({ active }: { active: boolean }) {
       ),
     },
     {
-      headerName: "Instalado em", field: "installed", width: 150, sort: "desc", sortingOrder: ["desc", "asc"],
+      headerName: "Instalado em", field: "installed", width: 130, sort: "desc", sortingOrder: ["desc", "asc"],
       cellRenderer: (p: { data: InstalledApp }) => <DateCell ms={p.data.installed} note={p.data.installedNote} estimated={!!p.data.installedNote?.startsWith("Estimada")} />,
     },
     {
-      headerName: "Atualizado em", colId: "updated", valueGetter: (p) => (p.data ? p.data.updated || 0 : 0), width: 150, sortingOrder: ["desc", "asc"],
+      headerName: "Atualizado em", colId: "updated", valueGetter: (p) => (p.data ? p.data.updated || 0 : 0), width: 130, sortingOrder: ["desc", "asc"],
       cellRenderer: (p: { data: InstalledApp }) => <DateCell ms={p.data.updated} note={p.data.updatedNote}
         empty={p.data.updatedNote || (p.data.kind === "store" ? "Nos apps da Store, a data de instalação já é a da versão atual." : "Sem atualização registrada depois da instalação.")} />,
     },
@@ -215,10 +220,14 @@ export function AppsView({ active }: { active: boolean }) {
       cellRenderer: (p: { data: InstalledApp }) => (p.data.size ? <Tooltip title={p.data.sizeSource}><b>{fmtBytes(p.data.size)}</b></Tooltip> : <Tooltip title="O instalador não informou o tamanho"><span className="faint">—</span></Tooltip>),
     },
     {
-      headerName: "", colId: "act", width: 170, sortable: false, resizable: false,
+      headerName: "", colId: "act", width: 150, sortable: false, resizable: false,
       cellRenderer: (p: { data: InstalledApp }) => (
         <Space size={4}>
-          {p.data.location && <Tooltip title="Abrir a pasta de instalação"><Button type="text" size="small" icon={<FolderOpenOutlined />} onClick={() => api.OpenFolder(p.data.location).catch((e) => toast(errMsg(e), "error"))} /></Tooltip>}
+          {p.data.location && (
+            <Tooltip title={p.data.locationMissing ? `A pasta de instalação não existe mais: ${p.data.location}` : "Abrir a pasta de instalação"}>
+              <Button type="text" size="small" icon={<FolderOpenOutlined />} disabled={p.data.locationMissing} onClick={() => api.OpenFolder(p.data.location).catch((e) => toast(errMsg(e), "error"))} />
+            </Tooltip>
+          )}
           <Tooltip title={p.data.canUninstall ? undefined : p.data.uninstallNote}>
             <Button size="small" icon={<DeleteOutlined />} disabled={!p.data.canUninstall} onClick={() => uninstallApp(p.data)}>Desinstalar</Button>
           </Tooltip>
@@ -258,7 +267,7 @@ export function AppsView({ active }: { active: boolean }) {
   const store30 = visible.filter((x) => x.kind === "store" && x.installed >= d30).length;
   const upd30 = visible.filter((x) => x.kind !== "store" && x.updated >= d30).length;
   const sizeKnown = visible.reduce((s, x) => s + (x.size || 0), 0);
-  const missing = visible.filter((x) => !x.size && x.location).length;
+  const missing = visible.filter((x) => !x.size && x.location && !x.locationMissing).length;
   const leftItems = (left?.items || []).filter((i) => !i.sent);
   const selBytes = leftSel.reduce((s, i) => s + (i.size || 0), 0);
 

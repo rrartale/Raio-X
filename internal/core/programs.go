@@ -44,6 +44,10 @@ type InstalledApp struct {
 	Size          int64  `json:"size"`
 	SizeSource    string `json:"sizeSource"`
 	Location      string `json:"location"`
+	// LocationMissing: a pasta de instalação registrada não existe mais.
+	LocationMissing bool `json:"locationMissing"`
+	// Orphan: o desinstalador e a pasta sumiram; só sobrou o registro.
+	Orphan        bool   `json:"orphan"`
 	CanUninstall  bool   `json:"canUninstall"`
 	UninstallNote string `json:"uninstallNote"`
 	HelpLink      string `json:"helpLink"`
@@ -227,6 +231,11 @@ func readUninstallEntry(r uninstallRoot, sub string) (InstalledApp, bool) {
 		return InstalledApp{}, false
 	}
 	defer k.Close()
+	return entryFromKey(r, sub, k)
+}
+
+// entryFromKey monta o programa a partir de uma chave de desinstalação aberta.
+func entryFromKey(r uninstallRoot, sub string, k registry.Key) (InstalledApp, bool) {
 	name := regString(k, "DisplayName")
 	if name == "" {
 		return InstalledApp{}, false
@@ -265,10 +274,20 @@ func readUninstallEntry(r uninstallRoot, sub string) (InstalledApp, bool) {
 		a.Installed = int64(v) * 1000
 		a.InstalledNote = "Data informada pelo instalador"
 	}
+	a.LocationMissing = a.Location != "" && pathMissing(a.Location)
 	// pasta do desinstalador (MsiExec e afins ficam no System32: ignorados)
-	if exe, _, err := splitCommandLine(regString(k, "UninstallString")); err == nil && strings.ContainsAny(exe, `\/`) {
+	uninstExe, uninstMissing := "", false
+	uninstCmd := regString(k, "UninstallString")
+	if exe, _, err := splitCommandLine(uninstCmd); err == nil && strings.ContainsAny(exe, `\/`) {
+		uninstExe, uninstMissing = exe, pathMissing(exe)
 		if !strings.EqualFold(filepath.Base(filepath.Dir(exe)), "system32") && !strings.EqualFold(filepath.Base(filepath.Dir(exe)), "syswow64") {
 			a.uninstDir = filepath.Dir(exe)
+		}
+	} else if err != nil && strings.Contains(uninstCmd, `:\`) {
+		// caminho sem aspas que não foi encontrado: confirma pelo primeiro .exe
+		if i := strings.Index(strings.ToLower(uninstCmd), ".exe"); i > 0 {
+			uninstExe = strings.TrimSpace(uninstCmd[:i+4])
+			uninstMissing = pathMissing(uninstExe)
 		}
 	}
 	// pasta usada para estimar a data quando o instalador não informa
@@ -293,10 +312,20 @@ func readUninstallEntry(r uninstallRoot, sub string) (InstalledApp, bool) {
 		a.UninstallNote = "O próprio programa não permite desinstalação por aqui."
 	case regString(k, "UninstallString") == "" && regString(k, "QuietUninstallString") == "":
 		a.UninstallNote = "O programa não registrou um desinstalador."
+	case uninstMissing:
+		a.UninstallNote = "O desinstalador não existe mais (" + uninstExe + "). O programa parece ter sido apagado sem passar pelo desinstalador; só sobrou o registro no Windows."
 	default:
 		a.CanUninstall = true
 	}
+	a.Orphan = uninstMissing && (a.Location == "" || a.LocationMissing)
 	return a, true
+}
+
+// pathMissing indica que o caminho com certeza não existe. Sem permissão de
+// leitura ou outro erro, considera que existe (não afirma o que não sabe).
+func pathMissing(p string) bool {
+	_, err := os.Stat(p)
+	return errors.Is(err, fs.ErrNotExist)
 }
 
 func firstNonEmpty(s ...string) string {
@@ -640,6 +669,9 @@ func UninstallApp(id string) (string, error) {
 	exe, args, err := splitCommandLine(cmdline)
 	if err != nil {
 		return "", err
+	}
+	if strings.ContainsAny(exe, `\/`) && pathMissing(exe) {
+		return "", fmt.Errorf("o desinstalador não existe mais (%s); o programa foi apagado sem desinstalar e só sobrou o registro no Windows", exe)
 	}
 	// ShellExecute respeita o manifesto do desinstalador: se ele precisar de
 	// administrador, o próprio Windows mostra o aviso do UAC ao usuário.

@@ -4,9 +4,12 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
+
+	"golang.org/x/sys/windows/registry"
 )
 
 func TestParseInstallDate(t *testing.T) {
@@ -54,6 +57,54 @@ func TestSplitCommandLine(t *testing.T) {
 	}
 	if _, _, err := splitCommandLine(`C:\nao\existe\uninst.exe /S`); err == nil {
 		t.Error("desinstalador inexistente deveria falhar")
+	}
+}
+
+// Programa apagado sem passar pelo desinstalador: a chave continua, mas a
+// pasta e o desinstalador sumiram. Usa uma chave temporária fora da lista real.
+func TestOrphanUninstallEntry(t *testing.T) {
+	base := filepath.Join(t.TempDir(), "Programa")
+	sub := `SOFTWARE\RaioXTesteOrfao` + strconv.FormatInt(time.Now().UnixNano(), 36)
+	defer func() { _ = registry.DeleteKey(registry.CURRENT_USER, sub) }()
+	r := uninstallRoot{root: registry.CURRENT_USER, tag: "HKCU", scope: "Este usuário"}
+	read := func(loc, uninst string) InstalledApp {
+		t.Helper()
+		k, _, err := registry.CreateKey(registry.CURRENT_USER, sub, registry.ALL_ACCESS)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer k.Close()
+		_ = k.SetStringValue("DisplayName", "Programa Teste")
+		_ = k.SetStringValue("InstallLocation", loc)
+		_ = k.SetStringValue("UninstallString", uninst)
+		a, ok := entryFromKey(r, "x", k)
+		if !ok {
+			t.Fatal("entrada não lida")
+		}
+		return a
+	}
+	exe := filepath.Join(base, "Desinstalar.exe")
+
+	gone := read(base, `"`+exe+`"`)
+	if !gone.LocationMissing || !gone.Orphan || gone.CanUninstall || !strings.Contains(gone.UninstallNote, "não existe mais") {
+		t.Errorf("órfão não detectado: %+v", gone)
+	}
+	unquoted := read(base, exe+` /S`)
+	if !unquoted.Orphan || unquoted.CanUninstall {
+		t.Errorf("órfão sem aspas não detectado: %+v", unquoted)
+	}
+
+	write(t, exe, 10)
+	ok := read(base, `"`+exe+`" /S`)
+	if ok.LocationMissing || ok.Orphan || !ok.CanUninstall {
+		t.Errorf("programa presente marcado como órfão: %+v", ok)
+	}
+	if err := os.Remove(exe); err != nil {
+		t.Fatal(err)
+	}
+	half := read(base, `"`+exe+`"`) // pasta ainda existe, só o desinstalador sumiu
+	if half.LocationMissing || half.Orphan || half.CanUninstall {
+		t.Errorf("desinstalador ausente com pasta presente: %+v", half)
 	}
 }
 
