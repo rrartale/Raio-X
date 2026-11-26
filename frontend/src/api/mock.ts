@@ -1,0 +1,306 @@
+// Backend simulado para ver a interface no navegador (npm run mock). Nenhum
+// arquivo é lido ou alterado: tudo aqui é fictício.
+import type * as T from "./types";
+
+export const isMock = true;
+
+type Cb = (d: unknown) => void;
+const subs = new Map<string, Set<Cb>>();
+export function onEvent<D>(name: string, cb: (data: D) => void): () => void {
+  const set = subs.get(name) || new Set<Cb>();
+  set.add(cb as Cb);
+  subs.set(name, set);
+  return () => set.delete(cb as Cb);
+}
+const emit = (name: string, data: unknown) => subs.get(name)?.forEach((cb) => cb(data));
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const GB = 1024 ** 3, MB = 1024 ** 2;
+const DAY = 86400000;
+const now = Date.now();
+let seq = 1;
+const nid = () => "m" + seq++;
+
+export async function GetAppInfo(): Promise<T.AppInfo> {
+  return { version: "2.0.0 (prévia)", journalDir: "C:\\Users\\voce\\AppData\\Roaming\\RaioXDoDisco\\operacoes", initError: "" };
+}
+export async function GetDrives(): Promise<T.Drive[]> {
+  await wait(300);
+  return [
+    { letter: "C:", root: "C:\\", label: "Windows", fileSystem: "NTFS", kind: "Disco local", media: "SSD", bus: "NVMe", total: 953 * GB, free: 88 * GB, used: 865 * GB, ready: true, readyNote: "" },
+    { letter: "D:", root: "D:\\", label: "Dados", fileSystem: "NTFS", kind: "Disco local", media: "HD", bus: "SATA", total: 1863 * GB, free: 702 * GB, used: 1161 * GB, ready: true, readyNote: "" },
+    { letter: "E:", root: "E:\\", label: "Pendrive", fileSystem: "exFAT", kind: "Unidade removível", media: "Tipo não identificado", bus: "USB", total: 58 * GB, free: 12 * GB, used: 46 * GB, ready: true, readyNote: "" },
+    { letter: "Z:", root: "Z:\\", label: "Rede", fileSystem: "", kind: "Unidade de rede", media: "Tipo não identificado", bus: "", total: 0, free: 0, used: 0, ready: false, readyNote: "A unidade de rede não respondeu." },
+  ];
+}
+export async function PickFolder(_t: string) { return "D:\\Projetos"; }
+export async function CheckWorkFolder(path: string): Promise<T.CheckResult> { return { path, ok: true, reason: "" }; }
+
+let scanRoot = "";
+export async function StartScan(path: string) {
+  const id = nid();
+  scanRoot = path;
+  (async () => {
+    for (let i = 1; i <= 6; i++) {
+      await wait(350);
+      emit("scan:progress", { scanId: id, current: path + "\\Users\\voce\\pasta" + i, files: i * 41234, dirs: i * 3100, bytes: i * 61 * GB, denied: i * 2, elapsedMs: i * 350, running: true, cancelled: false, partial: false, error: "" });
+    }
+    emit("scan:done", await GetScanSummary(id));
+  })();
+  return id;
+}
+export async function CancelScan() {}
+export async function GetScanSummary(id: string): Promise<T.ScanSummary> {
+  const cats: [string, string, number, number][] = [["video", "Vídeos", 212, 340], ["dev", "Desenvolvimento", 148, 512000], ["sistema", "Sistema e programas", 131, 90210], ["foto", "Fotos e imagens", 96, 41200], ["compactado", "Compactados", 61, 410], ["instalador", "Instaladores", 43, 220], ["documento", "Documentos", 22, 8100], ["audio", "Áudio", 18, 3200], ["disco", "Imagens de disco", 14, 6], ["planilha", "Planilhas", 3, 640], ["outros", "Outros", 37, 22000]];
+  return {
+    scanId: id, root: scanRoot, files: 247_402, dirs: 18_630, bytes: 785 * GB, partial: false, cancelled: false,
+    denied: ["C:\\System Volume Information", "C:\\Users\\Default\\AppData\\Local\\Temp"], deniedTotal: 2, errors: [], linksSkipped: 14,
+    categories: cats.map(([key, label, gb, files]) => ({ key, label, bytes: gb * GB, files })), durationMs: 2100, finishedAt: now,
+  };
+}
+const FOLDERS = ["Users", "Program Files", "Windows", "ProgramData", "Program Files (x86)", "Jogos", "VMs", "Projetos", "Downloads antigos", "Fotos", "Backup", "Temp", "Drivers"];
+export async function GetLevel(_id: string, path: string): Promise<T.Level> {
+  const depth = path.split("\\").filter(Boolean).length;
+  const children = FOLDERS.map((n, i) => ({ name: depth > 1 ? n + " " + depth : n, path: path.replace(/\\$/, "") + "\\" + n, size: Math.round((260 / (i + 1.3)) * GB / depth), files: 5000 - i * 300, percent: 0, denied: i === 11, hasSub: depth < 4 }));
+  const total = children.reduce((s, c) => s + c.size, 0) + 3 * GB;
+  children.forEach((c) => { c.percent = (c.size / total) * 100; });
+  const parts = path.split("\\").filter(Boolean);
+  const crumbs = parts.map((p, i) => ({ name: i === 0 ? p + "\\" : p, path: parts.slice(0, i + 1).join("\\") + (i === 0 ? "\\" : "") }));
+  return { path, size: total, files: 120000, ownFiles: 12, ownSize: 3 * GB, denied: false, children, breadcrumbs: crumbs };
+}
+export async function GetTopFiles(_id: string, path: string): Promise<T.FileEntry[]> {
+  const exts: [string, string, string][] = [[".mp4", "Vídeo MP4", "video"], [".iso", "Imagem de disco", "disco"], [".zip", "Arquivo ZIP", "compactado"], [".vhdx", "Disco virtual", "disco"], [".exe", "Aplicativo", "instalador"], [".mkv", "Vídeo MKV", "video"], [".psd", "Imagem do Photoshop", "foto"], ["", "Arquivo", "outros"]];
+  return Array.from({ length: 400 }, (_, i) => {
+    const [ext, type, category] = exts[i % exts.length];
+    const dir = path.replace(/\\$/, "") + "\\Users\\voce\\" + ["Vídeos", "Downloads", "Documentos", "VMs"][i % 4];
+    return { name: `arquivo-${i + 1}${ext}`, ext, type, category, dir, path: dir + `\\arquivo-${i + 1}${ext}`, size: Math.round((48 * GB) / (i + 1.5)), modTime: now - i * 3.7 * DAY };
+  });
+}
+export async function RevealInExplorer(_p: string) {}
+export async function OpenFolder(_p: string) {}
+export async function OpenRecycleBin() {}
+export async function CopyText(_t: string) {}
+export async function OpenAppsSettings() {}
+
+const APPS: T.InstalledApp[] = [
+  ["Google Chrome", "Google LLC", "131.0.6778.86", "win32", 400, 2, 612],
+  ["Visual Studio Code", "Microsoft Corporation", "1.96.2", "win32", 700, 6, 410],
+  ["Docker Desktop", "Docker Inc.", "4.37.1", "win32", 210, 12, 2300],
+  ["7-Zip 24.09 (x64)", "Igor Pavlov", "24.09", "win32", 900, 0, 6],
+  ["Steam", "Valve Corporation", "2.10.91.91", "win32", 1200, 40, 0],
+  ["Spotify", "Spotify AB", "1.2.52.442", "store", 15, 0, 380],
+  ["WhatsApp", "WhatsApp Inc.", "2.2450.6.0", "store", 9, 0, 290],
+  ["Node.js", "Node.js Foundation", "24.19.0", "win32", 25, 0, 98],
+  ["Go Programming Language amd64", "https://go.dev", "1.27.4", "win32", 60, 0, 280],
+  ["Microsoft Teams", "Microsoft Corporation", "24335.208.3315.1951", "store", 120, 3, 1100],
+  ["Adobe Acrobat (64-bit)", "Adobe", "24.005.20320", "win32", 500, 20, 0],
+  ["T3 Code", "T3 Tools", "0.9.1", "win32", 4, 0, 160],
+  ["Citrix Workspace 2409", "Citrix Systems, Inc.", "24.9.0.133", "win32", 300, 90, 520],
+  ["Windows Terminal", "Microsoft Corporation", "1.21.3231.0", "store", 70, 0, 54],
+].map(([name, publisher, version, kind, inst, upd, mb], i) => ({
+  id: "app" + i, name: name as string, publisher: publisher as string, version: version as string, kind: kind as string, system: false,
+  scope: i % 3 ? "Todos os usuários" : "Usuário atual", arch: i % 4 ? "64 bits" : "32 bits",
+  installed: now - (inst as number) * DAY, installedNote: i === 7 ? "Estimada pela criação da pasta do programa" : "",
+  updated: upd ? now - (upd as number) * DAY : 0, updatedNote: "", size: (mb as number) * MB, sizeSource: "Informado pelo instalador",
+  location: mb ? "C:\\Program Files\\" + (name as string) : "C:\\Program Files (x86)\\" + (name as string), canUninstall: true, uninstallNote: "", helpLink: "", source: "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall",
+}));
+APPS.push({ ...APPS[13], id: "sys1", name: "Microsoft.UI.Xaml.2.8", publisher: "Microsoft Corporation", system: true, size: 12 * MB, canUninstall: false, uninstallNote: "Componente do Windows" });
+const UNINST: T.UninstallRecord[] = [];
+export async function ListInstalledApps(): Promise<T.AppsResult> { await wait(600); return { apps: APPS.map((a) => ({ ...a })), storeError: "", durationMs: 1840 }; }
+export async function MeasureAppSizes(ids: string[]): Promise<T.AppSize[]> { await wait(900); return ids.map((id, i) => ({ id, size: (i + 1) * 180 * MB, files: 900 + i * 40, note: "Medido na pasta de instalação" })); }
+export async function CancelAppSizes() {}
+export async function UninstallApp(id: string) {
+  const a = APPS.find((x) => x.id === id)!;
+  UNINST.unshift({ id: nid(), appId: id, name: a.name, publisher: a.publisher, version: a.version, kind: a.kind, location: a.location, uninstDir: a.location, family: "", at: Date.now(), stillInstalled: false });
+  return a.kind === "store" ? "settings" : "uninstaller";
+}
+export async function ListUninstalled() { return UNINST.map((r) => ({ ...r })); }
+export async function ForgetUninstall(id: string) { const i = UNINST.findIndex((r) => r.id === id); if (i >= 0) UNINST.splice(i, 1); }
+export async function ScanLeftovers(recordID: string): Promise<T.LeftoverView> {
+  await wait(700);
+  const rec = UNINST.find((r) => r.id === recordID)!;
+  const n = rec.name.split(" ")[0];
+  return {
+    id: nid(), record: rec, stillInstalled: false, keys: [n.toLowerCase()], durationMs: 640,
+    items: [
+      { id: "l1", kind: "folder", path: "C:\\Users\\voce\\AppData\\Local\\" + n, size: 412 * MB, files: 1840, confidence: "alta", reason: "Pasta com o nome do programa no seu perfil", removable: true, note: "", sent: false },
+      { id: "l2", kind: "folder", path: "C:\\Users\\voce\\AppData\\Roaming\\" + n, size: 12 * MB, files: 61, confidence: "media", reason: "Pasta de dados com nome parecido; pode guardar configurações", removable: true, note: "", sent: false },
+      { id: "l3", kind: "file", path: "C:\\Users\\voce\\Desktop\\" + rec.name + ".lnk", size: 2048, files: 1, confidence: "alta", reason: "Atalho que aponta para a pasta removida", removable: true, note: "", sent: false },
+      { id: "l4", kind: "regkey", path: "HKCU\\Software\\" + n, size: 0, files: 14, confidence: "alta", reason: "Chave do registro com o nome do programa", removable: true, note: "", sent: false },
+      { id: "l5", kind: "folder", path: "C:\\Program Files\\" + rec.name, size: 3 * MB, files: 4, confidence: "alta", reason: "Pasta de instalação que ficou para trás", removable: false, note: "Exige administrador: fica só listada.", sent: false },
+    ],
+  };
+}
+export async function RemoveLeftovers(_s: string, ids: string[]): Promise<T.LeftoverResult> {
+  await wait(500);
+  const v = await ScanLeftovers(UNINST[0]?.id);
+  const removed = (v.items || []).filter((i) => ids.includes(i.id)).map((i) => ({ path: i.path, kind: i.kind, size: i.size, reason: "", backup: "" }));
+  return { opId: nid(), removed, preserved: [], sentBytes: removed.reduce((s, i) => s + i.size, 0) };
+}
+
+const KINDS: T.ArtifactKind[] = [
+  ...["node_modules", "dist", "build", "target", ".next", "out", "bin", "obj", "vendor", ".venv", ".gradle", ".dart_tool"].map((name) => ({ name, group: "build", label: "Recriada ao instalar dependências ou compilar", default: !["bin", "vendor", "out"].includes(name) })),
+  ...["__pycache__", ".pytest_cache", ".turbo", ".parcel-cache", ".angular"].map((name) => ({ name, group: "cache", label: "Cache de ferramenta", default: true })),
+  ...["tmp", "temp", ".tmp"].map((name) => ({ name, group: "temp", label: "Pasta temporária", default: false })),
+  ...[".idea", ".vs"].map((name) => ({ name, group: "ide", label: "Configurações do IDE", default: false })),
+];
+export async function GetArtifactKinds() { return KINDS; }
+let projScan: T.ProjectResult | null = null;
+function makeArtifacts(root: string): T.Artifact[] {
+  const projs = ["loja-online", "api-pagamentos", "site-portfolio", "app-mobile", "dashboard-vendas", "cli-backup", "ml-precos", "blog", "landing-2023", "chat-interno", "jogo-puzzle", "scripts-etl"];
+  const out: T.Artifact[] = [];
+  projs.forEach((p, i) => {
+    const kinds = i % 3 === 0 ? ["node_modules", "dist"] : i % 3 === 1 ? ["target", ".idea"] : [".venv", "__pycache__", "tmp"];
+    kinds.forEach((k, j) => {
+      const age = [3, 40, 120, 400, 95, 210][(i + j) % 6];
+      const eligible = !(k === "tmp" && i % 2) && !(i === 4 && j === 1);
+      out.push({
+        id: nid(), project: p, projectPath: root + "\\" + p, path: root + "\\" + p + "\\" + k, rel: k, kind: k, group: KINDS.find((x) => x.name === k)?.group || "build",
+        label: KINDS.find((x) => x.name === k)?.label || "", size: Math.round(((i + 2) * (j + 1) * 140 * MB) / (j + 1.2)), files: 1200 * (i + 1), lastMod: now - age * DAY, ageDays: age,
+        ageKnown: (i + j) % 7 !== 5, ageNote: "Sem arquivos com data confiável", recent: age < 14, eligible,
+        reason: eligible ? "package.json/Cargo.toml ao lado; nada versionado no Git dentro da pasta" : "Contém arquivos versionados no Git", sized: true, sent: false,
+      });
+    });
+  });
+  return out;
+}
+function summarize(root: string, arts: T.Artifact[], scanRoot: string, workOk: boolean, reason: string): T.ProjectResult {
+  const by = new Map<string, T.ProjectTotal>();
+  arts.forEach((a) => {
+    const t = by.get(a.projectPath) || { name: a.project, path: a.projectPath, recoverable: 0, diagnostic: 0, count: 0 };
+    if (a.eligible) t.recoverable += a.size; else t.diagnostic += a.size;
+    t.count++; by.set(a.projectPath, t);
+  });
+  return {
+    scanId: "p1", root, artifacts: arts, recoverable: arts.filter((a) => a.eligible).reduce((s, a) => s + a.size, 0), diagnostic: arts.filter((a) => !a.eligible).reduce((s, a) => s + a.size, 0),
+    top: [...by.values()].sort((a, b) => b.recoverable + b.diagnostic - (a.recoverable + a.diagnostic)).slice(0, 10), denied: ["D:\\Projetos\\privado"], partial: false,
+    workOk, workReason: reason, durationMs: 1500, scanRoot, narrowed: root !== scanRoot,
+    suggestions: workOk ? [] : [{ path: scanRoot + "\\voce\\Projetos", recoverable: 9 * GB, diagnostic: GB, count: 30, eligible: 24 }, { path: scanRoot + "\\voce\\Downloads", recoverable: 0, diagnostic: 200 * MB, count: 2, eligible: 0 }],
+  };
+}
+export async function StartProjectScan(path: string, _names: string[]) {
+  const blocked = /^c:\\users\\?$/i.test(path);
+  (async () => {
+    for (let i = 1; i <= 4; i++) { await wait(350); emit("proj:progress", { scanId: "p1", phase: i < 3 ? "Procurando pastas" : "Medindo tamanhos", current: path + "\\projeto" + i, dirs: i * 900, found: i * 8, sized: i * 6, bytes: i * 2 * GB, running: true, cancelled: false }); }
+    projScan = summarize(path, makeArtifacts(blocked ? path + "\\voce\\Projetos" : path), path, !blocked,
+      blocked ? "C:\\Users contém a sua pasta de perfil inteira (C:\\Users\\voce), por isso não pode ser usada como pasta de trabalho. Escolha uma subpasta do perfil, como Downloads ou Documentos\\Projetos." : "");
+    emit("proj:done", projScan);
+  })();
+  return "p1";
+}
+export async function CancelProjectScan() {}
+export async function RestrictProjects(_id: string, path: string) {
+  if (!projScan) throw new Error("Análise não encontrada");
+  if (!path) return summarize(projScan.scanRoot, projScan.artifacts || [], projScan.scanRoot, false, projScan.workReason || "Pasta bloqueada.");
+  return summarize(path, (projScan.artifacts || []).filter((a) => a.path.toLowerCase().startsWith(path.toLowerCase())), projScan.scanRoot, true, "");
+}
+export async function CleanArtifacts(_id: string, ids: string[]): Promise<T.CleanResult> {
+  await wait(600);
+  const arts = (projScan?.artifacts || []).filter((a) => ids.includes(a.id));
+  const sent = arts.slice(0, Math.max(1, arts.length - 1)).map((a) => ({ path: a.path, size: a.size, reason: "" }));
+  const preserved = arts.length > 1 ? [{ path: arts[arts.length - 1].path, size: 0, reason: "A pasta mudou desde a análise (arquivo novo encontrado)." }] : [];
+  return { opId: nid(), sent, preserved, sentBytes: sent.reduce((s, a) => s + a.size, 0) };
+}
+
+let plan: T.PlanView | null = null;
+const ORG_FILES: [string, string, string][] = [
+  ["boleto-energia-nov.pdf", "Documento PDF", "Boletos"], ["NF-e 3512.xml", "Documento XML", "Notas fiscais"], ["Captura de tela 2026-11-02.png", "Imagem PNG", "Prints"],
+  ["orçamento 2027.xlsx", "Planilha do Excel", "Planilhas"], ["Setup-Programa-x64.exe", "Aplicativo", "Instaladores"], ["IMG_2031.jpg", "Imagem JPEG", "Fotos"], ["IMG_2031 (1).jpg", "Imagem JPEG", "Fotos"],
+  ["contrato-aluguel.docx", "Documento do Word", "Documentos"], ["relatorio.pdf", "Documento PDF", "Documentos"], ["anotacoes.txt", "Documento de texto", ""], ["video-aniversario.mp4", "Vídeo MP4", "Vídeos"],
+];
+function planCounts(items: T.PlanItem[]): T.PlanCounts {
+  const sel = items.filter((i) => i.selected);
+  return {
+    moves: sel.filter((i) => i.action === "move").length, trash: sel.filter((i) => i.action === "trash").length,
+    unresolved: sel.filter((i) => i.action === "move" && i.conflict && !i.resolution).length,
+    moveBytes: sel.filter((i) => i.action === "move").reduce((s, i) => s + i.size, 0), trashBytes: sel.filter((i) => i.action === "trash").reduce((s, i) => s + i.size, 0),
+  };
+}
+function refresh(p: T.PlanView): T.PlanView {
+  (p.items || []).forEach((i) => {
+    if (i.action !== "move") return;
+    const target = (i.destRel ? i.destRel + "\\" : "") + i.name;
+    i.finalRel = i.resolution === "rename" ? target.replace(/(\.[^.]+)?$/, " (2)$1") : target;
+    i.destPath = p.folder + "\\" + i.finalRel;
+    i.conflict = i.name === "relatorio.pdf" && i.destRel === "Documentos" ? "Já existe um arquivo com este nome no destino." : "";
+    i.conflictKind = i.conflict ? "exists" : "";
+  });
+  p.counts = planCounts(p.items || []);
+  return p;
+}
+export async function BuildPlan(path: string): Promise<T.PlanView> {
+  await wait(400);
+  if (/^[a-z]:\\?$/i.test(path)) throw new Error(path + " é a raiz do disco. Escolha uma pasta de trabalho específica.");
+  const files: T.OrgFile[] = ORG_FILES.map(([name, type], i) => ({ name, ext: name.slice(name.lastIndexOf(".")), type, path: path + "\\" + name, size: (i + 1) * 730 * 1024, modTime: now - i * 2 * DAY }));
+  plan = refresh({
+    id: nid(), folder: path, files, created: now, workOk: true, workReason: "", dupCandidates: 2, dupChecked: false, dupGroups: 0, claudeApplied: 0, counts: { moves: 0, trash: 0, unresolved: 0, moveBytes: 0, trashBytes: 0 },
+    items: ORG_FILES.map(([name, type, dest], i) => ({
+      id: "o" + i, action: "move", source: path + "\\" + name, name, type, size: files[i].size, modTime: files[i].modTime, destRel: dest, finalRel: "", destPath: "", category: dest ? dest.toLowerCase() : "",
+      origin: dest ? "local" : "", selected: !!dest, conflict: "", conflictKind: "", resolution: "", dupGroup: "", keepPath: "", hash: "",
+    })),
+  });
+  return structuredClone(plan);
+}
+export async function UpdatePlan(_id: string, edits: T.PlanEdit[]): Promise<T.PlanView> {
+  if (!plan) throw new Error("Proposta não encontrada");
+  edits.forEach((e) => { const it = plan!.items!.find((i) => i.id === e.id); if (it) { if (it.action === "move" && it.destRel !== e.destRel) it.origin = "usuário"; it.selected = e.selected; it.destRel = e.destRel; it.resolution = e.resolution; } });
+  return structuredClone(refresh(plan));
+}
+export async function VerifyDuplicates(id: string, edits: T.PlanEdit[]): Promise<T.PlanView> {
+  for (let i = 1; i <= 2; i++) { await wait(400); emit("dup:progress", { planId: id, file: plan!.folder + "\\IMG_2031" + (i === 2 ? " (1)" : "") + ".jpg", done: i, total: 2, bytes: i * 50, bytesAll: 100, finished: i === 2, cancelled: false }); }
+  await UpdatePlan(id, edits);
+  const dup = plan!.items!.find((i) => i.name === "IMG_2031 (1).jpg")!;
+  plan!.items!.push({ ...dup, id: "t1", action: "trash", selected: false, keepPath: plan!.folder + "\\IMG_2031.jpg", hash: "9f2c4e1a7b3d5f60a1c2e3f4a5b6c7d8e9f00112233445566778899aabbccdd", destRel: "", origin: "" });
+  plan!.dupChecked = true; plan!.dupGroups = 1;
+  return structuredClone(refresh(plan!));
+}
+export async function CancelDuplicates() {}
+export async function ExecutePlan(_id: string, edits: T.PlanEdit[]): Promise<T.ExecResult> {
+  await wait(600);
+  await UpdatePlan(_id, edits);
+  const sel = plan!.items!.filter((i) => i.selected);
+  const moved = sel.filter((i) => i.action === "move");
+  const trashed = sel.filter((i) => i.action === "trash");
+  OPS.unshift({
+    id: nid(), type: "organize", folder: plan!.folder, created: Date.now(), description: "Organização de " + plan!.folder.split("\\").pop(),
+    moves: moved.map((m, k) => ({ seq: k, from: m.source, to: m.destPath, size: m.size, undone: false, note: "" })), trashed: trashed.map((t) => ({ path: t.source, kept: t.keepPath, size: t.size, at: Date.now() })),
+    regKeys: [], movesPending: moved.length, movesUndone: 0, regPending: 0, trashedBytes: trashed.reduce((s, t) => s + t.size, 0),
+  });
+  return { opId: OPS[0].id, moved: moved.length, trashed: trashed.length, movedBytes: moved.reduce((s, i) => s + i.size, 0), trashedBytes: trashed.reduce((s, i) => s + i.size, 0), preserved: 0, items: [] };
+}
+
+const OPS: T.OpSummary[] = [
+  {
+    id: "op-left", type: "leftovers", folder: "Sobras de Exemplo App", created: now - 2 * DAY, description: "Sobras removidas de Exemplo App", moves: [],
+    trashed: [{ path: "C:\\Users\\voce\\AppData\\Local\\ExemploApp", kept: "", size: 412 * MB, at: now - 2 * DAY }],
+    regKeys: [{ seq: 1, key: "HKCU\\Software\\ExemploApp", backup: "C:\\Users\\voce\\AppData\\Roaming\\RaioXDoDisco\\registro\\ExemploApp.reg", undone: false, note: "" }],
+    movesPending: 0, movesUndone: 0, regPending: 1, trashedBytes: 412 * MB,
+  },
+  {
+    id: "op-clean", type: "clean", folder: "D:\\Projetos", created: now - 9 * DAY, description: "Limpeza de pastas de projetos", moves: [],
+    trashed: [{ path: "D:\\Projetos\\loja-online\\node_modules", kept: "", size: 1.2 * GB, at: now - 9 * DAY }], regKeys: [], movesPending: 0, movesUndone: 0, regPending: 0, trashedBytes: 1.2 * GB,
+  },
+];
+export async function ListOperations() { return structuredClone(OPS); }
+export async function UndoOperation(id: string): Promise<T.UndoResult> {
+  const op = OPS.find((o) => o.id === id)!;
+  op.moves?.forEach((m) => { m.undone = true; });
+  op.regKeys?.forEach((k) => { k.undone = true; });
+  const restored = (op.moves || []).length + (op.regKeys || []).length;
+  op.movesUndone = (op.moves || []).length; op.movesPending = 0; op.regPending = 0;
+  return { restored, conflicts: 0, skipped: 0, items: [], trashed: op.type === "organize" ? op.trashed : [] };
+}
+
+let claude: T.ClaudeStatus = { configured: false, model: "claude-haiku-5-5", keyHint: "" };
+export async function GetClaudeStatus() { return { ...claude }; }
+export async function SaveClaudeSettings(key: string, model: string) { claude = { configured: true, model, keyHint: key ? "sk-ant-…" + key.slice(-4) : claude.keyHint }; return { ...claude }; }
+export async function RemoveClaudeKey() { claude = { configured: false, model: claude.model, keyHint: "" }; return { ...claude }; }
+export async function SuggestWithClaude(id: string, edits: T.PlanEdit[], _a: boolean): Promise<T.PlanView> {
+  emit("claude:progress", { planId: id, batch: 1, batches: 1, files: 11, message: "Enviando nomes e tipos de 11 arquivos (lote 1 de 1)…", done: false });
+  await wait(900);
+  await UpdatePlan(id, edits);
+  const it = plan!.items!.find((i) => i.name === "anotacoes.txt")!;
+  it.destRel = "Documentos\\Anotações"; it.selected = true; it.origin = "claude";
+  plan!.claudeApplied = 1;
+  return structuredClone(refresh(plan!));
+}
+export async function CancelClaude() {}

@@ -1,0 +1,108 @@
+import { useCallback, useEffect, useState } from "react";
+import { Alert, Button, Card, Collapse, Flex, Skeleton, Tag, Typography } from "antd";
+import { AppstoreOutlined, CheckCircleOutlined, ClearOutlined, DeleteOutlined, PartitionOutlined, ReloadOutlined, UndoOutlined } from "@ant-design/icons";
+import { api, type OpSummary } from "../api";
+import { PageHeader } from "../Shell";
+import { EmptyState, Kpis } from "../components/common";
+import { baseName, dirName, errMsg, fmtBytes, fmtDate, nf, plural } from "../lib/format";
+import { useUi } from "../lib/ui";
+
+/** Confirma e desfaz uma operação; devolve true se ela foi executada. */
+export function useUndo() {
+  const { confirm, info, showError } = useUi();
+  return useCallback(async (id: string, reg = false) => {
+    const ok = await confirm({
+      title: reg ? "Restaurar chaves do registro" : "Desfazer movimentações", icon: <UndoOutlined />, okText: reg ? "Restaurar" : "Desfazer",
+      content: reg ? (
+        <>
+          <p>As chaves do registro apagadas nesta limpeza serão reimportadas das cópias de segurança (.reg).</p>
+          <ul><li>Se uma chave já tiver sido recriada (por exemplo, ao reinstalar o programa), ela não é sobrescrita.</li><li>As pastas e atalhos enviados à Lixeira são restaurados pela própria Lixeira.</li></ul>
+        </>
+      ) : (
+        <>
+          <p>Os arquivos movidos por esta operação voltarão aos caminhos originais.</p>
+          <ul><li>Se um caminho original estiver ocupado, os dois arquivos são preservados e o devolvido recebe “(restaurado)” no nome.</li><li>Arquivos alterados depois da organização ficam onde estão.</li><li>Duplicados enviados à Lixeira são restaurados pela própria Lixeira.</li></ul>
+        </>
+      ),
+    });
+    if (!ok) return false;
+    let r;
+    try { r = await api.UndoOperation(id); } catch (e) { showError("Não foi possível desfazer", e); return false; }
+    const notes = (r.items || []).filter((i) => i.status !== "restored");
+    const trashed = r.trashed || [];
+    await info({
+      title: reg ? "Chaves do registro restauradas" : "Movimentações desfeitas", width: 720,
+      extra: trashed.length ? <Button icon={<DeleteOutlined />} onClick={() => api.OpenRecycleBin()}>Abrir Lixeira</Button> : undefined,
+      content: (
+        <>
+          <Kpis card={false} items={[
+            { label: "Devolvidos", value: nf.format(r.restored) },
+            { label: "Com conflito (ambos preservados)", value: nf.format(r.conflicts) },
+            { label: "Não devolvidos", value: nf.format(r.skipped) },
+          ]} />
+          {notes.length > 0 && <div className="result-list">{notes.map((n, i) => <div key={i}><span className="mono">{n.from}</span><div className="small warn-text">{n.note}</div></div>)}</div>}
+          {trashed.length > 0 && <Alert type="info" showIcon style={{ marginTop: 12 }} title={<>{plural(trashed.length, "duplicado foi enviado", "duplicados foram enviados")} à Lixeira nesta operação. Para recuperá-los, abra a Lixeira, clique com o botão direito em cada um e escolha <b>Restaurar</b>.</>} />}
+        </>
+      ),
+    });
+    return true;
+  }, [confirm, info, showError]);
+}
+
+export function HistoryView({ active }: { active: boolean }) {
+  const { toast } = useUi();
+  const undo = useUndo();
+  const [ops, setOps] = useState<OpSummary[] | null>(null);
+  const load = useCallback(async () => {
+    try { setOps((await api.ListOperations()) || []); } catch (e) { setOps([]); toast(errMsg(e), "error"); }
+  }, [toast]);
+  useEffect(() => { if (active) load(); }, [active, load]);
+
+  return (
+    <>
+      <PageHeader view="history" actions={<>
+        <Button icon={<DeleteOutlined />} onClick={() => api.OpenRecycleBin().catch((e) => toast(errMsg(e), "error"))}>Abrir Lixeira</Button>
+        <Button icon={<ReloadOutlined />} onClick={() => { setOps(null); load(); }}>Atualizar</Button>
+      </>} />
+      {!ops ? <Card><Skeleton active /></Card> : !ops.length ? (
+        <Card><EmptyState text="Nenhuma operação registrada ainda. Organizações e limpezas concluídas aparecem aqui." /></Card>
+      ) : (
+        <>
+          <Alert type="info" showIcon style={{ marginBottom: 16 }} title="Como restaurar itens da Lixeira"
+            description={<>Abra a Lixeira, localize o item pelo nome (a coluna <i>Local original</i> mostra de onde ele saiu), clique com o botão direito e escolha <b>Restaurar</b>. Ele volta exatamente para o caminho original.</>} />
+          {ops.map((op) => {
+            const isOrg = op.type === "organize";
+            const isLeft = op.type === "leftovers";
+            const icon = isOrg ? <PartitionOutlined /> : isLeft ? <AppstoreOutlined /> : <ClearOutlined />;
+            const sections: { key: string; label: string; children: React.ReactNode }[] = [];
+            if (op.regKeys && op.regKeys.length) sections.push({
+              key: "r", label: plural(op.regKeys.length, "chave do registro apagada", "chaves do registro apagadas") + " (com cópia de segurança)",
+              children: <div className="result-list">{op.regKeys.map((k) => <div key={k.seq} className={k.undone ? "faint" : undefined}><span className="mono">{k.key}</span>{k.undone && <Tag style={{ marginLeft: 6 }}>restaurada</Tag>}<div className="small muted">Cópia: <span className="mono">{k.backup}</span></div></div>)}</div>,
+            });
+            if (op.moves && op.moves.length) sections.push({
+              key: "m", label: plural(op.moves.length, "movimentação", "movimentações") + (op.movesUndone ? ` · ${op.movesUndone} desfeita(s)` : ""),
+              children: <div className="result-list">{op.moves.map((m) => <div key={m.seq} className={m.undone ? "faint" : undefined}><span className="mono">{m.from}</span> → <span className="mono">{m.to}</span>{m.undone && <Tag style={{ marginLeft: 6 }}>desfeita</Tag>}{m.note && <div className="small warn-text">{m.note}</div>}</div>)}</div>,
+            });
+            if (op.trashed && op.trashed.length) sections.push({
+              key: "t", label: plural(op.trashed.length, "item enviado", "itens enviados") + ` à Lixeira (${fmtBytes(op.trashedBytes)}) — restaure pela Lixeira`,
+              children: <div className="result-list">{op.trashed.map((t, i) => <div key={i}><b>{baseName(t.path)}</b> · {fmtBytes(t.size)}<div className="small muted">Local original: <span className="mono">{dirName(t.path)}</span>{t.kept && <><br />Cópia preservada: <span className="mono">{t.kept}</span></>}</div></div>)}</div>,
+            });
+            return (
+              <Card key={op.id} style={{ marginBottom: 16 }}
+                title={<div style={{ padding: "12px 0", whiteSpace: "normal" }}><div style={{ fontSize: 16 }}>{icon} {op.description}</div>
+                  <Typography.Text type="secondary" style={{ fontSize: 12, fontWeight: 400 }}>{fmtDate(op.created, true)} · <span className="mono">{op.folder}</span></Typography.Text></div>}
+                extra={<Flex gap={8}>
+                  {isOrg && op.movesPending > 0 && <Button type="primary" icon={<UndoOutlined />} onClick={async () => { if (await undo(op.id)) load(); }}>Desfazer ({plural(op.movesPending, "arquivo", "arquivos")})</Button>}
+                  {isOrg && !op.movesPending && op.movesUndone > 0 && <Tag color="success" icon={<CheckCircleOutlined />}>Movimentações desfeitas</Tag>}
+                  {isLeft && op.regPending > 0 && <Button type="primary" icon={<UndoOutlined />} onClick={async () => { if (await undo(op.id, true)) load(); }}>Restaurar {plural(op.regPending, "chave do registro", "chaves do registro")}</Button>}
+                  {isLeft && !op.regPending && (op.regKeys || []).length > 0 && <Tag color="success" icon={<CheckCircleOutlined />}>Chaves restauradas</Tag>}
+                </Flex>}>
+                {sections.length ? <Collapse ghost items={sections} /> : <Typography.Text type="secondary">Sem detalhes.</Typography.Text>}
+              </Card>
+            );
+          })}
+        </>
+      )}
+    </>
+  );
+}

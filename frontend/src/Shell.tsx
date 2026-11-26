@@ -1,0 +1,127 @@
+import { createContext, useCallback, useContext, useState, type ReactNode } from "react";
+import { Flex, Layout, Menu, Switch, Typography } from "antd";
+import {
+  AppstoreOutlined, BarChartOutlined, CodeOutlined, HddOutlined, HistoryOutlined, MoonOutlined, PartitionOutlined, SettingOutlined, SunOutlined,
+} from "@ant-design/icons";
+import { api, isMock } from "./api";
+import { useUi, useViz } from "./lib/ui";
+import { errMsg } from "./lib/format";
+import { DrivesView } from "./views/DrivesView";
+import { ScanView } from "./views/ScanView";
+import { AppsView } from "./views/AppsView";
+import { ProjectsView } from "./views/ProjectsView";
+import { OrganizeView } from "./views/OrganizeView";
+import { HistoryView } from "./views/HistoryView";
+import { SettingsView } from "./views/SettingsView";
+
+export type ViewKey = "drives" | "scan" | "apps" | "projects" | "organize" | "history" | "settings";
+
+export const TITLES: Record<ViewKey, [string, string]> = {
+  drives: ["Unidades", "Veja o espaço de cada HD e SSD e escolha o que analisar."],
+  scan: ["Análise de espaço", "O que ocupa espaço — somente leitura, nada é alterado."],
+  apps: ["Programas instalados", "Todos os programas e apps da Store, com data de instalação, atualização e tamanho."],
+  projects: ["Pastas de projetos", "Encontre artefatos recriáveis (node_modules, dist, .venv…) e mande para a Lixeira com segurança."],
+  organize: ["Organizar pasta", "Proposta de organização em subpastas com prévia completa e desfazer."],
+  history: ["Histórico e desfazer", "Operações concluídas, desfazer movimentações e restaurar da Lixeira."],
+  settings: ["Configurações", "Integração opcional com o Claude e regras de proteção."],
+};
+
+export interface ScanRequest { id: string; root: string; seq: number }
+
+interface Nav {
+  view: ViewKey;
+  go: (v: ViewKey) => void;
+  startScan: (path: string) => Promise<void>;
+  scanReq: ScanRequest | null;
+  scanPath: string;
+  setScanPath: (p: string) => void;
+}
+const NavCtx = createContext<Nav | null>(null);
+export const useNav = () => useContext(NavCtx)!;
+
+/** Cabeçalho de cada tela: título, subtítulo e ações. */
+export function PageHeader({ view, actions }: { view: ViewKey; actions?: ReactNode }) {
+  return (
+    <Flex align="flex-start" justify="space-between" gap={16} wrap className="page-header">
+      <div>
+        <Typography.Title level={3} style={{ margin: 0 }}>{TITLES[view][0]}</Typography.Title>
+        <Typography.Text type="secondary">{TITLES[view][1]}</Typography.Text>
+      </div>
+      {actions && <Flex gap={8} wrap>{actions}</Flex>}
+    </Flex>
+  );
+}
+
+const MENU = [
+  { key: "drives", icon: <HddOutlined />, label: "Unidades" },
+  { key: "scan", icon: <BarChartOutlined />, label: "Análise de espaço" },
+  { key: "apps", icon: <AppstoreOutlined />, label: "Programas instalados" },
+  { key: "projects", icon: <CodeOutlined />, label: "Pastas de projetos" },
+  { key: "organize", icon: <PartitionOutlined />, label: "Organizar pasta" },
+  { key: "history", icon: <HistoryOutlined />, label: "Histórico e desfazer" },
+  { key: "settings", icon: <SettingOutlined />, label: "Configurações" },
+];
+
+export function Shell() {
+  const { dark, setDark } = useViz();
+  const { showError } = useUi();
+  const [view, setView] = useState<ViewKey>("drives");
+  const [visited, setVisited] = useState<Set<ViewKey>>(new Set(["drives"]));
+  const [scanReq, setScanReq] = useState<ScanRequest | null>(null);
+  const [scanPath, setScanPath] = useState("");
+
+  const go = useCallback((v: ViewKey) => {
+    setView(v);
+    setVisited((s) => (s.has(v) ? s : new Set(s).add(v)));
+    document.querySelector(".content")?.scrollTo({ top: 0 });
+  }, []);
+
+  const startScan = useCallback(async (path: string) => {
+    const p = (path || "").trim();
+    if (!p) { showError("Informe uma pasta", "Digite um caminho ou escolha uma unidade."); return; }
+    try {
+      const id = await api.StartScan(p);
+      setScanReq((r) => ({ id, root: p, seq: (r?.seq ?? 0) + 1 }));
+      go("scan");
+    } catch (e) { showError("Não foi possível iniciar a análise", errMsg(e)); }
+  }, [go, showError]);
+
+  const nav: Nav = { view, go, startScan, scanReq, scanPath, setScanPath };
+  // As telas ficam montadas depois da primeira visita (mantêm filtros, seleção e rolagem).
+  const pane = (k: ViewKey, node: ReactNode) => (visited.has(k) || k === "scan" ? <div key={k} style={{ display: view === k ? "block" : "none" }}>{node}</div> : null);
+
+  return (
+    <NavCtx.Provider value={nav}>
+      <Layout style={{ height: "100vh" }}>
+        <Layout.Sider width={248} className="sider" theme={dark ? "dark" : "light"}>
+          <div className="brand">
+            <img src="/appicon.png" alt="" width={34} height={34} />
+            <div>
+              <div className="brand-name">Raio-X do Disco</div>
+              <div className="brand-sub">{isMock ? "Prévia com dados simulados" : "Espaço, programas e limpeza"}</div>
+            </div>
+          </div>
+          <Menu mode="inline" selectedKeys={[view]} items={MENU} onClick={(e) => go(e.key as ViewKey)} style={{ borderInlineEnd: 0, background: "transparent" }} />
+          <div className="sider-foot">
+            <Flex align="center" justify="space-between">
+              <span>{dark ? <MoonOutlined /> : <SunOutlined />} Tema {dark ? "escuro" : "claro"}</span>
+              <Switch size="small" checked={dark} onChange={setDark} />
+            </Flex>
+          </div>
+        </Layout.Sider>
+        <Layout.Content className="content">
+          <div className="content-inner">
+            {pane("drives", <DrivesView />)}
+            {pane("scan", <ScanView active={view === "scan"} />)}
+            {pane("apps", <AppsView active={view === "apps"} />)}
+            {pane("projects", <ProjectsView />)}
+            {pane("organize", <OrganizeView active={view === "organize"} />)}
+            {pane("history", <HistoryView active={view === "history"} />)}
+            {pane("settings", <SettingsView active={view === "settings"} />)}
+          </div>
+        </Layout.Content>
+      </Layout>
+    </NavCtx.Provider>
+  );
+}
+

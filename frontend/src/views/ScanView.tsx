@@ -1,0 +1,197 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Alert, Breadcrumb, Button, Card, Col, Collapse, Flex, Input, Progress, Row, Select, Typography } from "antd";
+import { FolderOutlined, InfoCircleOutlined, LockOutlined, ReloadOutlined, SearchOutlined, StopOutlined } from "@ant-design/icons";
+import type { ColDef } from "ag-grid-community";
+import { api, onEvent, type FileEntry, type Level, type ScanProgress, type ScanSummary } from "../api";
+import { PageHeader, useNav } from "../Shell";
+import { EmptyState, Kpis, PathActions, PathPicker, Section } from "../components/common";
+import { Grid } from "../components/Grid";
+import { SizeBars, type BarDatum } from "../components/Charts";
+import { errMsg, fmtBytes, fmtDate, fmtDuration, fmtPct, nf, norm, pct, plural } from "../lib/format";
+import { useUi } from "../lib/ui";
+
+const NO_EXT = "(sem extensão)";
+
+export function ScanView({ active }: { active: boolean }) {
+  const { scanReq, startScan, scanPath, setScanPath } = useNav();
+  const { toast } = useUi();
+  const [running, setRunning] = useState(false);
+  const [progress, setProgress] = useState<ScanProgress | null>(null);
+  const [summary, setSummary] = useState<ScanSummary | null>(null);
+  const [level, setLevel] = useState<Level | null>(null);
+  const [files, setFiles] = useState<FileEntry[]>([]);
+  const [q, setQ] = useState("");
+  const [ext, setExt] = useState<string | null>(null);
+  const idRef = useRef<string | null>(null);
+
+  const openLevel = useCallback(async (path: string) => {
+    const id = idRef.current;
+    if (!id) return;
+    try {
+      const [lv, fs] = await Promise.all([api.GetLevel(id, path), api.GetTopFiles(id, path)]);
+      setLevel(lv);
+      setFiles(fs || []);
+      setExt((e) => (e !== null && !(fs || []).some((f) => (f.ext || NO_EXT) === e) ? null : e));
+      document.querySelector(".content")?.scrollTo({ top: 0, behavior: "smooth" });
+    } catch (e) { toast(errMsg(e), "error"); }
+  }, [toast]);
+
+  // nova análise pedida (Unidades, campo de caminho ou "Analisar novamente")
+  useEffect(() => {
+    if (!scanReq) return;
+    idRef.current = scanReq.id;
+    setRunning(true); setProgress(null); setSummary(null); setLevel(null); setFiles([]); setQ(""); setExt(null);
+  }, [scanReq]);
+
+  useEffect(() => {
+    const offP = onEvent<ScanProgress>("scan:progress", (p) => { if (p.scanId === idRef.current) setProgress(p); });
+    const offD = onEvent<ScanSummary>("scan:done", async (s) => {
+      if (s.scanId !== idRef.current) return;
+      setRunning(false);
+      setSummary(s);
+      await openLevel(s.root);
+      toast(s.partial ? "Análise interrompida: os resultados são parciais." : "Análise concluída: " + plural(s.files, "arquivo", "arquivos") + " em " + fmtDuration(s.durationMs) + ".", s.partial ? "info" : "ok");
+    });
+    return () => { offP(); offD(); };
+  }, [openLevel, toast]);
+
+  const extOptions = useMemo(() => {
+    const m = new Map<string, number>();
+    files.forEach((f) => { const k = f.ext || NO_EXT; m.set(k, (m.get(k) || 0) + 1); });
+    return [...m.entries()].sort((a, b) => b[1] - a[1]).map(([e, n]) => ({ value: e, label: `${e} (${nf.format(n)})` }));
+  }, [files]);
+
+  const rows = useMemo(() => {
+    const nq = norm(q);
+    return files.filter((f) => (!nq || norm(f.name).includes(nq)) && (ext === null || (f.ext || NO_EXT) === ext));
+  }, [files, q, ext]);
+
+  const cols = useMemo<ColDef<FileEntry>[]>(() => [
+    { headerName: "Nome", field: "name", flex: 2, minWidth: 220, cellRenderer: (p: { data: FileEntry }) => <span className="cell-name">{p.data.name}</span>, tooltipField: "name" },
+    { headerName: "Tipo", field: "type", width: 170, cellClass: "muted" },
+    { headerName: "Tamanho", field: "size", width: 130, sort: "desc", type: "rightAligned", valueFormatter: (p) => fmtBytes(p.value), cellStyle: { fontWeight: 600 } },
+    { headerName: "Última alteração", field: "modTime", width: 160, valueFormatter: (p) => fmtDate(p.value, true) },
+    { headerName: "Pasta", field: "dir", flex: 2, minWidth: 220, tooltipField: "dir", cellClass: "mono muted" },
+    { headerName: "", colId: "act", width: 96, sortable: false, resizable: false, cellRenderer: (p: { data: FileEntry }) => <PathActions path={p.data.path} kind="file" /> },
+  ], []);
+
+  const header = (
+    <PageHeader view="scan" actions={summary && !running ? <Button icon={<ReloadOutlined />} onClick={() => startScan(summary.root)}>Analisar novamente</Button> : undefined} />
+  );
+  void active;
+
+  if (!scanReq) {
+    return (
+      <>
+        {header}
+        <Section>
+          <EmptyState text={<>Nenhuma análise ainda. Escolha uma unidade em <b>Unidades</b> ou analise uma pasta:</>} />
+          <PathPicker value={scanPath} onChange={setScanPath} placeholder="D:\Projetos" actionLabel="Analisar" onAction={(p) => startScan(p)} />
+        </Section>
+      </>
+    );
+  }
+
+  if (running) {
+    const p = progress || { current: scanReq.root, files: 0, bytes: 0, dirs: 0, denied: 0, elapsedMs: 0 } as ScanProgress;
+    return (
+      <>
+        {header}
+        <Section title={"Analisando " + scanReq.root} sub="Modo de leitura: nenhum arquivo é alterado. Links simbólicos, junctions e pontos de montagem são ignorados."
+          extra={<Button danger icon={<StopOutlined />} onClick={() => { api.CancelScan(); toast("Cancelando a análise…"); }}>Cancelar análise</Button>}>
+          <Progress percent={100} status="active" showInfo={false} strokeColor={{ from: "#2a78d6", to: "#6da7ec" }} />
+          <div className="kpi-label" style={{ marginTop: 12 }}>Pasta atual</div>
+          <div className="current-path" title="Pasta sendo lida agora">{p.current}</div>
+          <div style={{ marginTop: 16 }}>
+            <Kpis card={false} items={[
+              { label: "Arquivos examinados", value: nf.format(p.files) },
+              { label: "Volume encontrado", value: fmtBytes(p.bytes) },
+              { label: "Pastas lidas", value: nf.format(p.dirs) },
+              { label: "Sem permissão", value: nf.format(p.denied) },
+              { label: "Tempo", value: fmtDuration(p.elapsedMs) },
+            ]} />
+          </div>
+        </Section>
+      </>
+    );
+  }
+
+  if (!summary || !level) return <>{header}<Card loading /></>;
+
+  const children = level.children || [];
+  const top = children.slice(0, 10);
+  const rest = children.slice(10);
+  const folderBars: BarDatum[] = top.map((c) => ({
+    label: c.name, value: c.size, key: c.hasSub || c.files ? c.path : "",
+    title: c.path + (c.denied ? " (sem permissão de leitura)" : ""),
+    sub: fmtPct(c.percent) + " · " + plural(c.files, "arquivo", "arquivos"),
+  }));
+  const cats = (summary.categories || []).filter((c) => c.bytes > 0);
+  const catBars: BarDatum[] = cats.map((c) => ({ label: c.label, value: c.bytes, sub: fmtPct(pct(c.bytes, summary.bytes), 0) + " do total · " + plural(c.files, "arquivo", "arquivos") }));
+  const deniedList = (summary.denied || []).concat(summary.errors || []);
+
+  return (
+    <>
+      {header}
+      {summary.partial && <Alert type="warning" showIcon style={{ marginBottom: 16 }} title="Resultado parcial" description="A análise foi interrompida antes do fim; tamanhos e listas abaixo consideram só o que foi lido até o cancelamento." />}
+      <Kpis items={[
+        { label: "Pasta analisada", value: <span className="kpi-value path">{summary.root}</span> },
+        { label: "Volume total", value: fmtBytes(summary.bytes) },
+        { label: "Arquivos", value: nf.format(summary.files) },
+        { label: "Pastas", value: nf.format(summary.dirs) },
+        { label: "Duração", value: fmtDuration(summary.durationMs) },
+      ]} />
+      {summary.deniedTotal > 0 && (
+        <Collapse style={{ marginBottom: 16 }} items={[{
+          key: "d",
+          label: <span><LockOutlined /> {plural(summary.deniedTotal, "pasta ficou", "pastas ficaram")} sem leitura por falta de permissão (ou erro de leitura)</span>,
+          children: (
+            <>
+              <Typography.Paragraph type="secondary" style={{ fontSize: 13 }}>O aplicativo usa apenas as permissões da sua sessão do Windows; estas pastas não entram nos totais.</Typography.Paragraph>
+              <div className="result-list">{deniedList.map((d) => <div key={d} className="mono">{d}</div>)}{summary.deniedTotal > deniedList.length && <div className="faint">… e outras</div>}</div>
+            </>
+          ),
+        }]} />
+      )}
+      {summary.linksSkipped > 0 && (
+        <Typography.Paragraph type="secondary" style={{ fontSize: 13 }}><InfoCircleOutlined /> {plural(summary.linksSkipped, "link simbólico, junction ou ponto de montagem foi ignorado", "links simbólicos, junctions ou pontos de montagem foram ignorados")} para não contar nada em dobro.</Typography.Paragraph>
+      )}
+
+      <Card style={{ marginBottom: 16 }} title={
+        <Breadcrumb style={{ padding: "12px 0", fontWeight: 500 }} items={(level.breadcrumbs || []).map((c, i, a) => ({
+          title: i === a.length - 1 ? <b>{c.name}</b> : <a onClick={() => openLevel(c.path)}>{c.name}</a>,
+        }))} />
+      } extra={<PathActions path={level.path} />}>
+        <Row gutter={[32, 24]}>
+          <Col xs={24} xl={12}>
+            <Typography.Title level={5} style={{ marginTop: 0 }}>As 10 pastas que mais ocupam espaço aqui</Typography.Title>
+            {!top.length ? <EmptyState text="Esta pasta não tem subpastas." icon={<FolderOutlined style={{ fontSize: 40, opacity: 0.4 }} />} /> : (
+              <>
+                <SizeBars data={folderBars} onClick={(d) => d.key && openLevel(d.key)} />
+                <div className="chart-click-hint">
+                  Clique numa barra para explorar a pasta.{" "}
+                  {rest.length > 0 && <>+ {plural(rest.length, "outra pasta", "outras pastas")} somando {fmtBytes(rest.reduce((a, c) => a + c.size, 0))}. </>}
+                  {level.ownFiles > 0 && <>{plural(level.ownFiles, "arquivo solto", "arquivos soltos")} nesta pasta: {fmtBytes(level.ownSize)}.</>}
+                </div>
+              </>
+            )}
+          </Col>
+          <Col xs={24} xl={12}>
+            <Typography.Title level={5} style={{ marginTop: 0 }}>Espaço por categoria <Typography.Text type="secondary" style={{ fontSize: 12, fontWeight: 400 }}>(análise completa)</Typography.Text></Typography.Title>
+            {catBars.length ? <SizeBars data={catBars} /> : <EmptyState text="Nenhum arquivo encontrado." />}
+          </Col>
+        </Row>
+      </Card>
+
+      <Section title="Maiores arquivos" sub={<>Os {nf.format(files.length)} maiores arquivos dentro de <span className="mono">{level.path}</span> (a análise guarda os 5.000 maiores).</>}>
+        <Flex gap={8} wrap align="center" style={{ marginBottom: 12 }}>
+          <Input prefix={<SearchOutlined />} placeholder="Pesquisar pelo nome" allowClear value={q} onChange={(e) => setQ(e.target.value)} style={{ width: 300 }} />
+          <Select allowClear placeholder="Todas as extensões" value={ext} onChange={(v) => setExt(v ?? null)} options={extOptions} style={{ width: 220 }} showSearch />
+          <span style={{ flex: 1 }} />
+          <Typography.Text type="secondary">{plural(rows.length, "arquivo", "arquivos")}</Typography.Text>
+        </Flex>
+        <Grid<FileEntry> rowData={rows} columnDefs={cols} getRowId={(p) => p.data.path} height={560} />
+      </Section>
+    </>
+  );
+}

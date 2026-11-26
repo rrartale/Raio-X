@@ -1,0 +1,368 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Alert, Button, Card, Checkbox, Flex, Input, Segmented, Select, Space, Table, Tag, Tooltip, Typography } from "antd";
+import {
+  BarChartOutlined, CheckCircleOutlined, ClockCircleOutlined, CloseOutlined, FileOutlined, FolderOpenOutlined, FolderOutlined,
+  InfoCircleOutlined, KeyOutlined, ReloadOutlined, SearchOutlined, SettingOutlined, DeleteOutlined, WarningOutlined,
+} from "@ant-design/icons";
+import type { ColDef, GridApi } from "ag-grid-community";
+import { api, type InstalledApp, type Leftover, type LeftoverView, type UninstallRecord } from "../api";
+import { PageHeader } from "../Shell";
+import { EmptyState, Kpis, PathActions, Section } from "../components/common";
+import { Grid } from "../components/Grid";
+import { MonthColumns, type MonthDatum } from "../components/Charts";
+import { errMsg, fmtBytes, fmtDate, fmtDuration, nf, norm, plural, relDays } from "../lib/format";
+import { useBusy, useUi } from "../lib/ui";
+
+const DAY = 86400000;
+const lastChange = (x: InstalledApp) => Math.max(x.installed || 0, x.updated || 0);
+
+function DateCell({ ms, note, estimated, empty }: { ms: number; note?: string; estimated?: boolean; empty?: string }) {
+  if (!ms) return <Tooltip title={empty || note || "Data não informada"}><span className="faint">—{empty && note ? <> <InfoCircleOutlined /></> : null}</span></Tooltip>;
+  return (
+    <Tooltip title={note || undefined}>
+      <div className="cell-2">
+        <b>{fmtDate(ms)}</b>{estimated && <Tag style={{ marginLeft: 6, marginInlineEnd: 0 }} bordered={false}>estimada</Tag>}
+        <div className="sub">{relDays(ms)}</div>
+      </div>
+    </Tooltip>
+  );
+}
+
+const KIND_LABEL: Record<string, [string, React.ReactNode]> = { folder: ["Pasta", <FolderOutlined />], file: ["Atalho/arquivo", <FileOutlined />], regkey: ["Registro", <KeyOutlined />] };
+
+export function AppsView({ active }: { active: boolean }) {
+  const { toast, showError, confirm, info } = useUi();
+  const busy = useBusy();
+  const [list, setList] = useState<InstalledApp[] | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [storeError, setStoreError] = useState("");
+  const [ms, setMs] = useState(0);
+  const [uninst, setUninst] = useState<UninstallRecord[]>([]);
+  const [left, setLeft] = useState<LeftoverView | null>(null);
+  const [leftSel, setLeftSel] = useState<Leftover[]>([]);
+  const leftApi = useRef<GridApi<Leftover> | null>(null);
+  const [q, setQ] = useState("");
+  const [kind, setKind] = useState<"all" | "win32" | "store">("all");
+  const [period, setPeriod] = useState<string>("");
+  const [showSystem, setShowSystem] = useState(false);
+  const appsApi = useRef<GridApi<InstalledApp> | null>(null);
+
+  const loadUninst = useCallback(async () => {
+    try { setUninst((await api.ListUninstalled()) || []); } catch { setUninst([]); }
+  }, []);
+  const loadApps = useCallback(async (notify = false) => {
+    setLoading(true);
+    try {
+      const r = await api.ListInstalledApps();
+      setList(r.apps || []);
+      setStoreError(r.storeError || "");
+      setMs(r.durationMs);
+      if (notify) toast("Lista de programas atualizada.", "ok");
+    } catch (e) { toast(errMsg(e), "error"); setList((l) => l || []); }
+    setLoading(false);
+    await loadUninst();
+  }, [toast, loadUninst]);
+
+  const started = useRef(false);
+  useEffect(() => { if (active && !started.current) { started.current = true; loadApps(); } }, [active, loadApps]);
+
+  const visible = useMemo(() => (list || []).filter((x) => showSystem || !x.system), [list, showSystem]);
+  const rows = useMemo(() => {
+    const nq = norm(q);
+    const since = period ? Date.now() - Number(period) * DAY : 0;
+    return visible.filter((x) => (kind === "all" || x.kind === kind) && (!nq || norm(x.name + " " + x.publisher + " " + x.version).includes(nq)) && (!since || lastChange(x) >= since));
+  }, [visible, q, kind, period]);
+
+  const months = useMemo<MonthDatum[]>(() => {
+    const now = new Date();
+    const out: MonthDatum[] = [];
+    const idx = new Map<string, MonthDatum>();
+    for (let i = 11; i >= 0; i--) {
+      const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+      const key = d.getFullYear() + "-" + d.getMonth();
+      const m = { month: d.toLocaleDateString("pt-BR", { month: "short", year: "2-digit" }).replace(". de ", "/").replace(" de ", "/"), installed: 0, updated: 0 };
+      idx.set(key, m); out.push(m);
+    }
+    const bump = (ms: number, f: "installed" | "updated") => { if (!ms) return; const d = new Date(ms); const m = idx.get(d.getFullYear() + "-" + d.getMonth()); if (m) m[f]++; };
+    // Nos apps da Store o Windows só informa a data da versão atual (quase sempre
+    // uma atualização automática), então ela conta como atualização.
+    visible.forEach((x) => { if (x.kind === "store") bump(x.installed, "updated"); else { bump(x.installed, "installed"); bump(x.updated, "updated"); } });
+    return out;
+  }, [visible]);
+
+  const uninstallApp = useCallback(async (x: InstalledApp) => {
+    const store = x.kind === "store";
+    const ok = await confirm({
+      title: "Desinstalar " + x.name,
+      okText: store ? "Abrir Configurações" : "Abrir desinstalador",
+      danger: !store,
+      content: store ? (
+        <p>Os apps da Microsoft Store são removidos pelas <b>Configurações do Windows</b>. O Raio-X abre a página <b>Aplicativos instalados</b>; procure por <b>{x.name}</b> e use o menu <b>⋯ › Desinstalar</b>.</p>
+      ) : (
+        <>
+          <p>O Raio-X vai abrir o <b>desinstalador oficial</b> de <b>{x.name}</b>{x.version ? ` (versão ${x.version})` : ""}, o mesmo que o Windows usa em Configurações › Aplicativos.</p>
+          <Alert type="warning" showIcon title={<>A desinstalação é feita pelo próprio programa, que pode pedir permissão de administrador. <b>Ela não pode ser desfeita pelo Raio-X</b>, e os arquivos removidos não vão para a Lixeira.</>} />
+          <p className="muted" style={{ marginTop: 12 }}>Quando o desinstalador terminar, use <b>Procurar sobras</b> (em “Desinstalações recentes”, no alto desta tela) para achar pastas, atalhos e chaves do registro que ficaram para trás.</p>
+        </>
+      ),
+    });
+    if (!ok) return;
+    try {
+      const how = await api.UninstallApp(x.id);
+      toast(how === "settings" ? `Configurações › Aplicativos aberta. Procure por “${x.name}”. Depois, use “Procurar sobras”.` : `Desinstalador de “${x.name}” aberto. Quando ele terminar, clique em “Procurar sobras”.`, "ok");
+    } catch (e) { showError("Não foi possível abrir o desinstalador", e); }
+    await loadUninst();
+  }, [confirm, toast, showError, loadUninst]);
+
+  const measure = useCallback(async () => {
+    const ids = (list || []).filter((x) => !x.size && x.location && (showSystem || !x.system)).map((x) => x.id);
+    if (!ids.length) return;
+    busy.open("Medindo pastas de instalação", "Somando os arquivos de " + plural(ids.length, "pasta", "pastas") + " (somente leitura)…", () => api.CancelAppSizes());
+    try {
+      const res = (await api.MeasureAppSizes(ids)) || [];
+      const by = new Map(res.map((r) => [r.id, r]));
+      let n = 0;
+      setList((l) => (l || []).map((x) => {
+        const r = by.get(x.id);
+        if (!r) return x;
+        if (r.size > 0) { n++; return { ...x, size: r.size, sizeSource: r.note + " (" + plural(r.files, "arquivo", "arquivos") + ")" }; }
+        return { ...x, sizeSource: r.note };
+      }));
+      setTimeout(() => toast(plural(n, "tamanho medido", "tamanhos medidos") + ". Pastas genéricas (como Arquivos de Programas inteira) não são medidas.", "ok"));
+    } catch (e) { toast(errMsg(e), "error"); }
+    busy.close();
+  }, [list, showSystem, busy, toast]);
+
+  const scanLeftovers = useCallback(async (id: string) => {
+    busy.open("Procurando sobras", "Relendo a lista de programas e procurando pastas, atalhos e chaves do registro (somente leitura)…");
+    try {
+      const v = await api.ScanLeftovers(id);
+      setLeft(v); setLeftSel([]);
+    } catch (e) { busy.close(); showError("Não foi possível procurar as sobras", e); return; }
+    busy.close();
+    await loadUninst();
+    setTimeout(() => document.getElementById("left-panel")?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
+  }, [busy, showError, loadUninst]);
+
+  const removeLeftovers = useCallback(async () => {
+    if (!left) return;
+    const sel = leftSel.filter((i) => i.removable && !i.sent);
+    if (!sel.length) return;
+    const files = sel.filter((i) => i.kind !== "regkey");
+    const keys = sel.filter((i) => i.kind === "regkey");
+    const ok = await confirm({
+      title: "Remover sobras de " + left.record.name, okText: "Remover " + plural(sel.length, "sobra", "sobras"), danger: true, width: 760,
+      content: (
+        <>
+          <div className="result-list">{sel.map((i) => <div key={i.id}>{KIND_LABEL[i.kind]?.[1]} <span className="mono">{i.path}</span>{i.size ? <> · <b>{fmtBytes(i.size)}</b></> : null}</div>)}</div>
+          {files.length > 0 && <Alert type="info" showIcon style={{ marginBottom: 8 }} title={<>{plural(files.length, "pasta ou atalho vai", "pastas ou atalhos vão")} para a <b>Lixeira</b> (dá para restaurar por ela).</>} />}
+          {keys.length > 0 && <Alert type="info" showIcon icon={<KeyOutlined />} style={{ marginBottom: 8 }} title={<>{plural(keys.length, "chave do registro será copiada", "chaves do registro serão copiadas")} para um arquivo .reg e depois apagada(s). Para voltar atrás, use <b>Histórico e desfazer › Restaurar chaves</b>.</>} />}
+          <p className="muted small">Cada item é conferido de novo antes da remoção: se o programa tiver sido reinstalado ou se algo mudou desde a busca, o item é preservado.</p>
+        </>
+      ),
+    });
+    if (!ok) return;
+    busy.open("Removendo sobras", "Conferindo e removendo " + plural(sel.length, "item", "itens") + "…");
+    let r;
+    try { r = await api.RemoveLeftovers(left.id, sel.map((i) => i.id)); } catch (e) { busy.close(); showError("As sobras não foram removidas", e); return; }
+    busy.close();
+    const done = new Set((r.removed || []).map((x) => x.kind + "|" + x.path.toLowerCase()));
+    setLeft({ ...left, items: (left.items || []).map((i) => (done.has(i.kind + "|" + i.path.toLowerCase()) ? { ...i, sent: true } : i)) });
+    setLeftSel([]);
+    await info({
+      title: "Sobras removidas",
+      content: (
+        <>
+          <Kpis card={false} items={[
+            { label: "Removidas", value: nf.format((r.removed || []).length), sub: fmtBytes(r.sentBytes) + " na Lixeira" },
+            { label: "Preservadas", value: nf.format((r.preserved || []).length) },
+          ]} />
+          {(r.preserved || []).length > 0 && <div className="result-list">{r.preserved!.map((p) => <div key={p.path}><span className="mono">{p.path}</span><div className="small warn-text">{p.reason}</div></div>)}</div>}
+          <Alert type="info" showIcon style={{ marginTop: 12 }} title={<>Para desfazer: pastas e atalhos voltam pela Lixeira (botão direito › Restaurar); chaves do registro voltam em <b>Histórico e desfazer</b>.</>} />
+        </>
+      ),
+    });
+  }, [left, leftSel, confirm, busy, showError, info]);
+
+  const appCols = useMemo<ColDef<InstalledApp>[]>(() => [
+    {
+      headerName: "Programa", field: "name", flex: 2.2, minWidth: 220, comparator: (a: string, b: string) => norm(a).localeCompare(norm(b), "pt-BR"),
+      cellRenderer: (p: { data: InstalledApp }) => (
+        <div className="cell-2" title={p.data.source}>
+          <span className="cell-name">{p.data.name}</span>{p.data.system && <Tag style={{ marginLeft: 6 }}>Windows</Tag>}
+          <div className="sub">{p.data.publisher || "Editor não informado"}</div>
+        </div>
+      ),
+    },
+    { headerName: "Versão", field: "version", width: 130, cellClass: "mono", tooltipField: "version", valueFormatter: (p) => p.value || "—" },
+    {
+      headerName: "Tipo", field: "kind", width: 120,
+      cellRenderer: (p: { data: InstalledApp }) => (
+        <Tooltip title={p.data.scope || undefined}><div className="cell-2">{p.data.kind === "store" ? <Tag color="blue">Store</Tag> : <Tag>Programa</Tag>}<div className="sub">{p.data.arch}</div></div></Tooltip>
+      ),
+    },
+    {
+      headerName: "Instalado em", field: "installed", width: 150, sort: "desc", sortingOrder: ["desc", "asc"],
+      cellRenderer: (p: { data: InstalledApp }) => <DateCell ms={p.data.installed} note={p.data.installedNote} estimated={!!p.data.installedNote?.startsWith("Estimada")} />,
+    },
+    {
+      headerName: "Atualizado em", colId: "updated", valueGetter: (p) => (p.data ? p.data.updated || 0 : 0), width: 150, sortingOrder: ["desc", "asc"],
+      cellRenderer: (p: { data: InstalledApp }) => <DateCell ms={p.data.updated} note={p.data.updatedNote}
+        empty={p.data.updatedNote || (p.data.kind === "store" ? "Nos apps da Store, a data de instalação já é a da versão atual." : "Sem atualização registrada depois da instalação.")} />,
+    },
+    {
+      headerName: "Tamanho", field: "size", width: 110, type: "rightAligned", sortingOrder: ["desc", "asc"],
+      cellRenderer: (p: { data: InstalledApp }) => (p.data.size ? <Tooltip title={p.data.sizeSource}><b>{fmtBytes(p.data.size)}</b></Tooltip> : <Tooltip title="O instalador não informou o tamanho"><span className="faint">—</span></Tooltip>),
+    },
+    {
+      headerName: "", colId: "act", width: 170, sortable: false, resizable: false,
+      cellRenderer: (p: { data: InstalledApp }) => (
+        <Space size={4}>
+          {p.data.location && <Tooltip title="Abrir a pasta de instalação"><Button type="text" size="small" icon={<FolderOpenOutlined />} onClick={() => api.OpenFolder(p.data.location).catch((e) => toast(errMsg(e), "error"))} /></Tooltip>}
+          <Tooltip title={p.data.canUninstall ? undefined : p.data.uninstallNote}>
+            <Button size="small" icon={<DeleteOutlined />} disabled={!p.data.canUninstall} onClick={() => uninstallApp(p.data)}>Desinstalar</Button>
+          </Tooltip>
+        </Space>
+      ),
+    },
+  ], [toast, uninstallApp]);
+
+  const leftCols = useMemo<ColDef<Leftover>[]>(() => [
+    { headerName: "Tipo", field: "kind", width: 150, cellRenderer: (p: { data: Leftover }) => <span>{KIND_LABEL[p.data.kind]?.[1]} {KIND_LABEL[p.data.kind]?.[0]}</span> },
+    { headerName: "Local", field: "path", flex: 2, minWidth: 260, cellClass: "mono", wrapText: true, autoHeight: true, tooltipField: "path" },
+    {
+      headerName: "Tamanho", field: "size", width: 130, type: "rightAligned",
+      cellRenderer: (p: { data: Leftover }) => (p.data.kind === "regkey" ? <span>{plural(p.data.files, "item", "itens")}</span> : <div className="cell-2">{fmtBytes(p.data.size)}<div className="sub">{plural(p.data.files, "arquivo", "arquivos")}</div></div>),
+    },
+    { headerName: "Confiança", field: "confidence", width: 120, cellRenderer: (p: { data: Leftover }) => (p.data.confidence === "alta" ? <Tag color="success" icon={<CheckCircleOutlined />}>alta</Tag> : <Tag color="warning" icon={<WarningOutlined />}>média</Tag>) },
+    {
+      headerName: "Por que", field: "reason", flex: 2, minWidth: 260, wrapText: true, autoHeight: true, sortable: false,
+      cellRenderer: (p: { data: Leftover }) => <div className="cell-2">{p.data.reason}{p.data.note && <div className="small warn-text">{p.data.note}</div>}</div>,
+    },
+    { headerName: "", colId: "act", width: 90, sortable: false, cellRenderer: (p: { data: Leftover }) => <PathActions path={p.data.path} kind={p.data.kind === "regkey" ? "reg" : p.data.kind === "file" ? "file" : "dir"} /> },
+  ], []);
+
+  const header = (
+    <PageHeader view="apps" actions={<>
+      <Button icon={<SettingOutlined />} onClick={() => api.OpenAppsSettings().catch((e) => toast(errMsg(e), "error"))}>Abrir Configurações do Windows</Button>
+      <Button icon={<ReloadOutlined />} loading={loading} onClick={() => loadApps(true)}>Atualizar lista</Button>
+    </>} />
+  );
+
+  if (!list) return <>{header}<Card loading style={{ minHeight: 200 }}><EmptyState text="Lendo os programas registrados no Windows e os apps da Microsoft Store…" /></Card></>;
+
+  const d30 = Date.now() - 30 * DAY;
+  const win = visible.filter((x) => x.kind === "win32").length;
+  const store = visible.length - win;
+  const inst30 = visible.filter((x) => x.kind !== "store" && x.installed >= d30).length;
+  const store30 = visible.filter((x) => x.kind === "store" && x.installed >= d30).length;
+  const upd30 = visible.filter((x) => x.kind !== "store" && x.updated >= d30).length;
+  const sizeKnown = visible.reduce((s, x) => s + (x.size || 0), 0);
+  const missing = visible.filter((x) => !x.size && x.location).length;
+  const leftItems = (left?.items || []).filter((i) => !i.sent);
+  const selBytes = leftSel.reduce((s, i) => s + (i.size || 0), 0);
+
+  return (
+    <>
+      {header}
+      {storeError && <Alert type="warning" showIcon style={{ marginBottom: 16 }} title={storeError + " Os programas tradicionais continuam listados."} />}
+      <Kpis items={[
+        { label: "Programas", value: nf.format(win), sub: "instalados no Windows" },
+        { label: "Apps da Microsoft Store", value: nf.format(store), sub: showSystem ? "incluindo componentes do Windows" : "sem componentes do Windows" },
+        { label: "Programas instalados em 30 dias", value: nf.format(inst30), sub: <a onClick={() => { setKind("win32"); setPeriod("30"); appsApi.current?.applyColumnState({ state: [{ colId: "installed", sort: "desc" }], defaultState: { sort: null } }); }}>ver quais</a> },
+        { label: "Programas atualizados em 30 dias", value: nf.format(upd30), sub: store30 ? `+ ${plural(store30, "app da Store instalado ou atualizado", "apps da Store instalados ou atualizados")}` : "pelo registro do Windows" },
+        { label: "Espaço conhecido", value: fmtBytes(sizeKnown), sub: missing ? plural(missing, "programa sem tamanho", "programas sem tamanho") : "todos com tamanho" },
+      ]} />
+
+      {(uninst.length > 0 || left) && (
+        <Section title="Desinstalações recentes e sobras" sub="Depois que o desinstalador terminar, procure as pastas, atalhos e chaves do registro que ficaram para trás. A busca é somente leitura.">
+          {uninst.length > 0 && (
+            <Table<UninstallRecord> size="small" rowKey="id" pagination={false} dataSource={uninst} style={{ marginBottom: left ? 20 : 0 }}
+              columns={[
+                { title: "Programa", key: "n", render: (_, r) => <div className="cell-2"><span className="cell-name">{r.name}</span><div className="sub">{[r.publisher, r.version].filter(Boolean).join(" · ")}</div></div> },
+                { title: "Desinstalação iniciada", key: "at", width: 190, render: (_, r) => fmtDate(r.at, true) },
+                {
+                  title: "Situação", key: "s", width: 170, render: (_, r) => (r.stillInstalled
+                    ? <Tooltip title="O programa ainda aparece no Windows. Se o desinstalador ainda está aberto, termine-o e clique em Atualizar lista."><Tag color="warning" icon={<ClockCircleOutlined />}>Ainda instalado</Tag></Tooltip>
+                    : <Tag color="success" icon={<CheckCircleOutlined />}>Desinstalado</Tag>),
+                },
+                {
+                  title: "", key: "a", width: 210, align: "right", render: (_, r) => (
+                    <Space>
+                      <Button size="small" type={r.stillInstalled ? "default" : "primary"} icon={<SearchOutlined />} onClick={() => scanLeftovers(r.id)}>Procurar sobras</Button>
+                      <Tooltip title="Tirar da lista"><Button size="small" type="text" icon={<CloseOutlined />} onClick={async () => {
+                        try { await api.ForgetUninstall(r.id); if (left?.record.id === r.id) setLeft(null); await loadUninst(); } catch (e) { toast(errMsg(e), "error"); }
+                      }} /></Tooltip>
+                    </Space>
+                  ),
+                },
+              ]} />
+          )}
+          {left && (
+            <div id="left-panel">
+              <Flex justify="space-between" align="flex-start" gap={12} style={{ marginBottom: 12 }}>
+                <div>
+                  <Typography.Title level={5} style={{ margin: 0 }}>Sobras de {left.record.name}</Typography.Title>
+                  <Typography.Text type="secondary" style={{ fontSize: 13 }}>
+                    {plural(leftItems.length, "item encontrado", "itens encontrados")} em {fmtDuration(left.durationMs)}
+                    {left.keys && left.keys.length > 0 && <> · nomes procurados: <span className="mono">{left.keys.join(", ")}</span></>}
+                  </Typography.Text>
+                </div>
+                <Button size="small" type="text" icon={<CloseOutlined />} onClick={() => { setLeft(null); setLeftSel([]); }}>Fechar</Button>
+              </Flex>
+              {left.stillInstalled && <Alert type="warning" showIcon style={{ marginBottom: 12 }} title="O programa ainda está instalado" description="Os itens abaixo são só informativos. Termine a desinstalação (ou rode-a de novo) e refaça a busca para poder remover as sobras." />}
+              {!leftItems.length ? <EmptyState text="Nenhuma sobra encontrada. O desinstalador limpou tudo o que o Raio-X sabe procurar." /> : (
+                <>
+                  <Flex gap={8} wrap align="center" style={{ marginBottom: 10 }}>
+                    <Button size="small" icon={<CheckCircleOutlined />} disabled={!leftItems.some((i) => i.removable && i.confidence === "alta")}
+                      onClick={() => leftApi.current?.forEachNode((n) => { if (n.data?.removable && n.data.confidence === "alta") n.setSelected(true); })}>Marcar as de confiança alta</Button>
+                    <Button size="small" type="text" onClick={() => leftApi.current?.deselectAll()}>Limpar seleção</Button>
+                    <Typography.Text type="secondary" style={{ fontSize: 12, flex: 1, textAlign: "right" }}>Nada vem marcado. Confira cada item: pastas de dados podem guardar configurações ou arquivos seus.</Typography.Text>
+                  </Flex>
+                  <Grid<Leftover> rowData={leftItems} columnDefs={leftCols} getRowId={(p) => p.data.id} height={380} onApi={(a) => { leftApi.current = a; }}
+                    rowSelection={{ mode: "multiRow", checkboxes: true, headerCheckbox: true, isRowSelectable: (n) => !!n.data?.removable, hideDisabledCheckboxes: false }}
+                    getRowClass={(p) => (p.data?.removable ? undefined : "faint")}
+                    onSelectionChanged={(e) => setLeftSel(e.api.getSelectedRows())} />
+                  <Flex gap={16} align="center" style={{ marginTop: 12 }}>
+                    <Typography.Text type="secondary" style={{ fontSize: 12, flex: 1 }}>
+                      <InfoCircleOutlined /> Pastas e atalhos vão para a <b>Lixeira</b>. Chaves do registro são copiadas para um arquivo .reg antes de serem apagadas e podem ser restauradas em <b>Histórico e desfazer</b>. Itens do sistema (Arquivos de Programas, ProgramData, HKLM) exigem administrador e ficam só listados.
+                    </Typography.Text>
+                    <Button danger type="primary" icon={<DeleteOutlined />} disabled={!leftSel.length} onClick={removeLeftovers}>
+                      {leftSel.length ? "Remover " + plural(leftSel.length, "sobra", "sobras") + (selBytes ? " (" + fmtBytes(selBytes) + ")" : "") : "Selecione sobras para remover"}
+                    </Button>
+                  </Flex>
+                </>
+              )}
+            </div>
+          )}
+        </Section>
+      )}
+
+      <Section title="Instalações e atualizações por mês" sub="Últimos 12 meses, pela data de instalação e pela última atualização registrada. Nos apps da Store, o Windows só informa a data da versão atual, que conta como atualização.">
+        <MonthColumns data={months} />
+      </Section>
+
+      <Section title="Programas e apps instalados" sub="Somente leitura. A lista vem do registro do Windows (a mesma de Configurações › Aplicativos) e do gerenciador de pacotes da Microsoft Store.">
+        <Flex gap={8} wrap align="center" style={{ marginBottom: 12 }}>
+          <Input prefix={<SearchOutlined />} placeholder="Pesquisar por nome, editor ou versão" allowClear value={q} onChange={(e) => setQ(e.target.value)} style={{ width: 300 }} />
+          <Segmented value={kind} onChange={(v) => setKind(v as typeof kind)} options={[{ value: "all", label: "Todos" }, { value: "win32", label: "Programas" }, { value: "store", label: "Store" }]} />
+          <Select value={period} onChange={setPeriod} style={{ width: 290 }} options={[
+            { value: "", label: "Qualquer data" }, { value: "7", label: "Instalados ou atualizados em 7 dias" }, { value: "30", label: "Instalados ou atualizados em 30 dias" },
+            { value: "90", label: "Instalados ou atualizados em 90 dias" }, { value: "365", label: "Instalados ou atualizados em 1 ano" },
+          ]} />
+          <Checkbox checked={showSystem} onChange={(e) => setShowSystem(e.target.checked)}>Mostrar componentes do Windows</Checkbox>
+          <span style={{ flex: 1 }} />
+          {missing > 0 && <Tooltip title="Soma os arquivos da pasta de instalação dos programas sem tamanho informado (somente leitura)"><Button icon={<BarChartOutlined />} onClick={measure}>Medir tamanhos que faltam</Button></Tooltip>}
+          <Typography.Text type="secondary">{plural(rows.length, "item", "itens")}</Typography.Text>
+        </Flex>
+        <Grid<InstalledApp> rowData={rows} columnDefs={appCols} getRowId={(p) => p.data.id} rowHeight={58} height={620} onApi={(a) => { appsApi.current = a; }} />
+        <Typography.Paragraph type="secondary" style={{ fontSize: 12, margin: "12px 0 0" }}>
+          <InfoCircleOutlined /> <b>Datas:</b> “Instalado em” é a data gravada pelo instalador; quando ele não informa, o app estima pela criação da pasta do programa ou pelo registro (selo “estimada”).
+          “Atualizado em” é a última vez que o programa regravou seus dados no registro do Windows. Se uma atualização do Windows regravou vários programas no mesmo dia, essa data é ignorada. Nos apps da Store, o Windows informa a data da versão instalada atualmente.
+          {ms ? " Lista lida em " + fmtDuration(ms) + "." : ""}
+        </Typography.Paragraph>
+      </Section>
+      {busy.node}
+    </>
+  );
+}

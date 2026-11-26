@@ -1,0 +1,598 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"sync"
+	"time"
+
+	"raiox/internal/core"
+
+	"github.com/wailsapp/wails/v3/pkg/application"
+)
+
+// App é o serviço do Wails v3 com os métodos chamados pela interface
+// (frontend/bindings/raiox/app).
+type App struct {
+	ctx     context.Context
+	guard   *core.Guard
+	journal *core.Journal
+	config  *core.ConfigStore
+
+	mu         sync.Mutex
+	scans      map[string]*core.Scan
+	activeScan *core.Scan
+	projScan   *core.ProjectScan
+	plans      map[string]*core.Plan
+	dupCancel  context.CancelFunc
+	aiCancel   context.CancelFunc
+	sizeCancel context.CancelFunc
+	appLocs    map[string]string
+	appsCache  map[string]core.InstalledApp
+	uninst     *core.UninstallLog
+	leftScan   *core.LeftoverScan
+	dataDir    string
+	initErr    string
+}
+
+// NewApp cria o aplicativo.
+func NewApp() *App {
+	return &App{scans: map[string]*core.Scan{}, plans: map[string]*core.Plan{}}
+}
+
+// ServiceStartup é chamado pelo Wails v3 ao iniciar o aplicativo.
+func (a *App) ServiceStartup(ctx context.Context, _ application.ServiceOptions) error {
+	a.ctx = ctx
+	a.guard = core.NewGuard()
+	base, err := os.UserConfigDir()
+	if err != nil {
+		base = os.TempDir()
+	}
+	dir := filepath.Join(base, "RaioXDoDisco")
+	a.dataDir = dir
+	a.uninst = core.NewUninstallLog(filepath.Join(dir, "desinstalacoes.json"))
+	a.config = core.NewConfigStore(filepath.Join(dir, "config.json"))
+	j, err := core.NewJournal(filepath.Join(dir, "operacoes"))
+	if err != nil {
+		a.initErr = "Não foi possível criar a pasta de registros (" + err.Error() + "). Operações de mover e Lixeira ficam bloqueadas."
+	}
+	a.journal = j
+	return nil
+}
+
+// emit envia um evento para a interface.
+func emit(name string, data any) {
+	if app := application.Get(); app != nil {
+		app.Event.Emit(name, data)
+	}
+}
+
+// AppInfo informa dados gerais para a interface.
+type AppInfo struct {
+	Version    string `json:"version"`
+	JournalDir string `json:"journalDir"`
+	InitError  string `json:"initError"`
+}
+
+// GetAppInfo devolve informações gerais.
+func (a *App) GetAppInfo() AppInfo {
+	info := AppInfo{Version: version, InitError: a.initErr}
+	if a.journal != nil {
+		info.JournalDir = a.journal.Dir()
+	}
+	return info
+}
+
+// GetDrives lista as unidades.
+func (a *App) GetDrives() ([]core.Drive, error) { return core.ListDrives() }
+
+// PickFolder abre o seletor de pastas do Windows.
+func (a *App) PickFolder(title string) (string, error) {
+	if title == "" {
+		title = "Escolha uma pasta"
+	}
+	return application.Get().Dialog.OpenFile().CanChooseDirectories(true).CanChooseFiles(false).CanCreateDirectories(true).SetTitle(title).PromptForSingleSelection()
+}
+
+// CheckWorkFolder informa se a pasta pode receber modificações.
+type CheckResult struct {
+	Path   string `json:"path"`
+	OK     bool   `json:"ok"`
+	Reason string `json:"reason"`
+}
+
+// CheckWorkFolder valida uma pasta de trabalho.
+func (a *App) CheckWorkFolder(path string) CheckResult {
+	n, err := a.guard.ValidateWorkFolder(path)
+	if err != nil {
+		return CheckResult{Path: path, Reason: err.Error()}
+	}
+	return CheckResult{Path: n, OK: true}
+}
+
+// ---------- Análise de espaço ----------
+
+// StartScan inicia a análise (somente leitura) de uma unidade ou pasta.
+func (a *App) StartScan(path string) (string, error) {
+	n, err := a.guard.ValidateReadFolder(path)
+	if err != nil {
+		return "", err
+	}
+	a.mu.Lock()
+	if a.activeScan != nil && !a.activeScan.Done() {
+		a.mu.Unlock()
+		return "", errors.New("já existe uma análise em andamento")
+	}
+	s := core.NewScan(n)
+	a.scans = map[string]*core.Scan{s.ID: s} // mantém só a última análise na memória
+	a.activeScan = s
+	a.mu.Unlock()
+	s.Start(context.Background())
+	go func() {
+		t := time.NewTicker(200 * time.Millisecond)
+		defer t.Stop()
+		for {
+			select {
+			case <-t.C:
+				emit("scan:progress", s.Progress())
+			case <-waitChan(s.Wait):
+				emit("scan:progress", s.Progress())
+				emit("scan:done", s.Summary())
+				return
+			}
+		}
+	}()
+	return s.ID, nil
+}
+
+func waitChan(wait func()) <-chan struct{} {
+	ch := make(chan struct{})
+	go func() { wait(); close(ch) }()
+	return ch
+}
+
+// CancelScan interrompe a análise em andamento.
+func (a *App) CancelScan() {
+	a.mu.Lock()
+	s := a.activeScan
+	a.mu.Unlock()
+	if s != nil {
+		s.Cancel()
+	}
+}
+
+func (a *App) scan(id string) (*core.Scan, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	s, ok := a.scans[id]
+	if !ok {
+		return nil, errors.New("análise não encontrada; faça uma nova análise")
+	}
+	return s, nil
+}
+
+// GetScanSummary devolve o resumo da análise.
+func (a *App) GetScanSummary(id string) (core.ScanSummary, error) {
+	s, err := a.scan(id)
+	if err != nil {
+		return core.ScanSummary{}, err
+	}
+	return s.Summary(), nil
+}
+
+// GetLevel devolve o conteúdo de uma pasta analisada.
+func (a *App) GetLevel(id, path string) (core.Level, error) {
+	s, err := a.scan(id)
+	if err != nil {
+		return core.Level{}, err
+	}
+	return s.Level(path)
+}
+
+// GetTopFiles devolve os maiores arquivos dentro da pasta exibida.
+func (a *App) GetTopFiles(id, path string) ([]core.FileEntry, error) {
+	s, err := a.scan(id)
+	if err != nil {
+		return nil, err
+	}
+	return s.TopFiles(path), nil
+}
+
+// ---------- Explorador ----------
+
+// RevealInExplorer abre o Explorador com o item selecionado.
+func (a *App) RevealInExplorer(path string) error { return core.RevealInExplorer(path) }
+
+// OpenFolder abre a pasta no Explorador.
+func (a *App) OpenFolder(path string) error { return core.OpenFolder(path) }
+
+// OpenRecycleBin abre a Lixeira.
+func (a *App) OpenRecycleBin() error { return core.OpenRecycleBin() }
+
+// CopyText copia texto para a área de transferência.
+func (a *App) CopyText(text string) error {
+	if !application.Get().Clipboard.SetText(text) {
+		return errors.New("não foi possível copiar para a área de transferência")
+	}
+	return nil
+}
+
+// ---------- Programas instalados ----------
+
+// ListInstalledApps lista programas (registro) e apps da Microsoft Store.
+func (a *App) ListInstalledApps() core.AppsResult {
+	res := core.ListInstalledApps(context.Background())
+	a.cacheApps(res.Apps)
+	return res
+}
+
+func (a *App) cacheApps(apps []core.InstalledApp) {
+	locs := map[string]string{}
+	cache := map[string]core.InstalledApp{}
+	for _, it := range apps {
+		cache[it.ID] = it
+		if it.Location != "" {
+			locs[it.ID] = it.Location
+		}
+	}
+	a.mu.Lock()
+	a.appLocs = locs
+	a.appsCache = cache
+	a.mu.Unlock()
+}
+
+// freshApps relê a lista de programas (usada antes de buscar e de remover
+// sobras, para não confiar em uma lista antiga).
+func (a *App) freshApps() ([]core.InstalledApp, error) {
+	res := core.ListInstalledApps(context.Background())
+	if res.StoreError != "" {
+		return nil, errors.New(res.StoreError + " Sem a lista completa, a busca de sobras não é segura.")
+	}
+	a.cacheApps(res.Apps)
+	return res.Apps, nil
+}
+
+// ListUninstalled devolve as desinstalações recentes (para buscar sobras).
+func (a *App) ListUninstalled() []core.UninstallRecord {
+	recs := a.uninst.List()
+	a.mu.Lock()
+	cache := a.appsCache
+	a.mu.Unlock()
+	for i := range recs {
+		if still, known := recs[i].StillRegistered(); known {
+			recs[i].StillInstalled = still
+		} else if cache != nil {
+			_, recs[i].StillInstalled = cache[recs[i].AppID]
+		}
+	}
+	return recs
+}
+
+// ForgetUninstall tira uma desinstalação da lista.
+func (a *App) ForgetUninstall(id string) error { return a.uninst.Remove(id) }
+
+// ScanLeftovers procura sobras de uma desinstalação (somente leitura).
+func (a *App) ScanLeftovers(recordID string) (core.LeftoverView, error) {
+	rec, ok := a.uninst.Get(recordID)
+	if !ok {
+		return core.LeftoverView{}, errors.New("desinstalação não encontrada")
+	}
+	apps, err := a.freshApps()
+	if err != nil {
+		return core.LeftoverView{}, err
+	}
+	s := core.ScanLeftovers(context.Background(), a.guard, rec, apps)
+	a.mu.Lock()
+	a.leftScan = s
+	a.mu.Unlock()
+	return s.Snapshot(), nil
+}
+
+// RemoveLeftovers envia as sobras escolhidas à Lixeira e apaga as chaves do
+// registro do usuário (com cópia .reg para o desfazer).
+func (a *App) RemoveLeftovers(scanID string, ids []string) (core.LeftoverResult, error) {
+	if a.journal == nil {
+		return core.LeftoverResult{}, errors.New(a.initErr)
+	}
+	a.mu.Lock()
+	s := a.leftScan
+	a.mu.Unlock()
+	if s == nil || s.ID != scanID {
+		return core.LeftoverResult{}, errors.New("a busca de sobras mudou; faça a busca de novo")
+	}
+	apps, err := a.freshApps()
+	if err != nil {
+		return core.LeftoverResult{}, err
+	}
+	return s.Remove(ids, apps, a.journal, filepath.Join(a.dataDir, "registro"))
+}
+
+// MeasureAppSizes mede as pastas de instalação dos programas indicados (da
+// última lista). Somente leitura; pode ser cancelada.
+func (a *App) MeasureAppSizes(ids []string) []core.AppSize {
+	a.mu.Lock()
+	items := map[string]string{}
+	for _, id := range ids {
+		if p, ok := a.appLocs[id]; ok {
+			items[id] = p
+		}
+	}
+	if a.sizeCancel != nil {
+		a.sizeCancel()
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	a.sizeCancel = cancel
+	a.mu.Unlock()
+	defer cancel()
+	return core.MeasureAppFolders(ctx, a.guard, items)
+}
+
+// CancelAppSizes interrompe a medição.
+func (a *App) CancelAppSizes() {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.sizeCancel != nil {
+		a.sizeCancel()
+	}
+}
+
+// UninstallApp abre o desinstalador oficial do programa (ou as Configurações
+// do Windows, para apps da Store). Devolve "uninstaller" ou "settings".
+func (a *App) UninstallApp(id string) (string, error) {
+	a.mu.Lock()
+	app, ok := a.appsCache[id]
+	a.mu.Unlock()
+	if !ok {
+		return "", errors.New("o programa não está na lista atual; atualize a lista")
+	}
+	// guarda o que se sabe do programa antes que o desinstalador o apague
+	rec, err := a.uninst.Add(app)
+	if err != nil {
+		return "", errors.New("não foi possível registrar a desinstalação: " + err.Error())
+	}
+	how, err := core.UninstallApp(id)
+	if err != nil {
+		_ = a.uninst.Remove(rec.ID)
+	}
+	return how, err
+}
+
+// OpenAppsSettings abre Configurações > Aplicativos instalados.
+func (a *App) OpenAppsSettings() error { return core.OpenAppsSettings() }
+
+// ---------- Projetos ----------
+
+// GetArtifactKinds lista os nomes de pasta que a limpeza de projetos procura.
+func (a *App) GetArtifactKinds() []core.ArtifactKind { return core.ArtifactKinds }
+
+// StartProjectScan procura pastas recriáveis com os nomes escolhidos.
+func (a *App) StartProjectScan(path string, names []string) (string, error) {
+	n, err := a.guard.ValidateReadFolder(path)
+	if err != nil {
+		return "", err
+	}
+	if len(names) == 0 {
+		return "", errors.New("escolha pelo menos um tipo de pasta para procurar")
+	}
+	a.mu.Lock()
+	if a.projScan != nil && a.projScan.Progress().Running {
+		a.mu.Unlock()
+		return "", errors.New("já existe uma busca em andamento")
+	}
+	ps := core.NewProjectScan(n, a.guard, names...)
+	a.projScan = ps
+	a.mu.Unlock()
+	ps.Start(context.Background())
+	go func() {
+		t := time.NewTicker(200 * time.Millisecond)
+		defer t.Stop()
+		done := waitChan(ps.Wait)
+		for {
+			select {
+			case <-t.C:
+				emit("proj:progress", ps.Progress())
+			case <-done:
+				emit("proj:progress", ps.Progress())
+				emit("proj:done", ps.Result())
+				return
+			}
+		}
+	}()
+	return ps.ID, nil
+}
+
+// CancelProjectScan interrompe a busca.
+func (a *App) CancelProjectScan() {
+	a.mu.Lock()
+	ps := a.projScan
+	a.mu.Unlock()
+	if ps != nil {
+		ps.Cancel()
+	}
+}
+
+// RestrictProjects limita a limpeza a uma subpasta permitida da pasta
+// analisada (caminho vazio volta à pasta analisada), sem refazer a busca.
+func (a *App) RestrictProjects(scanID, path string) (core.ProjectResult, error) {
+	a.mu.Lock()
+	ps := a.projScan
+	a.mu.Unlock()
+	if ps == nil || ps.ID != scanID {
+		return core.ProjectResult{}, errors.New("a análise de projetos mudou; refaça a análise")
+	}
+	return ps.Restrict(path)
+}
+
+// CleanArtifacts envia as pastas selecionadas à Lixeira.
+func (a *App) CleanArtifacts(scanID string, ids []string) (core.CleanResult, error) {
+	if a.journal == nil {
+		return core.CleanResult{}, errors.New(a.initErr)
+	}
+	a.mu.Lock()
+	ps := a.projScan
+	a.mu.Unlock()
+	if ps == nil || ps.ID != scanID {
+		return core.CleanResult{}, errors.New("a análise de projetos mudou; refaça a análise")
+	}
+	return ps.Clean(ids, a.journal)
+}
+
+// ---------- Organização ----------
+
+// BuildPlan lista a pasta e gera a proposta local.
+func (a *App) BuildPlan(path string) (core.PlanView, error) {
+	p, err := core.BuildPlan(path, a.guard)
+	if err != nil {
+		return core.PlanView{}, err
+	}
+	a.mu.Lock()
+	a.plans = map[string]*core.Plan{p.ID: p}
+	a.mu.Unlock()
+	return p.Snapshot(), nil
+}
+
+func (a *App) plan(id string) (*core.Plan, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	p, ok := a.plans[id]
+	if !ok {
+		return nil, errors.New("proposta não encontrada; gere a proposta novamente")
+	}
+	return p, nil
+}
+
+// UpdatePlan aplica edições da prévia e recalcula conflitos.
+func (a *App) UpdatePlan(id string, edits []core.PlanEdit) (core.PlanView, error) {
+	p, err := a.plan(id)
+	if err != nil {
+		return core.PlanView{}, err
+	}
+	p.ApplyEdits(edits)
+	return p.Snapshot(), nil
+}
+
+// VerifyDuplicates calcula hashes dos candidatos a duplicados.
+func (a *App) VerifyDuplicates(id string, edits []core.PlanEdit) (core.PlanView, error) {
+	p, err := a.plan(id)
+	if err != nil {
+		return core.PlanView{}, err
+	}
+	p.ApplyEdits(edits)
+	ctx, cancel := context.WithCancel(context.Background())
+	a.mu.Lock()
+	a.dupCancel = cancel
+	a.mu.Unlock()
+	defer cancel()
+	err = p.VerifyDuplicates(ctx, func(pr core.DupProgress) { emit("dup:progress", pr) })
+	return p.Snapshot(), err
+}
+
+// CancelDuplicates interrompe a verificação de duplicados.
+func (a *App) CancelDuplicates() {
+	a.mu.Lock()
+	c := a.dupCancel
+	a.mu.Unlock()
+	if c != nil {
+		c()
+	}
+}
+
+// ExecutePlan executa a proposta confirmada.
+func (a *App) ExecutePlan(id string, edits []core.PlanEdit, expectedMoves, expectedTrash int) (core.ExecResult, error) {
+	if a.journal == nil {
+		return core.ExecResult{}, errors.New(a.initErr)
+	}
+	p, err := a.plan(id)
+	if err != nil {
+		return core.ExecResult{}, err
+	}
+	p.ApplyEdits(edits)
+	res, err := p.Execute(context.Background(), a.guard, a.journal, expectedMoves, expectedTrash)
+	if err == nil {
+		a.mu.Lock()
+		delete(a.plans, id) // a proposta executada não pode ser reaproveitada
+		a.mu.Unlock()
+	}
+	return res, err
+}
+
+// ---------- Histórico ----------
+
+// ListOperations devolve o histórico.
+func (a *App) ListOperations() []core.OpSummary {
+	if a.journal == nil {
+		return nil
+	}
+	return a.journal.List()
+}
+
+// UndoOperation devolve os arquivos movidos.
+func (a *App) UndoOperation(id string) (core.UndoResult, error) {
+	if a.journal == nil {
+		return core.UndoResult{}, errors.New(a.initErr)
+	}
+	return a.journal.Undo(id, a.guard)
+}
+
+// ---------- Claude ----------
+
+// GetClaudeStatus informa se a integração está configurada.
+func (a *App) GetClaudeStatus() core.ClaudeStatus { return a.config.ClaudeStatus() }
+
+// SaveClaudeSettings grava a chave (protegida pela DPAPI) e o modelo.
+func (a *App) SaveClaudeSettings(key, model string) (core.ClaudeStatus, error) {
+	if err := a.config.SaveClaude(key, model); err != nil {
+		return core.ClaudeStatus{}, err
+	}
+	return a.config.ClaudeStatus(), nil
+}
+
+// RemoveClaudeKey apaga a chave salva.
+func (a *App) RemoveClaudeKey() (core.ClaudeStatus, error) {
+	if err := a.config.ClearClaude(); err != nil {
+		return core.ClaudeStatus{}, err
+	}
+	return a.config.ClaudeStatus(), nil
+}
+
+// SuggestWithClaude pede sugestões ao Claude. Exige autorização explícita
+// (authorized=true) dada na janela que mostra o que será enviado.
+func (a *App) SuggestWithClaude(id string, edits []core.PlanEdit, authorized bool) (core.PlanView, error) {
+	p, err := a.plan(id)
+	if err != nil {
+		return core.PlanView{}, err
+	}
+	if !authorized {
+		return p.Snapshot(), errors.New("é preciso autorizar o envio dos nomes e tipos dos arquivos")
+	}
+	p.ApplyEdits(edits)
+	ctx, cancel := context.WithCancel(context.Background())
+	a.mu.Lock()
+	a.aiCancel = cancel
+	a.mu.Unlock()
+	defer cancel()
+	names := p.MoveItemNames()
+	sug, err := a.config.SuggestWithClaude(ctx, names, func(pr core.ClaudeProgress) {
+		pr.PlanID = id
+		emit("claude:progress", pr)
+	})
+	if err != nil {
+		return p.Snapshot(), err
+	}
+	n := p.ApplySuggestions(sug, "claude")
+	v := p.Snapshot()
+	v.ClaudeApplied = n
+	return v, nil
+}
+
+// CancelClaude interrompe o pedido de sugestões.
+func (a *App) CancelClaude() {
+	a.mu.Lock()
+	c := a.aiCancel
+	a.mu.Unlock()
+	if c != nil {
+		c()
+	}
+}
