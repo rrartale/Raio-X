@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import { Flex, Layout, Menu, Segmented, Typography } from "antd";
 import {
-  AppstoreOutlined, BarChartOutlined, ClearOutlined, CodeOutlined, HddOutlined, HistoryOutlined, InfoCircleOutlined, PartitionOutlined, RocketOutlined, SettingOutlined, ToolOutlined,
+  AppstoreOutlined, BarChartOutlined, BranchesOutlined, ClearOutlined, CodeOutlined, HddOutlined, HistoryOutlined, InfoCircleOutlined, PartitionOutlined, RocketOutlined, SettingOutlined, ToolOutlined,
 } from "@ant-design/icons";
 import { api, isMock } from "./api";
 import { useUi, useViz, type ThemeMode } from "./lib/ui";
@@ -10,6 +10,7 @@ import { DrivesView } from "./views/DrivesView";
 import { ScanView } from "./views/ScanView";
 import { AppsView } from "./views/AppsView";
 import { ProjectsView } from "./views/ProjectsView";
+import { RepoView } from "./views/RepoView";
 import { SystemView } from "./views/SystemView";
 import { StartupView } from "./views/StartupView";
 import { ToolsView } from "./views/ToolsView";
@@ -18,7 +19,7 @@ import { HistoryView } from "./views/HistoryView";
 import { SettingsView } from "./views/SettingsView";
 import { AboutView } from "./views/AboutView";
 
-export type ViewKey = "drives" | "scan" | "apps" | "startup" | "system" | "projects" | "organize" | "tools" | "history" | "settings" | "about";
+export type ViewKey = "drives" | "scan" | "apps" | "startup" | "system" | "projects" | "repo" | "organize" | "tools" | "history" | "settings" | "about";
 
 export const TITLES: Record<ViewKey, [string, string]> = {
   drives: ["Unidades", "Veja o espaço de cada HD e SSD e escolha o que analisar."],
@@ -27,6 +28,7 @@ export const TITLES: Record<ViewKey, [string, string]> = {
   startup: ["Inicialização", "O que abre sozinho quando o Windows liga: desative o que não precisa, sem desinstalar nada."],
   system: ["Limpeza do sistema", "Arquivos que o próprio Windows sabe limpar e os grandes consumidores de espaço — o Raio-X mede, o Windows apaga."],
   projects: ["Pastas de projetos", "Encontre artefatos recriáveis (node_modules, dist, .venv…) e mande para a Lixeira com segurança."],
+  repo: ["Sobras de repositório", "Worktrees já integrados, clones descartáveis, builds e temporários de um projeto Git — com o motivo de cada recomendação e envio à Lixeira."],
   organize: ["Organizar pasta", "Proposta de organização em subpastas com prévia completa e desfazer."],
   tools: ["Ferramentas do Windows", "As ferramentas oficiais do Windows para sistema, disco, diagnóstico e reparo, num lugar só."],
   history: ["Histórico e desfazer", "Operações concluídas, desfazer movimentações e restaurar da Lixeira."],
@@ -67,6 +69,7 @@ const MENU = [
   { key: "startup", icon: <RocketOutlined />, label: "Inicialização" },
   { key: "system", icon: <ClearOutlined />, label: "Limpeza do sistema" },
   { key: "projects", icon: <CodeOutlined />, label: "Pastas de projetos" },
+  { key: "repo", icon: <BranchesOutlined />, label: "Sobras de repositório" },
   { key: "organize", icon: <PartitionOutlined />, label: "Organizar pasta" },
   { key: "tools", icon: <ToolOutlined />, label: "Ferramentas do Windows" },
   { key: "history", icon: <HistoryOutlined />, label: "Histórico e desfazer" },
@@ -165,6 +168,7 @@ export function Shell() {
             {pane("startup", <StartupView active={view === "startup"} />)}
             {pane("system", <SystemView active={view === "system"} />)}
             {pane("projects", <ProjectsView />)}
+            {pane("repo", <RepoView />)}
             {pane("organize", <OrganizeView active={view === "organize"} />)}
             {pane("tools", <ToolsView active={view === "tools"} />)}
             {pane("history", <HistoryView active={view === "history"} />)}

@@ -55,6 +55,13 @@ export function CancelProjectScan(): $CancellablePromise<void> {
 }
 
 /**
+ * CancelRepoAudit interrompe a análise de repositório.
+ */
+export function CancelRepoAudit(): $CancellablePromise<void> {
+    return $Call.ByID(9877458);
+}
+
+/**
  * CancelScan interrompe a análise em andamento.
  */
 export function CancelScan(): $CancellablePromise<void> {
@@ -81,6 +88,14 @@ export function CleanArtifacts(scanID: string, ids: string[] | null): $Cancellab
  */
 export function CleanOrphan(id: string, itemIDs: string[] | null): $CancellablePromise<core$0.OrphanResult> {
     return $Call.ByID(3316086288, id, itemIDs);
+}
+
+/**
+ * CleanRepoItems envia à Lixeira os itens escolhidos, revalidando cada um e
+ * respeitando a capacidade da Lixeira.
+ */
+export function CleanRepoItems(scanID: string, ids: string[] | null): $CancellablePromise<core$0.RepoCleanResult> {
+    return $Call.ByID(3448227318, scanID, ids);
 }
 
 /**
@@ -182,6 +197,13 @@ export function GetDrives(): $CancellablePromise<core$0.Drive[] | null> {
  */
 export function GetLevel(id: string, path: string): $CancellablePromise<core$0.Level> {
     return $Call.ByID(877627727, id, path);
+}
+
+/**
+ * GetRecycleBinStatus informa o uso e o limite da Lixeira da unidade de path.
+ */
+export function GetRecycleBinStatus(path: string): $CancellablePromise<core$0.RecycleBinInfo> {
+    return $Call.ByID(1326592419, path);
 }
 
 /**
@@ -439,6 +461,14 @@ export function SetStartupEnabled(id: string, enable: boolean): $CancellableProm
  */
 export function StartProjectScan(path: string, names: string[] | null): $CancellablePromise<string> {
     return $Call.ByID(2555646677, path, names);
+}
+
+/**
+ * StartRepoAudit analisa um repositório Git: worktrees, pastas ignoradas,
+ * clones temporários e sobras na pasta Temp.
+ */
+export function StartRepoAudit(path: string): $CancellablePromise<string> {
+    return $Call.ByID(3389421590, path);
 }
 
 /**

@@ -630,6 +630,22 @@ export interface ProjectTotal {
 }
 
 /**
+ * RecycleBinInfo descreve a Lixeira do volume.
+ */
+export interface RecycleBinInfo {
+    "volume": string;
+    "available": boolean;
+    "used": number;
+    "items": number;
+
+    /**
+     * 0 = desconhecido
+     */
+    "max": number;
+    "note": string;
+}
+
+/**
  * RegRecord é uma chave do registro apagada (com cópia .reg).
  */
 export interface RegRecord {
@@ -638,6 +654,20 @@ export interface RegRecord {
     "backup": string;
     "undone": boolean;
     "note": string;
+}
+
+/**
+ * RepoCleanResult resume o envio à Lixeira.
+ */
+export interface RepoCleanResult {
+    "opId": string;
+    "sent": TrashOutcome[] | null;
+    "preserved": TrashOutcome[] | null;
+    "pending": TrashOutcome[] | null;
+    "sentBytes": number;
+    "pruned": boolean;
+    "pruneNote": string;
+    "bin": RecycleBinInfo;
 }
 
 /**

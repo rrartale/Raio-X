@@ -28,6 +28,7 @@ type App struct {
 	growth     map[string]*core.ScanGrowth
 	watching   sync.Map // desinstaladores abertos sendo acompanhados
 	projScan   *core.ProjectScan
+	repoAudit  *core.RepoAudit
 	plans      map[string]*core.Plan
 	dupCancel  context.CancelFunc
 	aiCancel   context.CancelFunc
@@ -883,6 +884,72 @@ func (a *App) CleanArtifacts(scanID string, ids []string) (core.CleanResult, err
 		return core.CleanResult{}, errors.New("a análise de projetos mudou; refaça a análise")
 	}
 	return ps.Clean(ids, a.journal)
+}
+
+// ---------- Sobras de repositório ----------
+
+// StartRepoAudit analisa um repositório Git: worktrees, pastas ignoradas,
+// clones temporários e sobras na pasta Temp.
+func (a *App) StartRepoAudit(path string) (string, error) {
+	n, err := a.guard.ValidateReadFolder(path)
+	if err != nil {
+		return "", err
+	}
+	a.mu.Lock()
+	if a.repoAudit != nil && a.repoAudit.Progress().Running {
+		a.mu.Unlock()
+		return "", errors.New("já existe uma análise de repositório em andamento")
+	}
+	ra := core.NewRepoAudit(n, a.guard)
+	a.repoAudit = ra
+	a.mu.Unlock()
+	ra.Start(context.Background())
+	go func() {
+		t := time.NewTicker(250 * time.Millisecond)
+		defer t.Stop()
+		done := waitChan(ra.Wait)
+		for {
+			select {
+			case <-t.C:
+				emit("repo:progress", ra.Progress())
+			case <-done:
+				emit("repo:progress", ra.Progress())
+				emit("repo:done", ra.Result())
+				return
+			}
+		}
+	}()
+	return ra.ID, nil
+}
+
+// CancelRepoAudit interrompe a análise de repositório.
+func (a *App) CancelRepoAudit() {
+	a.mu.Lock()
+	ra := a.repoAudit
+	a.mu.Unlock()
+	if ra != nil {
+		ra.Cancel()
+	}
+}
+
+// CleanRepoItems envia à Lixeira os itens escolhidos, revalidando cada um e
+// respeitando a capacidade da Lixeira.
+func (a *App) CleanRepoItems(scanID string, ids []string) (core.RepoCleanResult, error) {
+	if a.journal == nil {
+		return core.RepoCleanResult{}, errors.New(a.initErr)
+	}
+	a.mu.Lock()
+	ra := a.repoAudit
+	a.mu.Unlock()
+	if ra == nil || ra.ID != scanID {
+		return core.RepoCleanResult{}, errors.New("a análise de repositório mudou; refaça a análise")
+	}
+	return ra.Clean(context.Background(), ids, a.journal)
+}
+
+// GetRecycleBinStatus informa o uso e o limite da Lixeira da unidade de path.
+func (a *App) GetRecycleBinStatus(path string) core.RecycleBinInfo {
+	return core.RecycleBinStatus(path)
 }
 
 // ---------- Organização ----------

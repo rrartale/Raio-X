@@ -272,6 +272,81 @@ export async function CleanArtifacts(_id: string, ids: string[]): Promise<T.Clea
   return { opId: nid(), sent, preserved, sentBytes: sent.reduce((s, a) => s + a.size, 0) };
 }
 
+// ---------- Sobras de repositório ----------
+let repoScan: T.RepoAuditResult | null = null;
+let repoBin: T.RecycleBinInfo = { volume: "C:", available: true, used: 31 * GB, items: 412, max: 47.6 * GB, note: "" };
+function makeRepoItems(root: string): T.RepoItem[] {
+  const W = "Worktree do Git";
+  const rows: [string, T.RepoSection, string, number, number, T.RepoRec, string, string[], string?][] = [
+    [".claude\\worktrees\\deps-update", "worktree", W, 6.5 * GB, 2, "keep", "Tem 13 arquivo(s) alterado(s) ou novo(s) sem commit.", [], "deps-update"],
+    [".claude\\worktrees\\design-etapa-1", "worktree", W, 1.8 * GB, 0.2, "keep", "Tem 66 commit(s) que não estão em origin/main / main nem em nenhuma branch remota.", ["alterado nas últimas 24 h"], "design-etapa-1"],
+    ["outputs\\cinco-frentes\\worktree", "worktree", W, 2.6 * GB, 30, "delete", "Sem alterações pendentes e com o commit atual já em origin/main / main ou numa branch remota. A branch continua no repositório.", [], "cinco-frentes"],
+    [".claude\\worktrees\\seg-002", "worktree", W, 1.1 * GB, 12, "delete", "Sem alterações pendentes e com o commit atual já em origin/main / main ou numa branch remota. A branch continua no repositório.", [], "seg-002"],
+    ["C:\\Users\\voce\\.codex\\worktrees\\estabilizacao\\app", "external", W, 4.8 * GB, 20, "decide", "Sem alterações pendentes e com o commit atual já em origin/main / main ou numa branch remota. A branch continua no repositório. Fica fora da pasta do projeto e pode pertencer a outra ferramenta; confira antes de enviar.", ["contém links"], "estabilizacao"],
+    [".tmp\\clone-revisao", "ignored", "Clone temporário", 3.2 * GB, 25, "delete", "Clone do próprio repositório sem alterações e sem conteúdo exclusivo: todos os arquivos já existem no repositório principal.", []],
+    [".tmp\\clone-experimento", "ignored", "Clone temporário", 640 * MB, 25, "keep", "Tem 3 arquivo(s) com conteúdo que não existe no repositório principal.", []],
+    [".tmp\\pa-hist-incompleto", "ignored", "Clone incompleto", 1.4 * GB, 40, "delete", "Pasta .git sem HEAD: clone interrompido, não dá para usar.", []],
+    ["build\\bin", "ignored", "Saída de build", 2.1 * GB, 3, "rebuild", "Ignorado pelo Git; é gerado de novo ao compilar ou empacotar.", []],
+    ["build\\.rollback", "ignored", "Cópias para voltar versão", 3.9 * GB, 9, "rebuild", "Cópias de versões anteriores guardadas para voltar versão localmente.", []],
+    ["frontend\\node_modules", "ignored", "Dependências do Node.js", 272 * MB, 6, "rebuild", "Ignorado pelo Git e recriado ao instalar dependências, compilar ou usar a ferramenta.", []],
+    ["visual-tests\\results-old", "ignored", "Resultados de testes", 820 * MB, 45, "rebuild", "Resultados de testes ignorados pelo Git; são gerados de novo ao rodar os testes.", []],
+    ["outputs\\installer-i18n", "ignored", "Ignorado pelo Git", 1.5 * GB, 35, "decide", "Documentos versionados citam esta pasta (provável evidência de teste ou homologação). Apagar não afeta o projeto, só a trilha de evidências.", ["citado nos docs"]],
+    ["outputs\\pgdata-teste", "ignored", "Banco de dados local", 2.3 * GB, 3, "keep", "Há um banco PostgreSQL em execução nesta pasta (postmaster.pid).", []],
+    [".env.local", "ignored", "Configuração ou chave local", 2048, 50, "keep", "Pode conter senhas, chaves ou configurações locais. O Raio-X não recomenda apagar.", []],
+    ["docs\\rascunho-plano.md", "local", "Não versionado", 18 * 1024, 0.1, "keep", "Não está no Git nem é ignorado: pode ser trabalho em andamento que ainda não foi adicionado ao repositório.", ["alterado nas últimas 24 h"]],
+    ["meu-app-check-8812", "temp", "Temporário do projeto", 950 * MB, 12, "delete", "Pasta da Temp com o nome do projeto, sem uso há mais de 24 horas.", []],
+    ["meu-app-gomodcache", "temp", "Cache de módulos Go", 1.2 * GB, 8, "delete", "Cache de módulos Go copiado para a Temp; é baixado de novo quando necessário.", ["somente leitura"]],
+  ];
+  return rows.map(([rel, section, kindLabel, size, days, rec, reason, badges, branch]) => {
+    const abs = /^[A-Z]:/.test(rel) ? rel : section === "temp" ? "C:\\Users\\voce\\AppData\\Local\\Temp\\" + rel : root + "\\" + rel;
+    const isDir = !/\.(md|local)$/.test(rel);
+    return {
+      id: nid(), path: abs, rel, section, kind: section === "worktree" || section === "external" ? "worktree" : "dir", kindLabel, isDir,
+      size, files: isDir ? Math.round(size / (180 * 1024)) : 1, readOnly: badges.includes("somente leitura") ? 300 : 0, cloudOnly: 0, lastMod: now - days * DAY,
+      rec, reason, badges, links: badges.includes("contém links") ? [abs + "\\node_modules"] : [], branch: branch || "",
+      selectable: rec !== "keep", sent: false, partial: false,
+    };
+  });
+}
+function repoTotals(items: T.RepoItem[]): T.RepoTotals {
+  const t = { delete: 0, rebuild: 0, decide: 0, keep: 0 };
+  items.forEach((i) => { t[i.rec] += i.size; });
+  return t;
+}
+export async function StartRepoAudit(path: string) {
+  const id = nid();
+  (async () => {
+    const phases = ["Lendo o Git", "Listando worktrees e pastas ignoradas", "Medindo tamanhos", "Conferindo integração dos commits"];
+    for (let i = 0; i < phases.length; i++) { await wait(400); emit("repo:progress", { scanId: id, phase: phases[i], current: path + "\\outputs", items: 18, measured: Math.min(18, i * 6), bytes: i * 9 * GB, running: true, cancelled: false }); }
+    const items = makeRepoItems(path);
+    repoScan = {
+      scanId: id, root: path, branch: "main", gitFound: true, gitNote: "", refs: ["origin/main", "main"], items, totals: repoTotals(items), prunable: 2,
+      bin: { ...repoBin }, warnings: ["2 worktree(s) registrado(s) não existem mais no disco. O registro é limpo (git worktree prune) depois de uma limpeza."],
+      partial: false, workOk: true, workReason: "", durationMs: 38200,
+    };
+    emit("repo:done", repoScan);
+  })();
+  return id;
+}
+export async function CancelRepoAudit() {}
+export async function GetRecycleBinStatus(_p: string): Promise<T.RecycleBinInfo> { return { ...repoBin }; }
+export async function CleanRepoItems(_id: string, ids: string[]): Promise<T.RepoCleanResult> {
+  await wait(700);
+  const list = (repoScan?.items || []).filter((i) => ids.includes(i.id)).sort((a, b) => a.size - b.size);
+  const sent: T.TrashOutcome[] = [], preserved: T.TrashOutcome[] = [], pending: T.TrashOutcome[] = [];
+  list.forEach((i, n) => {
+    if (n === 0 && list.length > 2) { preserved.push({ path: i.path, size: 0, reason: "O conteúdo mudou após a análise. Refaça a análise para conferir." }); return; }
+    if (repoBin.used + i.size > repoBin.max * 0.97) { pending.push({ path: i.path, size: i.size, reason: "A Lixeira chegaria ao limite; esvazie a Lixeira e envie de novo." }); return; }
+    repoBin = { ...repoBin, used: repoBin.used + i.size, items: repoBin.items + 1 };
+    sent.push({ path: i.path, size: i.size, reason: "" });
+  });
+  const wt = sent.some((s) => list.find((i) => i.path === s.path)?.kind === "worktree");
+  return {
+    opId: nid(), sent, preserved, pending, sentBytes: sent.reduce((s, x) => s + x.size, 0),
+    pruned: wt, pruneNote: wt ? "Registros de worktree limpos com git worktree prune. As branches continuam no repositório." : "", bin: { ...repoBin },
+  };
+}
+
 let plan: T.PlanView | null = null;
 const ORG_FILES: [string, string, string][] = [
   ["boleto-energia-nov.pdf", "Documento PDF", "Boletos"], ["NF-e 3512.xml", "Documento XML", "Notas fiscais"], ["Captura de tela 2026-11-02.png", "Imagem PNG", "Prints"],
