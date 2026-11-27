@@ -21,7 +21,7 @@ let seq = 1;
 const nid = () => "m" + seq++;
 
 export async function GetAppInfo(): Promise<T.AppInfo> {
-  return { version: "2.3.2 (prévia)", journalDir: "C:\\Users\\voce\\AppData\\Roaming\\RaioXDoDisco\\operacoes", initError: "" };
+  return { version: "2.3.3 (prévia)", journalDir: "C:\\Users\\voce\\AppData\\Roaming\\RaioXDoDisco\\operacoes", initError: "" };
 }
 export async function GetDrives(): Promise<T.Drive[]> {
   await wait(300);
@@ -486,9 +486,9 @@ export async function SetHibernation(mode: string): Promise<void> {
 export async function GetAboutInfo(): Promise<T.AboutInfo> {
   await wait(200);
   const base = "C:\\Users\\voce\\AppData\\Roaming\\RaioXDoDisco";
-  const text = "Raio-X do Disco 2.3.2 (prévia)\nWindows 11 Pro 26H2 (build 26300.9818)\n";
+  const text = "Raio-X do Disco 2.3.3 (prévia)\nWindows 11 Pro 26H2 (build 26300.9818)\n";
   return {
-    version: "2.3.2 (prévia)", text, operations: OPS.length,
+    version: "2.3.3 (prévia)", text, operations: OPS.length,
     build: { goVersion: "1.27.4", wailsVersion: "3.1.0", commit: "c7bccae", commitTime: now - 2 * 3600e3, modified: false, arch: "amd64" },
     system: { windows: "Windows 11 Pro", displayVer: "26H2", build: "26300.9818", cpu: "13th Gen Intel(R) Core(TM) i9-13900H", cores: 20, ram: 64 * GB, webView2: "158.0.4370.45", elevated: false, bootTime: now - 5 * 3600e3, installDate: now - 400 * DAY },
     dataDir: base, journalDir: base + "\\operacoes", backupDir: base + "\\registro", systemDir: base + "\\sistema",
