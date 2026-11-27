@@ -60,6 +60,7 @@ type InstalledApp struct {
 	family     string // família do pacote (apps da Store)
 	uninstDir  string // pasta do desinstalador
 	dateFolder string // pasta para estimar a data de instalação
+	dayOnly    bool   // o instalador informou só o dia (sem hora)
 }
 
 const dayMs = 24 * 3600 * 1000
@@ -89,6 +90,18 @@ func fillRegistryDates(apps []InstalledApp) {
 			continue
 		}
 		bulk := a.keyTime > 0 && perDay[localDay(a.keyTime)] >= limit
+		// o instalador informa só o dia: a hora vem da criação da pasta ou da
+		// gravação no registro, se forem do mesmo dia (ordena os de hoje)
+		if a.dayOnly && a.Installed > 0 {
+			day := localDay(a.Installed)
+			if c := folderCreated(a.dateFolder); c > 0 && localDay(c) == day {
+				a.Installed = c
+				a.InstalledNote = "Data informada pelo instalador; o horário é o da criação da pasta do programa"
+			} else if a.keyTime > 0 && !bulk && localDay(a.keyTime) == day {
+				a.Installed = a.keyTime
+				a.InstalledNote = "Data informada pelo instalador; o horário é o da gravação do programa no registro do Windows"
+			}
+		}
 		if a.Installed == 0 {
 			if c := folderCreated(a.dateFolder); c > 0 {
 				a.Installed = c
@@ -274,6 +287,7 @@ func entryFromKey(r uninstallRoot, sub string, k registry.Key) (InstalledApp, bo
 	if d, ok := parseInstallDate(regString(k, "InstallDate")); ok {
 		a.Installed = d
 		a.InstalledNote = "Data informada pelo instalador"
+		a.dayOnly = true
 	} else if v, ok := regInt(k, "InstallDate"); ok && v > 946684800 && v < 4102444800 {
 		a.Installed = int64(v) * 1000
 		a.InstalledNote = "Data informada pelo instalador"
