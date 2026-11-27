@@ -6,7 +6,7 @@ import {
   DownOutlined, ExportOutlined, FileExcelOutlined, GlobalOutlined, Html5Outlined, LinkOutlined, MoreOutlined, ToolOutlined, PoweroffOutlined, SafetyOutlined, UndoOutlined,
 } from "@ant-design/icons";
 import type { ColDef, GridApi } from "ag-grid-community";
-import { api, type InstalledApp, type Leftover, type LeftoverView, type OrphanPlan, type RestoreStatus, type UninstallRecord } from "../api";
+import { api, onEvent, type InstalledApp, type Leftover, type LeftoverView, type OrphanPlan, type RestoreStatus, type UninstallRecord } from "../api";
 import { appsToCSV, appsToHTML } from "../lib/exportApps";
 import { PageHeader } from "../Shell";
 import { EmptyState, Kpis, PathActions, Section } from "../components/common";
@@ -116,6 +116,12 @@ export function AppsView({ active }: { active: boolean }) {
   }, [toast, loadUninst]);
   useEffect(() => { if (list?.length) loadIcons(list); }, [list, loadIcons]);
 
+  // o desinstalador terminou (o programa saiu do registro): atualiza a lista
+  useEffect(() => onEvent<{ id: string; name: string }>("apps:changed", (e) => {
+    toast(`“${e.name}” foi desinstalado. Procure o que ficou para trás em “Desinstalações recentes”.`, "ok");
+    loadApps();
+  }), [toast, loadApps]);
+
   const started = useRef(false);
   useEffect(() => { if (active && !started.current) { started.current = true; loadApps(); } }, [active, loadApps]);
 
@@ -201,8 +207,12 @@ export function AppsView({ active }: { active: boolean }) {
     }
     if (wantRP && !(await restorePoint(x.name))) return;
     try {
-      await api.UninstallApp(x.id);
-      toast(`Desinstalador de “${x.name}” aberto. Quando ele terminar, clique em “Procurar sobras”.`, "ok");
+      if ((await api.UninstallApp(x.id)) === "gone") {
+        toast(`“${x.name}” já não está instalado (foi removido antes ou por fora do Raio-X). A lista foi atualizada; procure as sobras em “Desinstalações recentes”.`, "info");
+        await loadApps();
+        return;
+      }
+      toast(`Desinstalador de “${x.name}” aberto. Quando ele terminar, a lista se atualiza sozinha.`, "ok");
     } catch (e) { showError("Não foi possível abrir o desinstalador", e); }
     await loadUninst();
   }, [confirm, toast, showError, loadUninst, loadApps, busy, restorePoint]);

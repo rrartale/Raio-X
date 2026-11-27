@@ -2,6 +2,7 @@ package core
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -246,5 +247,21 @@ func TestManualRecord(t *testing.T) {
 		if _, err := g.ManualRecord(c.name, c.folder, installed); err == nil {
 			t.Errorf("%q / %q deveria ser recusado", c.name, c.folder)
 		}
+	}
+}
+
+func TestUninstallGoneKeepsRecord(t *testing.T) {
+	if _, err := UninstallApp(`HKCU|RaioX-Nao-Existe-` + newID()); !errors.Is(err, ErrNotRegistered) {
+		t.Fatalf("esperado ErrNotRegistered, veio %v", err)
+	}
+	l := NewUninstallLog(filepath.Join(t.TempDir(), "d.json"))
+	first, _ := l.Add(InstalledApp{ID: "HKCU|x", Name: "X"})
+	before := l.List()
+	if _, err := l.Add(InstalledApp{ID: "HKCU|x", Name: "X"}); err != nil {
+		t.Fatal(err)
+	}
+	_ = l.Reset(before)
+	if r, ok := l.ByApp("HKCU|x"); !ok || r.ID != first.ID {
+		t.Fatalf("o registro anterior deveria voltar: %+v", r)
 	}
 }

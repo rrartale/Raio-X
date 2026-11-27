@@ -26,6 +26,7 @@ type App struct {
 	scans      map[string]*core.Scan
 	activeScan *core.Scan
 	growth     map[string]*core.ScanGrowth
+	watching   sync.Map // desinstaladores abertos sendo acompanhados
 	projScan   *core.ProjectScan
 	plans      map[string]*core.Plan
 	dupCancel  context.CancelFunc
@@ -539,15 +540,48 @@ func (a *App) UninstallApp(id string) (string, error) {
 		return "", errors.New("o programa não está na lista atual; atualize a lista")
 	}
 	// guarda o que se sabe do programa antes que o desinstalador o apague
+	before := a.uninst.List()
+	_, hadRec := a.uninst.ByApp(id)
 	rec, err := a.uninst.Add(app)
 	if err != nil {
 		return "", errors.New("não foi possível registrar a desinstalação: " + err.Error())
 	}
 	how, err := core.UninstallApp(id)
-	if err != nil {
-		_ = a.uninst.Remove(rec.ID)
+	switch {
+	case errors.Is(err, core.ErrNotRegistered):
+		// já saiu do registro (desinstalado antes ou por fora): fica na lista
+		// de desinstalações para procurar as sobras, sem perder um registro anterior
+		if hadRec {
+			_ = a.uninst.Reset(before)
+		}
+		return "gone", nil
+	case err != nil:
+		_ = a.uninst.Reset(before)
+		return how, err
 	}
-	return how, err
+	if how == "uninstaller" {
+		a.watchUninstall(rec)
+	}
+	return how, nil
+}
+
+// watchUninstall acompanha o desinstalador aberto: quando o programa sai do
+// registro, avisa a interface ("apps:changed") para atualizar a lista.
+func (a *App) watchUninstall(rec core.UninstallRecord) {
+	if _, busy := a.watching.LoadOrStore(rec.AppID, true); busy {
+		return
+	}
+	go func() {
+		defer a.watching.Delete(rec.AppID)
+		deadline := time.Now().Add(time.Hour)
+		for time.Now().Before(deadline) {
+			time.Sleep(2 * time.Second)
+			if still, known := rec.StillRegistered(); known && !still {
+				emit("apps:changed", map[string]string{"id": rec.AppID, "name": rec.Name})
+				return
+			}
+		}
+	}()
 }
 
 // ModifyApp abre o instalador do programa em Modificar/Reparar.
@@ -581,17 +615,16 @@ func (a *App) StoreAppAction(id, action string) (core.StoreActionResult, error) 
 	if app.System && action != "terminate" {
 		return core.StoreActionResult{}, errors.New("componente do Windows; não é alterado por aqui")
 	}
-	var rec core.UninstallRecord
+	var before []core.UninstallRecord
 	if action == "uninstall" {
-		r, err := a.uninst.Add(app)
-		if err != nil {
+		before = a.uninst.List()
+		if _, err := a.uninst.Add(app); err != nil {
 			return core.StoreActionResult{}, errors.New("não foi possível registrar a desinstalação: " + err.Error())
 		}
-		rec = r
 	}
 	res, err := core.StoreAppAction(app.Source, app.Location, action)
 	if action == "uninstall" && (err != nil || !res.OK) {
-		_ = a.uninst.Remove(rec.ID)
+		_ = a.uninst.Reset(before)
 	}
 	return res, err
 }

@@ -639,6 +639,9 @@ func folderSize(ctx context.Context, root string) (int64, int64, string) {
 
 // ---------- ações ----------
 
+// ErrNotRegistered: o programa saiu do registro (já foi desinstalado).
+var ErrNotRegistered = errors.New("o programa não está mais registrado; atualize a lista")
+
 // UninstallApp abre o desinstalador oficial do programa (o mesmo que o
 // Windows usa). O comando é relido do registro aqui, nunca vem da interface.
 // Apps da Store abrem a página de Aplicativos das Configurações do Windows.
@@ -661,7 +664,7 @@ func UninstallApp(id string) (string, error) {
 	}
 	k, err := registry.OpenKey(r.root, uninstallPath+`\`+sub, registry.READ|r.access)
 	if err != nil {
-		return "", errors.New("o programa não está mais registrado; atualize a lista")
+		return "", ErrNotRegistered
 	}
 	defer k.Close()
 	if v, ok := regInt(k, "NoRemove"); ok && v == 1 {

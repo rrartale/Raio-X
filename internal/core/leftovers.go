@@ -155,6 +155,24 @@ func (g *Guard) ManualRecord(name, folder string, installed []InstalledApp) (Uni
 	return UninstallRecord{ID: id, AppID: "manual|" + id, Name: name, Kind: "manual", Location: folder}, nil
 }
 
+// Reset regrava a lista como estava (desfaz um Add que não deu certo, sem
+// perder o registro anterior do mesmo programa).
+func (l *UninstallLog) Reset(recs []UninstallRecord) error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.save(recs)
+}
+
+// ByApp devolve o registro mais recente de um programa.
+func (l *UninstallLog) ByApp(appID string) (UninstallRecord, bool) {
+	for _, r := range l.List() {
+		if r.AppID == appID {
+			return r, true
+		}
+	}
+	return UninstallRecord{}, false
+}
+
 // List devolve as desinstalações, da mais recente para a mais antiga.
 func (l *UninstallLog) List() []UninstallRecord {
 	l.mu.Lock()
