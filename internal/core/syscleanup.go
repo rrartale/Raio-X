@@ -121,6 +121,12 @@ type sysCatDef struct {
 	// present: false esconde a categoria (ex.: Windows.old inexistente)
 	present func(env sysEnv) bool
 	measure func(ctx context.Context, env sysEnv, c *SysCategory)
+	// dirs e match dizem onde a categoria fica, para "Ver o que ocupa"
+	// (match filtra os itens do primeiro nível; nil aceita todos). olderOnly:
+	// a Limpeza de Disco só apaga o que está sem uso há mais de tempAgeDays.
+	dirs      func(env sysEnv) []string
+	match     func(name string) bool
+	olderOnly bool
 }
 
 type sysEnv struct {
@@ -174,10 +180,24 @@ func sysCatalog() []sysCatDef {
 	exists := func(p func(env sysEnv) string) func(env sysEnv) bool {
 		return func(env sysEnv) bool { _, err := os.Lstat(p(env)); return err == nil }
 	}
+	tempDirs := func(env sysEnv) []string { return []string{env.temp, filepath.Join(env.windir, "Temp")} }
+	shaderDirs := func(env sysEnv) []string { return []string{filepath.Join(env.local, "D3DSCache")} }
+	werDirs := func(env sysEnv) []string {
+		return []string{filepath.Join(env.programData, `Microsoft\Windows\WER`), filepath.Join(env.local, `Microsoft\Windows\WER`)}
+	}
+	dumpDirs := func(env sysEnv) []string {
+		return []string{filepath.Join(env.windir, "Minidump"), filepath.Join(env.windir, "MEMORY.DMP")}
+	}
+	inetDirs := func(env sysEnv) []string { return []string{filepath.Join(env.local, `Microsoft\Windows\INetCache`)} }
+	pantherDirs := func(env sysEnv) []string { return []string{filepath.Join(env.windir, "Panther")} }
+	thumbDirs := func(env sysEnv) []string { return []string{filepath.Join(env.local, `Microsoft\Windows\Explorer`)} }
+	rootDir := func(name string) func(env sysEnv) []string {
+		return func(env sysEnv) []string { return []string{filepath.Join(env.sysRoot, name)} }
+	}
 	return []sysCatDef{
 		{id: "temp", name: "Arquivos temporários", handlers: []string{"Temporary Files"}, recommended: true,
 			desc:    "Arquivos que os programas criam para uso passageiro e esquecem de apagar.",
-			measure: measureDirs(func(env sysEnv) []string { return []string{env.temp, filepath.Join(env.windir, "Temp")} }, true)},
+			measure: measureDirs(tempDirs, true), dirs: tempDirs, olderOnly: true},
 		{id: "update", name: "Limpeza do Windows Update", handlers: []string{"Update Cleanup"}, recommended: true,
 			desc: "Versões antigas de atualizações já substituídas por outras mais novas.",
 			measure: func(ctx context.Context, env sysEnv, c *SysCategory) {
@@ -192,12 +212,10 @@ func sysCatalog() []sysCatDef {
 			measure: unknown("A pasta é do sistema e não pode ser lida sem administrador; o Windows calcula na hora.")},
 		{id: "shader", name: "Cache de sombreamento do DirectX", handlers: []string{"D3D Shader Cache"}, recommended: true,
 			desc:    "Gerado pelos jogos e programas gráficos; é recriado quando necessário.",
-			measure: measureDirs(func(env sysEnv) []string { return []string{filepath.Join(env.local, "D3DSCache")} }, false)},
+			measure: measureDirs(shaderDirs, false), dirs: shaderDirs},
 		{id: "wer", name: "Relatórios de erros do Windows", handlers: []string{"Windows Error Reporting Files"}, recommended: true,
-			desc: "Relatórios de programas que travaram, já enviados ou não à Microsoft.",
-			measure: measureDirs(func(env sysEnv) []string {
-				return []string{filepath.Join(env.programData, `Microsoft\Windows\WER`), filepath.Join(env.local, `Microsoft\Windows\WER`)}
-			}, false)},
+			desc:    "Relatórios de programas que travaram, já enviados ou não à Microsoft.",
+			measure: measureDirs(werDirs, false), dirs: werDirs},
 		{id: "dumps", name: "Despejos de memória de erros do sistema", handlers: []string{"System error memory dump files", "System error minidump files"}, recommended: true,
 			desc: "Cópias da memória gravadas quando o Windows travou (tela azul). Só servem para diagnóstico.",
 			measure: func(ctx context.Context, env sysEnv, c *SysCategory) {
@@ -207,13 +225,14 @@ func sysCatalog() []sysCatDef {
 					c.Total += fi.Size()
 					c.Files++
 				}
-			}},
+			},
+			dirs: dumpDirs},
 		{id: "internet", name: "Arquivos temporários de Internet", handlers: []string{"Internet Cache Files"}, recommended: true,
 			desc:    "Cache de páginas do Internet Explorer/Edge antigo e de programas que usam o mesmo mecanismo.",
-			measure: measureDirs(func(env sysEnv) []string { return []string{filepath.Join(env.local, `Microsoft\Windows\INetCache`)} }, false)},
+			measure: measureDirs(inetDirs, false), dirs: inetDirs},
 		{id: "setuplogs", name: "Logs de instalação e de atualização do Windows", handlers: []string{"Setup Log Files", "Windows Upgrade Log Files"}, recommended: true,
 			desc:    "Registros de instalações do Windows; só são úteis para investigar falhas.",
-			measure: measureDirs(func(env sysEnv) []string { return []string{filepath.Join(env.windir, "Panther")} }, false)},
+			measure: measureDirs(pantherDirs, false), dirs: pantherDirs},
 		{id: "defender", name: "Microsoft Defender Antivirus", handlers: []string{"Windows Defender"}, recommended: true,
 			desc:    "Arquivos temporários do antivírus (não mexe na proteção nem nas definições).",
 			measure: unknown("A pasta é protegida; o Windows calcula na hora (costuma ser pequeno).")},
@@ -229,7 +248,8 @@ func sysCatalog() []sysCatDef {
 					}
 				}
 				c.Total, c.SizeKnown, c.Folder = c.Size, true, dir
-			}},
+			},
+			dirs: thumbDirs, match: isThumbCache},
 		{id: "drivers", name: "Pacotes de drivers antigos", handlers: []string{"Device Driver Packages"},
 			desc:    "Versões anteriores de drivers que já foram atualizados.",
 			warning: "Depois de apagar, não dá para voltar um driver para a versão anterior pelo Gerenciador de Dispositivos.",
@@ -238,16 +258,16 @@ func sysCatalog() []sysCatDef {
 			desc:    "A pasta Windows.old, com o Windows de antes da última grande atualização.",
 			warning: "Depois de apagar, não dá mais para voltar à versão anterior do Windows.",
 			present: exists(func(env sysEnv) string { return filepath.Join(env.sysRoot, "Windows.old") }),
-			measure: measureDirs(func(env sysEnv) []string { return []string{filepath.Join(env.sysRoot, "Windows.old")} }, false)},
+			measure: measureDirs(rootDir("Windows.old"), false), dirs: rootDir("Windows.old")},
 		{id: "esd", name: "Arquivos de instalação ESD do Windows", handlers: []string{"Windows ESD installation files"},
 			desc:    "Cópia de instalação usada por \"Restaurar o PC\".",
 			warning: "Sem eles, \"Restaurar o PC\" precisa baixar o Windows pela internet.",
 			present: exists(func(env sysEnv) string { return filepath.Join(env.sysRoot, "$Windows.~WS") }),
-			measure: measureDirs(func(env sysEnv) []string { return []string{filepath.Join(env.sysRoot, "$Windows.~WS")} }, false)},
+			measure: measureDirs(rootDir("$Windows.~WS"), false), dirs: rootDir("$Windows.~WS")},
 		{id: "upgrade", name: "Arquivos temporários de instalação do Windows", handlers: []string{"Temporary Setup Files", "Upgrade Discarded Files"},
 			desc:    "Sobras de uma atualização grande do Windows (pasta $Windows.~BT).",
 			present: exists(func(env sysEnv) string { return filepath.Join(env.sysRoot, "$Windows.~BT") }),
-			measure: measureDirs(func(env sysEnv) []string { return []string{filepath.Join(env.sysRoot, "$Windows.~BT")} }, false)},
+			measure: measureDirs(rootDir("$Windows.~BT"), false), dirs: rootDir("$Windows.~BT")},
 		{id: dismCategory, name: "Componentes antigos do Windows (DISM)", slow: true,
 			desc:    "Remove versões antigas de componentes da pasta WinSxS com a ferramenta oficial DISM. As atualizações instaladas continuam podendo ser desinstaladas.",
 			warning: "Demora (de 5 a 30 minutos) e o PC fica mais lento enquanto roda.",
@@ -258,8 +278,25 @@ func sysCatalog() []sysCatDef {
 // measureDir soma os arquivos de uma pasta; "old" são os não usados nem
 // alterados desde 'before'. Não segue junções nem links.
 func measureDir(ctx context.Context, root string, before time.Time) (total, old, files int64, denied bool) {
+	total, old, files, _, denied = measureTree(ctx, root, before)
+	return
+}
+
+// lastUse é a data mais recente entre a última alteração e o último acesso.
+func lastUse(fi fs.FileInfo) time.Time {
+	last := fi.ModTime()
+	if a, ok := fi.Sys().(*syscall.Win32FileAttributeData); ok {
+		if at := time.Unix(0, a.LastAccessTime.Nanoseconds()); at.After(last) {
+			last = at
+		}
+	}
+	return last
+}
+
+// measureTree é o measureDir que também devolve o uso mais recente.
+func measureTree(ctx context.Context, root string, before time.Time) (total, old, files int64, newest time.Time, denied bool) {
 	if _, err := os.Lstat(root); err != nil {
-		return 0, 0, 0, !errors.Is(err, fs.ErrNotExist)
+		return 0, 0, 0, time.Time{}, !errors.Is(err, fs.ErrNotExist)
 	}
 	_ = filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
 		if ctx.Err() != nil {
@@ -287,11 +324,9 @@ func measureDir(ctx context.Context, root string, before time.Time) (total, old,
 		}
 		total += fi.Size()
 		files++
-		last := fi.ModTime()
-		if a, ok := fi.Sys().(*syscall.Win32FileAttributeData); ok {
-			if at := time.Unix(0, a.LastAccessTime.Nanoseconds()); at.After(last) {
-				last = at
-			}
+		last := lastUse(fi)
+		if last.After(newest) {
+			newest = last
 		}
 		if !before.IsZero() && last.Before(before) {
 			old += fi.Size()

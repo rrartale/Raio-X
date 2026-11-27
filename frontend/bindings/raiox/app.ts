@@ -120,6 +120,14 @@ export function ExecutePlan(id: string, edits: core$0.PlanEdit[] | null, expecte
 }
 
 /**
+ * ExploreSysCategory lista o que ocupa espaço numa categoria da Limpeza de
+ * Disco, em todas as pastas dela. Somente leitura.
+ */
+export function ExploreSysCategory(id: string): $CancellablePromise<core$0.SysExplore | null> {
+    return $Call.ByID(2123490881, id);
+}
+
+/**
  * ForgetUninstall tira uma desinstalação da lista.
  */
 export function ForgetUninstall(id: string): $CancellablePromise<void> {

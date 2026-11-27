@@ -424,6 +424,40 @@ export async function SuggestWithClaude(id: string, edits: T.PlanEdit[], _a: boo
 export async function CancelClaude() {}
 
 // ---------- limpeza do sistema (prévia) ----------
+export async function ExploreSysCategory(id: string): Promise<T.SysExplore> {
+  await wait(900);
+  const day = 86400000, now = Date.now();
+  const e = (root: string, name: string, isDir: boolean, size: number, old: number, files: number, daysAgo: number, denied = false): T.SysEntry =>
+    ({ name, path: root + "\\" + name, root, isDir, size, old, files, lastUse: now - daysAgo * day, denied });
+  const userTemp = "C:\\Users\\voce\\AppData\\Local\\Temp", winTemp = "C:\\Windows\\Temp";
+  const sets: Record<string, { name: string; olderOnly: boolean; roots: T.SysRoot[]; entries: T.SysEntry[] }> = {
+    temp: {
+      name: "Arquivos temporários", olderOnly: true,
+      roots: [{ path: userTemp, size: 16.9 * GB, files: 27120, missing: false, denied: false }, { path: winTemp, size: 0.3 * GB, files: 190, missing: false, denied: true }],
+      entries: [
+        e(userTemp, "docker-desktop-build", true, 9.8 * GB, 0, 1840, 0),
+        e(userTemp, "go-build3141592", true, 4.1 * GB, 120 * MB, 21500, 1),
+        e(userTemp, "ms-playwright", true, 1.6 * GB, 310 * MB, 2210, 3),
+        e(winTemp, "MsEdgeCrashpad", true, 0.3 * GB, 96 * MB, 150, 12, true),
+        e(userTemp, "npm-cache-tmp", true, 0.9 * GB, 0, 1200, 0),
+        e(userTemp, "instalador-antigo.msi", false, 45 * MB, 45 * MB, 1, 40),
+        e(userTemp, "log-2026-11-27.txt", false, 2 * MB, 0, 1, 0),
+      ],
+    },
+    shader: { name: "Cache de sombreamento do DirectX", olderOnly: false, roots: [{ path: "C:\\Users\\voce\\AppData\\Local\\D3DSCache", size: 80 * 1024, files: 4, missing: false, denied: false }],
+      entries: [e("C:\\Users\\voce\\AppData\\Local\\D3DSCache", "5f1c2a90", true, 80 * 1024, 0, 4, 2)] },
+    internet: { name: "Arquivos temporários de Internet", olderOnly: false, roots: [{ path: "C:\\Users\\voce\\AppData\\Local\\Microsoft\\Windows\\INetCache", size: 10.7 * MB, files: 412, missing: false, denied: false }],
+      entries: [e("C:\\Users\\voce\\AppData\\Local\\Microsoft\\Windows\\INetCache", "IE", true, 9.9 * MB, 0, 400, 5), e("C:\\Users\\voce\\AppData\\Local\\Microsoft\\Windows\\INetCache", "Low", true, 0.8 * MB, 0, 12, 30)] },
+    thumbs: { name: "Miniaturas", olderOnly: false, roots: [{ path: "C:\\Users\\voce\\AppData\\Local\\Microsoft\\Windows\\Explorer", size: 1 * MB, files: 9, missing: false, denied: false }],
+      entries: [e("C:\\Users\\voce\\AppData\\Local\\Microsoft\\Windows\\Explorer", "thumbcache_256.db", false, 0.7 * MB, 0, 1, 0), e("C:\\Users\\voce\\AppData\\Local\\Microsoft\\Windows\\Explorer", "thumbcache_96.db", false, 0.3 * MB, 0, 1, 1)] },
+  };
+  const s = sets[id];
+  if (!s) throw new Error("só o Windows consegue ver o que há nesta categoria");
+  const sum = (f: (x: T.SysEntry) => number) => s.entries.reduce((a, x) => a + f(x), 0);
+  return { id, name: s.name, olderOnly: s.olderOnly, ageDays: 7, size: sum((x) => x.size), old: s.olderOnly ? sum((x) => x.old) : 0, files: sum((x) => x.files),
+    roots: s.roots, entries: [...s.entries].sort((a, b) => b.size - a.size), hidden: 0, hiddenSize: 0, durationMs: 1430 };
+}
+
 let hiber: "full" | "reduced" | "off" = "full";
 let sysFree = 49.6 * GB;
 export async function ScanSystemCleanup(): Promise<T.SysScan> {

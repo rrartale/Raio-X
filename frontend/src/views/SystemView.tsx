@@ -1,13 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Alert, Button, Checkbox, Flex, Progress, Skeleton, Space, Tag, Tooltip, Typography } from "antd";
+import { Alert, Button, Checkbox, Flex, Modal, Progress, Skeleton, Space, Spin, Tag, Tooltip, Typography } from "antd";
 import {
-  ClearOutlined, CloudServerOutlined, CompressOutlined, DatabaseOutlined, InfoCircleOutlined, PoweroffOutlined, ReloadOutlined,
+  ClearOutlined, CloudServerOutlined, CompressOutlined, DatabaseOutlined, FileOutlined, FolderOutlined, InfoCircleOutlined, PoweroffOutlined, ReloadOutlined,
   SafetyCertificateOutlined, SearchOutlined, ThunderboltOutlined, WarningOutlined,
 } from "@ant-design/icons";
-import { api, type Consumer, type SysCategory, type SysResult, type SysScan } from "../api";
-import { PageHeader, useNav } from "../Shell";
+import type { ColDef } from "ag-grid-community";
+import { api, type Consumer, type SysCategory, type SysEntry, type SysExplore, type SysResult, type SysScan } from "../api";
+import { PageHeader } from "../Shell";
 import { Kpis, PathActions, Section } from "../components/common";
-import { errMsg, fmtBytes, fmtDuration, nf, plural } from "../lib/format";
+import { Grid } from "../components/Grid";
+import { errMsg, fmtBytes, fmtDate, fmtDuration, nf, plural, relDays } from "../lib/format";
 import { useBusy, useUi } from "../lib/ui";
 
 const { Text } = Typography;
@@ -19,10 +21,21 @@ const KIND_ICON: Record<string, React.ReactNode> = {
 export function SystemView({ active }: { active: boolean }) {
   const { toast, showError, confirm, info } = useUi();
   const busy = useBusy();
-  const nav = useNav();
   const [scan, setScan] = useState<SysScan | null>(null);
   const [loading, setLoading] = useState(false);
   const [sel, setSel] = useState<Set<string>>(new Set());
+  // "Ver o que ocupa": abre aqui mesmo, numa janela, sem sair da Limpeza.
+  const [explore, setExplore] = useState<{ cat: SysCategory; data?: SysExplore; error?: string } | null>(null);
+
+  const openExplore = useCallback(async (cat: SysCategory) => {
+    setExplore({ cat });
+    let next: { data?: SysExplore; error?: string };
+    try {
+      const data = await api.ExploreSysCategory(cat.id);
+      next = data ? { data } : { error: "Nada para mostrar." };
+    } catch (e) { next = { error: errMsg(e) }; }
+    setExplore((x) => (x && x.cat.id === cat.id ? { ...x, ...next } : x));
+  }, []);
 
   const load = useCallback(async (notify = false) => {
     setLoading(true);
@@ -199,7 +212,7 @@ export function SystemView({ active }: { active: boolean }) {
         sub="O Raio-X mede e explica; quem apaga é a ferramenta oficial do Windows (cleanmgr e DISM), com permissão de administrador pedida só na hora."
         extra={<Space><Button size="small" onClick={() => setSel(new Set(cats.filter((c) => c.recommended).map((c) => c.id)))}>Recomendados</Button><Button size="small" onClick={() => setSel(new Set())}>Nenhum</Button></Space>}>
         <div className="sys-list">
-          {cats.map((c) => <CategoryRow key={c.id} c={c} checked={sel.has(c.id)} onToggle={(on) => toggle(c.id, on)} onExplore={c.folder && c.total > 0 ? () => nav.startScan(c.folder) : undefined} />)}
+          {cats.map((c) => <CategoryRow key={c.id} c={c} checked={sel.has(c.id)} onToggle={(on) => toggle(c.id, on)} onExplore={c.folder && c.total > 0 ? () => openExplore(c) : undefined} />)}
         </div>
         <Alert style={{ marginTop: 14 }} type="info" showIcon icon={<InfoCircleOutlined />} title="Ficam de fora de propósito"
           description={<ul style={{ margin: 0, paddingLeft: 18 }}>{(scan.excluded || []).map((x) => <li key={x}>{x}</li>)}</ul>} />
@@ -250,7 +263,76 @@ export function SystemView({ active }: { active: boolean }) {
         </div>
         {consumers.length === 0 && <Text type="secondary">Nenhum grande consumidor encontrado.</Text>}
       </Section>
+      <Modal open={!!explore} width={1100} footer={null} onCancel={() => setExplore(null)} destroyOnHidden
+        title={<>O que ocupa: {explore?.cat.name} <Text type="secondary" style={{ fontSize: 13, fontWeight: 400 }}>· somente leitura</Text></>}>
+        {explore && <ExplorePanel {...explore} />}
+      </Modal>
       {busy.node}
+    </>
+  );
+}
+
+function ExplorePanel({ cat, data, error }: { cat: SysCategory; data?: SysExplore; error?: string }) {
+  const cols = useMemo<ColDef<SysEntry>[]>(() => {
+    const older = !!data?.olderOnly;
+    return [
+      {
+        headerName: "Item", field: "name", flex: 3, minWidth: 260, wrapText: true, autoHeight: true,
+        cellRenderer: (p: { data: SysEntry }) => (
+          <div className="cell-2">
+            <span>{p.data.isDir ? <FolderOutlined /> : <FileOutlined />} <b>{p.data.name}</b>{p.data.denied && <Tooltip title="Parte desta pasta só pode ser lida com administrador: o tamanho real pode ser maior."><WarningOutlined className="warn-text" style={{ marginLeft: 6 }} /></Tooltip>}</span>
+            <div className="sub mono dest-rel">{p.data.root}</div>
+          </div>
+        ),
+      },
+      { headerName: "Tamanho", field: "size", width: 120, type: "rightAligned", sort: "desc", valueFormatter: (p) => fmtBytes(p.value) },
+      ...(older ? [{
+        headerName: "Sem uso há " + data!.ageDays + "+ dias", field: "old", width: 165, type: "rightAligned",
+        headerTooltip: "É isto que a Limpeza de Disco apaga. O resto foi usado há pouco e fica.",
+        cellRenderer: (p: { data: SysEntry }) => (p.data.old > 0 ? <b>{fmtBytes(p.data.old)}</b> : <span className="faint">—</span>),
+      } as ColDef<SysEntry>] : []),
+      { headerName: "Arquivos", field: "files", width: 105, type: "rightAligned", valueFormatter: (p) => nf.format(p.value || 0) },
+      {
+        headerName: "Último uso", field: "lastUse", width: 150,
+        cellRenderer: (p: { data: SysEntry }) => (p.data.lastUse ? <div className="cell-2">{relDays(p.data.lastUse)}<div className="sub">{fmtDate(p.data.lastUse, true)}</div></div> : <span className="faint">—</span>),
+      },
+      { headerName: "", colId: "act", width: 80, sortable: false, cellRenderer: (p: { data: SysEntry }) => <PathActions path={p.data.path} kind={p.data.isDir ? "dir" : "file"} /> },
+    ];
+  }, [data]);
+
+  if (error) return <Alert type="warning" showIcon title="Não deu para ver o conteúdo" description={error} />;
+  if (!data) return <Flex vertical align="center" gap={12} style={{ padding: "48px 0" }}><Spin size="large" /><Text type="secondary">Lendo as pastas de {cat.name.toLowerCase()}…</Text></Flex>;
+
+  const roots = data.roots || [];
+  return (
+    <>
+      <Kpis card={false} items={[
+        { label: "Ocupa", value: fmtBytes(data.size), sub: plural(data.files, "arquivo", "arquivos") },
+        ...(data.olderOnly ? [
+          { label: "Sem uso há mais de " + data.ageDays + " dias", value: fmtBytes(data.old), sub: "é o que a Limpeza de Disco apaga" },
+          { label: "Usado há pouco", value: fmtBytes(data.size - data.old), sub: "fica (pode estar em uso agora)" },
+        ] : []),
+        { label: "Lido em", value: fmtDuration(data.durationMs), sub: plural(roots.length, "pasta", "pastas") },
+      ]} />
+      <div className="explore-roots">
+        {roots.map((r) => (
+          <Flex key={r.path} align="center" gap={8} wrap>
+            <FolderOutlined className="muted" />
+            <span className="mono small">{r.path}</span>
+            {r.missing ? <Text type="secondary" className="small">não existe neste PC</Text>
+              : <Text type="secondary" className="small">{fmtBytes(r.size)} · {plural(r.files, "arquivo", "arquivos")}</Text>}
+            {r.denied && <Text className="small warn-text"><WarningOutlined /> parte só pode ser lida com administrador</Text>}
+            {!r.missing && <PathActions path={r.path} kind="dir" />}
+          </Flex>
+        ))}
+      </div>
+      {(data.entries || []).length === 0
+        ? <Alert type="info" showIcon title="Nada encontrado nas pastas desta categoria que o Raio-X consegue ler." />
+        : <Grid<SysEntry> rowData={data.entries} columnDefs={cols} getRowId={(p) => p.data.path} height={400} />}
+      <Text type="secondary" className="small" style={{ display: "block", marginTop: 10 }}>
+        <InfoCircleOutlined /> {data.hidden > 0 ? <>Mais {plural(data.hidden, "item pequeno", "itens pequenos")} ({fmtBytes(data.hiddenSize)}) ficaram fora da lista. </> : null}
+        Nada é apagado aqui. Para limpar, feche esta janela, deixe a categoria marcada e use <b>Limpar selecionados</b>: quem apaga é a Limpeza de Disco do Windows.
+      </Text>
     </>
   );
 }
@@ -275,7 +357,7 @@ function CategoryRow({ c, checked, onToggle, onExplore }: { c: SysCategory; chec
         {c.sizeKnown ? <b className={empty ? "faint" : undefined}>{empty ? "vazio" : fmtBytes(c.size)}</b> : <Tooltip title="Só o Windows consegue medir; ele calcula na hora da limpeza."><span className="faint">Windows calcula</span></Tooltip>}
         {c.sizeKnown && c.total > c.size && <div className="small muted">de {fmtBytes(c.total)}</div>}
         {c.files > 0 && <div className="small faint">{nf.format(c.files)} arq.</div>}
-        {onExplore && <Button type="link" size="small" icon={<SearchOutlined />} style={{ padding: 0 }} onClick={(e) => { e.preventDefault(); onExplore(); }}>Ver o que ocupa</Button>}
+        {onExplore && <div className="sys-explore"><Button type="link" size="small" icon={<SearchOutlined />} onClick={(e) => { e.preventDefault(); onExplore(); }}>Ver o que ocupa</Button></div>}
       </div>
     </label>
   );

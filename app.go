@@ -449,6 +449,12 @@ func (a *App) ScanSystemCleanup() *core.SysScan {
 	return core.ScanSystemCleanup(a.ctx)
 }
 
+// ExploreSysCategory lista o que ocupa espaço numa categoria da Limpeza de
+// Disco, em todas as pastas dela. Somente leitura.
+func (a *App) ExploreSysCategory(id string) (*core.SysExplore, error) {
+	return core.ExploreSysCategory(a.ctx, id)
+}
+
 // sysLock impede duas operações do sistema ao mesmo tempo.
 func (a *App) sysLock() (func(), error) {
 	a.mu.Lock()

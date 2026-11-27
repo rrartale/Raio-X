@@ -887,6 +887,67 @@ export interface SysCategory {
     "folder": string;
 }
 
+/**
+ * SysEntry é um item (pasta ou arquivo) dentro das pastas de uma categoria.
+ */
+export interface SysEntry {
+    "name": string;
+    "path": string;
+
+    /**
+     * pasta da categoria onde o item está
+     */
+    "root": string;
+    "isDir": boolean;
+    "size": number;
+
+    /**
+     * sem uso há mais de AgeDays
+     */
+    "old": number;
+    "files": number;
+
+    /**
+     * Unix ms; o uso mais recente lá dentro
+     */
+    "lastUse": number;
+
+    /**
+     * parte não pôde ser lida sem administrador
+     */
+    "denied": boolean;
+}
+
+/**
+ * SysExplore é o conteúdo de uma categoria.
+ */
+export interface SysExplore {
+    "id": string;
+    "name": string;
+
+    /**
+     * a Limpeza de Disco só apaga o que está sem uso há mais de AgeDays
+     */
+    "olderOnly": boolean;
+    "ageDays": number;
+    "size": number;
+    "old": number;
+    "files": number;
+    "roots": SysRoot[] | null;
+
+    /**
+     * do maior para o menor
+     */
+    "entries": SysEntry[] | null;
+
+    /**
+     * itens pequenos que ficaram de fora da lista
+     */
+    "hidden": number;
+    "hiddenSize": number;
+    "durationMs": number;
+}
+
 export interface SysResult {
     "freeBefore": number;
     "freeAfter": number;
@@ -894,6 +955,25 @@ export interface SysResult {
     "steps": SysStep[] | null;
     "logDir": string;
     "durationMs": number;
+}
+
+/**
+ * SysRoot é uma das pastas da categoria.
+ */
+export interface SysRoot {
+    "path": string;
+    "size": number;
+    "files": number;
+
+    /**
+     * não existe neste PC
+     */
+    "missing": boolean;
+
+    /**
+     * não pôde ser lida (toda ou em parte) sem administrador
+     */
+    "denied": boolean;
 }
 
 /**

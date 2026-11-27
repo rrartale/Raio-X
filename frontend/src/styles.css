@@ -87,6 +87,9 @@ body { -webkit-font-smoothing: antialiased; }
 .sys-row.on { background: rgba(42, 120, 214, 0.06); }
 .sys-main { flex: 1; min-width: 0; line-height: 1.45; }
 .sys-size { flex: 0 0 150px; text-align: right; line-height: 1.4; font-variant-numeric: tabular-nums; }
+.sys-explore { margin-top: 6px; }
+.sys-explore .ant-btn { padding: 0; height: auto; line-height: 1.4; }
+.explore-roots { display: flex; flex-direction: column; gap: 4px; margin: 4px 0 12px; }
 .consumer-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); gap: 14px; }
 .consumer { border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; }
 .consumer .mono { word-break: break-all; }
