@@ -222,3 +222,29 @@ func TestUninstallLog(t *testing.T) {
 		t.Error("remoção falhou")
 	}
 }
+
+func TestManualRecord(t *testing.T) {
+	g := NewGuard()
+	installed := []InstalledApp{{ID: "x|1", Name: "Editor Zeta Pro", Kind: "win32", Location: filepath.Join(os.TempDir(), "ZetaPro")}}
+	r, err := g.ManualRecord("  Programa Raio Teste  ", "", installed)
+	if err != nil || r.Kind != "manual" || r.Name != "Programa Raio Teste" || !strings.HasPrefix(r.AppID, "manual|") {
+		t.Fatalf("busca por nome: %+v %v", r, err)
+	}
+	dir := filepath.Join(t.TempDir(), "AppRaioTeste")
+	if r, err := g.ManualRecord("", dir, installed); err != nil || r.Name != "AppRaioTeste" || r.Location == "" {
+		t.Fatalf("busca por pasta: %+v %v", r, err)
+	}
+	for _, c := range []struct{ name, folder string }{
+		{"", ""},
+		{"abc", ""},             // curto demais
+		{"Editor Zeta Pro", ""}, // ainda instalado
+		{"", os.Getenv("WINDIR")},
+		{"", os.Getenv("APPDATA")},
+		{"", os.Getenv("USERPROFILE")},
+		{"", `C:\`},
+	} {
+		if _, err := g.ManualRecord(c.name, c.folder, installed); err == nil {
+			t.Errorf("%q / %q deveria ser recusado", c.name, c.folder)
+		}
+	}
+}

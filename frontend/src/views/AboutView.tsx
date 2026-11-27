@@ -6,7 +6,7 @@ import {
   SafetyCertificateOutlined, ToolOutlined, UndoOutlined, WarningFilled,
 } from "@ant-design/icons";
 import { api, type AboutInfo } from "../api";
-import { useNav, type ViewKey } from "../Shell";
+import { useNav, VIEW_KEYS, type ViewKey } from "../Shell";
 import { PathActions } from "../components/common";
 import { errMsg, fmtBytes, fmtDate, nf } from "../lib/format";
 import { useUi } from "../lib/ui";
@@ -72,7 +72,7 @@ export function AboutView({ active }: { active: boolean }) {
       : <span className="ok-text"><CheckCircleFilled /> Sem administrador, como deve ser</span>],
   ] : [];
   const dataRows: [string, string, string][] = info ? [
-    ["Dados do aplicativo", info.dataDir, "Configurações e lista de desinstalações"],
+    ["Dados do aplicativo", info.dataDir, "Configurações, lista de desinstalações e tamanhos das pastas da última análise (para comparar)"],
     ["Histórico de operações", info.journalDir, nf.format(info.operations) + (info.operations === 1 ? " operação registrada" : " operações registradas")],
     ["Cópias do registro (.reg)", info.backupDir, "Feitas antes de apagar qualquer chave"],
     ["Registros da limpeza do sistema", info.systemDir, "Scripts e saídas das ferramentas do Windows"],
@@ -122,6 +122,13 @@ export function AboutView({ active }: { active: boolean }) {
             <span className="about-promise-ico">{p.icon}</span>
             <div><b>{p.title}</b><div className="small muted">{p.text}</div></div>
           </div>
+        ))}
+      </div>
+
+      <h2 className="about-h">Atalhos de teclado</h2>
+      <div className="about-keys">
+        {[["Ctrl+F", "Pesquisar na lista da tela"], ["F5", "Atualizar a tela (ou analisar de novo)"], ...VIEW_KEYS.map((v) => [v.key, v.label])].map(([k, t]) => (
+          <div key={k} className="about-key"><kbd>{k}</kbd><span>{t}</span></div>
         ))}
       </div>
 

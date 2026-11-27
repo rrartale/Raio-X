@@ -8,7 +8,7 @@ import type { ColDef, GridApi } from "ag-grid-community";
 import { api, type StartupItem, type StartupResult } from "../api";
 import { PageHeader, useNav } from "../Shell";
 import { EmptyState, Kpis, PathActions } from "../components/common";
-import { Grid } from "../components/Grid";
+import { ColumnPicker, Grid } from "../components/Grid";
 import { errMsg, fmtDate, fmtDuration, nf, norm, plural } from "../lib/format";
 import { useBusy, useUi } from "../lib/ui";
 
@@ -167,7 +167,7 @@ export function StartupView({ active }: { active: boolean }) {
         const x = p.data;
         return (
           <div className="cell-2">
-            {x.running ? <Tag color="success" icon={<PlayCircleOutlined />}>Aberto agora</Tag> : <Tag bordered={false}>{x.enabled ? "Fechado" : "Desativado"}</Tag>}
+            {x.running ? <Tag color="success" icon={<PlayCircleOutlined />}>Aberto agora</Tag> : <Tag variant="filled">{x.enabled ? "Fechado" : "Desativado"}</Tag>}
             {!x.enabled && x.disabledAt > 0 && <div className="sub one">desde {fmtDate(x.disabledAt)}</div>}
           </div>
         );
@@ -184,24 +184,25 @@ export function StartupView({ active }: { active: boolean }) {
       ),
     },
     {
-      headerName: "Abre o arquivo", field: "path", flex: 2, minWidth: 260, cellClass: "mono", tooltipValueGetter: (p) => p.data?.command,
+      headerName: "Abre o arquivo", field: "path", flex: 2, minWidth: 260, cellClass: "mono", tooltip: (p) => p.data?.command,
       cellRenderer: (p: { data: StartupItem }) => <span className={p.data.fileState === "missing" ? "warn-text" : undefined}>{p.data.path || p.data.command || "—"}</span>,
     },
     {
-      headerName: "", colId: "act", width: 130, sortable: false, resizable: false,
+      headerName: "", colId: "act", width: 160, sortable: false, resizable: false,
       cellRenderer: (p: { data: StartupItem }) => (
         <Flex gap={2} align="center" style={{ height: "100%" }}>
           {p.data.path && p.data.fileState === "ok" && <PathActions path={p.data.path} kind="file" />}
+          {p.data.source === "run" && <Tooltip title="Abrir esta chave no Editor do Registro (ele pede administrador; só abre, não altera)"><Button type="text" size="small" icon={<KeyOutlined />} onClick={() => api.OpenRegistryKey(p.data.location).catch((e) => toast(errMsg(e), "error"))} /></Tooltip>}
           {p.data.canRemove && <Tooltip title="Remover esta entrada inválida (com cópia de segurança)"><Button size="small" icon={<ClearOutlined />} onClick={() => removeInvalid([p.data])}>Remover</Button></Tooltip>}
         </Flex>
       ),
     },
-  ], [toggle, removeInvalid]);
+  ], [toggle, removeInvalid, toast]);
 
   const header = (
     <PageHeader view="startup" actions={<>
       <Button icon={<SettingOutlined />} onClick={() => nav.go("tools")}>Ferramentas do Windows</Button>
-      <Button icon={<ReloadOutlined />} loading={loading} onClick={() => load(true)}>Atualizar lista</Button>
+      <Button data-hotkey="refresh" icon={<ReloadOutlined />} loading={loading} onClick={() => load(true)}>Atualizar lista</Button>
     </>} />
   );
   if (!res) return <>{header}<Card loading style={{ minHeight: 200 }}><EmptyState text="Lendo o registro, as pastas Inicializar, as tarefas agendadas e os serviços…" /></Card></>;
@@ -240,16 +241,17 @@ export function StartupView({ active }: { active: boolean }) {
             { value: "service", label: `Serviços (${svcs.length})` },
             { value: "all", label: `Tudo (${items.length})` },
           ]} />
-          <Input allowClear prefix={<SearchOutlined />} placeholder="Procurar por nome, editor ou arquivo" value={q} onChange={(e) => setQ(e.target.value)} style={{ width: 300 }} />
+          <Input data-hotkey="search" allowClear prefix={<SearchOutlined />} placeholder="Procurar por nome, editor ou arquivo" value={q} onChange={(e) => setQ(e.target.value)} style={{ width: 300 }} />
           <Checkbox checked={showMs} onChange={(e) => setShowMs(e.target.checked)}>Mostrar itens da Microsoft</Checkbox>
           <span className="small muted" style={{ marginLeft: "auto" }}>{plural(rows.length, "item", "itens")} · lido em {fmtDuration(res.durationMs)}</span>
+          <ColumnPicker api={() => gridApi.current} stateKey="startup" />
         </Flex>
         {filter === "service" && (
           <Alert type="info" showIcon style={{ marginBottom: 12 }} icon={<SettingOutlined />}
             title="Serviços de outros fabricantes que iniciam sozinhos (os do Windows não aparecem aqui)"
             description={<>Alguns são essenciais para drivers, antivírus e VPNs, por isso aqui é só consulta. Para mudar um serviço, use <a onClick={() => api.RunWindowsTool("services").catch((e) => toast(errMsg(e), "error"))}>Serviços do Windows</a>.</>} />
         )}
-        <Grid<StartupItem> rowData={rows} columnDefs={cols} getRowId={(p) => p.data.id} height={560} rowHeight={52} onApi={(a) => { gridApi.current = a; }}
+        <Grid<StartupItem> rowData={rows} columnDefs={cols} getRowId={(p) => p.data.id} height={560} rowHeight={52} onApi={(a) => { gridApi.current = a; }} stateKey="startup"
           getRowClass={(p) => (p.data && !p.data.enabled ? "faint" : undefined)} />
         <Flex gap={18} wrap className="small muted" style={{ marginTop: 12 }}>
           <span><CheckCircleOutlined /> Desativar é o mesmo que o Gerenciador de Tarefas faz: o programa continua instalado e pode ser ativado de novo a qualquer momento.</span>

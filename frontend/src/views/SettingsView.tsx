@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Alert, Button, Card, Flex, Input, List, Select, Tag, Typography } from "antd";
+import { Alert, Button, Card, Flex, Input, Select, Tag, Typography } from "antd";
 import { CheckCircleOutlined, DeleteOutlined, KeyOutlined, SafetyOutlined, StarOutlined } from "@ant-design/icons";
 import { api, type AppInfo, type ClaudeStatus } from "../api";
 import { PageHeader } from "../Shell";
@@ -64,7 +64,9 @@ export function SettingsView({ active }: { active: boolean }) {
         </Flex>
       </Section>
       <Section title={<span><SafetyOutlined /> Proteções sempre ativas</span>}>
-        <List size="small" dataSource={PROTECTIONS} renderItem={(t) => <List.Item><Flex gap={10}><CheckCircleOutlined style={{ color: "#0ca30c", marginTop: 4 }} /><span>{t}</span></Flex></List.Item>} />
+        <div className="plain-list">
+          {PROTECTIONS.map((t) => <Flex key={t} gap={10} className="plain-list-item"><CheckCircleOutlined style={{ color: "#0ca30c", marginTop: 4 }} /><span>{t}</span></Flex>)}
+        </div>
       </Section>
       <Card title="Sobre" style={{ marginBottom: 16 }}>
         <Typography.Text type="secondary">Raio-X do Disco {info?.version || ""} · Wails v3 · React · Ant Design · AG Grid · AG Charts</Typography.Text>

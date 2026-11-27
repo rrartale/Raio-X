@@ -175,7 +175,7 @@ export function OrganizeView({ active }: { active: boolean }) {
       cellEditor: "agTextCellEditor",
       cellRenderer: (p: { data: PlanItem }) => {
         const it = p.data;
-        const badge = it.origin === "claude" ? <Tag color="purple" icon={<StarOutlined />}>Claude</Tag> : it.origin === "usuário" ? <Tag>Editado</Tag> : it.category ? <Tag bordered={false}>Local</Tag> : null;
+        const badge = it.origin === "claude" ? <Tag color="purple" icon={<StarOutlined />}>Claude</Tag> : it.origin === "usuário" ? <Tag>Editado</Tag> : it.category ? <Tag variant="filled">Local</Tag> : null;
         return (
           <div className="cell-2" title={it.selected && it.destPath ? `Destino final: ${it.destPath}` : undefined}>
             <Flex gap={6} align="center" justify="space-between"><span className="mono dest-rel">{it.destRel || <span className="faint">(fica onde está)</span>}</span>{badge}</Flex>
@@ -222,7 +222,7 @@ export function OrganizeView({ active }: { active: boolean }) {
     },
     { headerName: "Cópia preservada", field: "keepPath", flex: 1.6, minWidth: 240, autoHeight: true, cellRenderer: (p: { data: PlanItem }) => <div className="cell-2"><Tag color="success" icon={<SafetyOutlined />}>Preservada</Tag><div className="sub mono">{p.data.keepPath}</div></div> },
     { headerName: "Tamanho", field: "size", width: 120, type: "rightAligned", valueFormatter: (p) => fmtBytes(p.value) },
-    { headerName: "Hash (SHA-256)", field: "hash", width: 190, cellClass: "mono faint", tooltipField: "hash", valueFormatter: (p) => (p.value ? String(p.value).slice(0, 16) + "…" : "") },
+    { headerName: "Hash (SHA-256)", field: "hash", width: 190, cellClass: "mono faint", tooltip: (p) => p.data?.hash, valueFormatter: (p) => (p.value ? String(p.value).slice(0, 16) + "…" : "") },
   ], [setSelected]);
 
   const claudeOn = !!claude?.configured;

@@ -118,7 +118,7 @@ export function ToolsView({ active }: { active: boolean }) {
                 <button key={t.id} className="about-feature" onClick={() => run(t)} style={{ ["--accent" as string]: g.color }}>
                   <span className="about-feature-ico">{ICON[t.id] || <CodeOutlined />}</span>
                   <span className="about-feature-body">
-                    <b>{t.name}{t.admin && <Tag bordered={false} style={{ marginLeft: 6, marginInlineEnd: 0, fontWeight: 400 }}>🛡 administrador</Tag>}</b>
+                    <b>{t.name}{t.admin && <Tag variant="filled" style={{ marginLeft: 6, marginInlineEnd: 0, fontWeight: 400 }}>🛡 administrador</Tag>}</b>
                     <span>{t.description}</span>
                     {t.console && <span className="mono" style={{ wordBreak: "normal", marginTop: 2 }}>{t.command}</span>}
                   </span>

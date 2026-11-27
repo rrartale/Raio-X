@@ -27,7 +27,7 @@ export function DrivesView() {
 
   return (
     <>
-      <PageHeader view="drives" actions={<Button icon={<ReloadOutlined />} onClick={load}>Atualizar</Button>} />
+      <PageHeader view="drives" actions={<Button data-hotkey="refresh" icon={<ReloadOutlined />} onClick={load}>Atualizar</Button>} />
       <Section title="Analisar uma pasta específica" sub="Digite o caminho ou use o seletor do Windows. A análise é somente leitura.">
         <PathPicker value={scanPath} onChange={setScanPath} placeholder="D:\Projetos" actionLabel="Analisar" onAction={(p) => startScan(p)} />
       </Section>

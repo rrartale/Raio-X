@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import { Flex, Layout, Menu, Segmented, Typography } from "antd";
 import {
   AppstoreOutlined, BarChartOutlined, ClearOutlined, CodeOutlined, HddOutlined, HistoryOutlined, InfoCircleOutlined, PartitionOutlined, RocketOutlined, SettingOutlined, ToolOutlined,
@@ -74,6 +74,11 @@ const MENU = [
   { key: "about", icon: <InfoCircleOutlined />, label: "Sobre" },
 ];
 
+/** Atalhos: Alt+1…9 e Alt+0 trocam de tela (na ordem do menu). */
+export const VIEW_KEYS = MENU.slice(0, 10).map((m, i) => ({ view: m.key as ViewKey, label: m.label, key: "Alt+" + ((i + 1) % 10) }));
+
+const modalOpen = () => [...document.querySelectorAll<HTMLElement>(".ant-modal-wrap")].some((w) => getComputedStyle(w).display !== "none");
+
 export function Shell() {
   const { mode, dark, setMode } = useViz();
   const { showError } = useUi();
@@ -98,9 +103,38 @@ export function Shell() {
     } catch (e) { showError("Não foi possível iniciar a análise", errMsg(e)); }
   }, [go, showError]);
 
+  // Atalhos de teclado. F5 e Ctrl+R recarregariam a página inteira (perdendo
+  // análises e filtros): viram o "Atualizar" da tela aberta.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const pane = () => document.querySelector<HTMLElement>(`[data-pane="${view}"]`);
+      const k = e.key.toLowerCase();
+      if (e.altKey && !e.ctrlKey && !e.shiftKey && /^Digit[0-9]$/.test(e.code)) {
+        const d = Number(e.code.slice(5));
+        const target = VIEW_KEYS[(d + 9) % 10];
+        if (target && !modalOpen()) { e.preventDefault(); go(target.view); }
+        return;
+      }
+      if (e.key === "F5" || (e.ctrlKey && !e.altKey && k === "r")) {
+        e.preventDefault();
+        if (modalOpen()) return;
+        const b = pane()?.querySelector<HTMLButtonElement>('button[data-hotkey="refresh"]:not([disabled])');
+        b?.click();
+        return;
+      }
+      if (e.ctrlKey && !e.altKey && !e.shiftKey && k === "f") {
+        if (modalOpen()) return;
+        const inp = pane()?.querySelector<HTMLInputElement>('input[data-hotkey="search"]');
+        if (inp) { e.preventDefault(); inp.focus(); inp.select(); }
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [view, go]);
+
   const nav: Nav = { view, go, startScan, scanReq, scanPath, setScanPath };
   // As telas ficam montadas depois da primeira visita (mantêm filtros, seleção e rolagem).
-  const pane = (k: ViewKey, node: ReactNode) => (visited.has(k) || k === "scan" ? <div key={k} style={{ display: view === k ? "block" : "none" }}>{node}</div> : null);
+  const pane = (k: ViewKey, node: ReactNode) => (visited.has(k) || k === "scan" ? <div key={k} data-pane={k} style={{ display: view === k ? "block" : "none" }}>{node}</div> : null);
 
   return (
     <NavCtx.Provider value={nav}>

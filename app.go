@@ -25,6 +25,7 @@ type App struct {
 	mu         sync.Mutex
 	scans      map[string]*core.Scan
 	activeScan *core.Scan
+	growth     map[string]*core.ScanGrowth
 	projScan   *core.ProjectScan
 	plans      map[string]*core.Plan
 	dupCancel  context.CancelFunc
@@ -184,6 +185,12 @@ func (a *App) StartScan(path string) (string, error) {
 				emit("scan:progress", s.Progress())
 			case <-waitChan(s.Wait):
 				emit("scan:progress", s.Progress())
+				if a.dataDir != "" {
+					g := s.CompareWithPrevious(filepath.Join(a.dataDir, "analises"))
+					a.mu.Lock()
+					a.growth = map[string]*core.ScanGrowth{s.ID: g}
+					a.mu.Unlock()
+				}
 				emit("scan:done", s.Summary())
 				return
 			}
@@ -225,6 +232,15 @@ func (a *App) GetScanSummary(id string) (core.ScanSummary, error) {
 		return core.ScanSummary{}, err
 	}
 	return s.Summary(), nil
+}
+
+// GetScanGrowth compara a análise com a anterior da mesma pasta: as pastas
+// que mais cresceram e diminuíram. Nulo na primeira análise ou se ela foi
+// interrompida.
+func (a *App) GetScanGrowth(id string) *core.ScanGrowth {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.growth[id]
 }
 
 // GetLevel devolve o conteúdo de uma pasta analisada.
@@ -327,6 +343,28 @@ func (a *App) ScanLeftovers(recordID string) (core.LeftoverView, error) {
 	apps, err := a.freshApps()
 	if err != nil {
 		return core.LeftoverView{}, err
+	}
+	s := core.ScanLeftovers(context.Background(), a.guard, rec, apps)
+	a.mu.Lock()
+	a.leftScan = s
+	a.mu.Unlock()
+	return s.Snapshot(), nil
+}
+
+// SearchLeftoversFor procura sobras de um programa que já não está na lista
+// (removido antes do Raio-X), pelo nome e/ou pela pasta. Somente leitura; a
+// busca fica na lista de desinstalações para ser refeita depois.
+func (a *App) SearchLeftoversFor(name, folder string) (core.LeftoverView, error) {
+	apps, err := a.freshApps()
+	if err != nil {
+		return core.LeftoverView{}, err
+	}
+	rec, err := a.guard.ManualRecord(name, folder, apps)
+	if err != nil {
+		return core.LeftoverView{}, err
+	}
+	if err := a.uninst.AddRecord(rec); err != nil {
+		return core.LeftoverView{}, errors.New("não foi possível guardar a busca: " + err.Error())
 	}
 	s := core.ScanLeftovers(context.Background(), a.guard, rec, apps)
 	a.mu.Lock()
@@ -511,6 +549,21 @@ func (a *App) UninstallApp(id string) (string, error) {
 	}
 	return how, err
 }
+
+// ModifyApp abre o instalador do programa em Modificar/Reparar.
+func (a *App) ModifyApp(id string) error { return core.ModifyApp(id) }
+
+// OpenAppRegistryKey abre o Editor do Registro na chave do programa.
+func (a *App) OpenAppRegistryKey(id string) error {
+	p, err := core.AppRegistryKey(id)
+	if err != nil {
+		return err
+	}
+	return core.OpenRegistryKey(p)
+}
+
+// OpenRegistryKey abre o Editor do Registro em uma chave (só abre; não altera).
+func (a *App) OpenRegistryKey(path string) error { return core.OpenRegistryKey(path) }
 
 // OpenAppsSettings abre Configurações > Aplicativos instalados.
 func (a *App) OpenAppsSettings() error { return core.OpenAppsSettings() }

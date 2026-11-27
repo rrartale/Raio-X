@@ -57,6 +57,23 @@ export async function GetScanSummary(id: string): Promise<T.ScanSummary> {
     categories: cats.map(([key, label, gb, files]) => ({ key, label, bytes: gb * GB, files })), durationMs: 2100, finishedAt: now,
   };
 }
+export async function GetScanGrowth(_id: string): Promise<T.ScanGrowth | null> {
+  const r = scanRoot.replace(/\\$/, "");
+  const it = (rel: string, before: number, after: number, extra: Partial<T.GrowthItem> = {}): T.GrowthItem => ({ path: r + "\\" + rel, rel, before, after, delta: after - before, new: false, gone: false, ...extra });
+  return {
+    root: scanRoot, prevAt: now - 9 * DAY, prevBytes: 771 * GB, prevFiles: 239_880, bytes: 785 * GB, files: 247_402,
+    grew: [
+      it("Users\\voce\\AppData\\Local\\Docker", 18 * GB, 27 * GB),
+      it("Jogos\\Steam\\steamapps", 140 * GB, 146 * GB),
+      it("Users\\voce\\Downloads", 3 * GB, 4.2 * GB),
+      it("Projetos\\novo-app", 0, 820 * MB, { new: true }),
+    ],
+    shrank: [
+      it("Windows\\SoftwareDistribution", 6 * GB, 1.1 * GB),
+      it("Temp\\instaladores", 2.4 * GB, 0, { gone: true }),
+    ],
+  };
+}
 const FOLDERS = ["Users", "Program Files", "Windows", "ProgramData", "Program Files (x86)", "Jogos", "VMs", "Projetos", "Downloads antigos", "Fotos", "Backup", "Temp", "Drivers"];
 export async function GetLevel(_id: string, path: string): Promise<T.Level> {
   const depth = path.split("\\").filter(Boolean).length;
@@ -102,7 +119,7 @@ const APPS: T.InstalledApp[] = [
   installed: now - (inst as number) * DAY, installedNote: i === 7 ? "Estimada pela criação da pasta do programa" : "",
   updated: upd ? now - (upd as number) * DAY : 0, updatedNote: "", size: (mb as number) * MB, sizeSource: "Informado pelo instalador",
   location: mb ? "C:\\Program Files\\" + (name as string) : "C:\\Program Files (x86)\\" + (name as string), locationMissing: false, orphan: false,
-  canUninstall: true, uninstallNote: "", helpLink: "", source: "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall",
+  canUninstall: true, canModify: i % 3 === 0, uninstallNote: "", helpLink: i % 2 ? "https://example.com/" : "", source: "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall",
 }));
 APPS.push({ ...APPS[13], id: "sys1", name: "Microsoft.UI.Xaml.2.8", publisher: "Microsoft Corporation", system: true, size: 12 * MB, canUninstall: false, uninstallNote: "Componente do Windows" });
 APPS.push({
@@ -114,6 +131,9 @@ const UNINST: T.UninstallRecord[] = [];
 export async function ListInstalledApps(): Promise<T.AppsResult> { await wait(600); return { apps: APPS.map((a) => ({ ...a })), storeError: "", durationMs: 1840 }; }
 export async function MeasureAppSizes(ids: string[]): Promise<T.AppSize[]> { await wait(900); return ids.map((id, i) => ({ id, size: (i + 1) * 180 * MB, files: 900 + i * 40, note: "Medido na pasta de instalação" })); }
 export async function CancelAppSizes() {}
+export async function ModifyApp(_id: string) { await wait(200); }
+export async function OpenAppRegistryKey(_id: string) { await wait(200); }
+export async function OpenRegistryKey(_path: string) { await wait(200); }
 export async function UninstallApp(id: string) {
   const a = APPS.find((x) => x.id === id)!;
   UNINST.unshift({ id: nid(), appId: id, name: a.name, publisher: a.publisher, version: a.version, kind: a.kind, location: a.location, uninstDir: a.location, family: "", at: Date.now(), stillInstalled: false });
@@ -164,6 +184,13 @@ export async function ScanLeftovers(recordID: string): Promise<T.LeftoverView> {
       { id: "l5", kind: "folder", path: "C:\\Program Files\\" + rec.name, size: 3 * MB, files: 4, confidence: "alta", reason: "Pasta de instalação que ficou para trás", removable: false, note: "Exige administrador: fica só listada.", sent: false },
     ],
   };
+}
+export async function SearchLeftoversFor(name: string, folder: string): Promise<T.LeftoverView> {
+  name = name.trim() || (folder.split(/[\\/]/).filter(Boolean).pop() || "");
+  if (name.replace(/[^\p{L}\p{N}]/gu, "").length < 4) throw new Error("“" + name + "” é curto ou comum demais para identificar um programa; use pelo menos 4 letras, de preferência o nome da pasta dele");
+  const id = nid();
+  UNINST.unshift({ id, appId: "manual|" + id, name, publisher: "", version: "", kind: "manual", location: folder, uninstDir: "", family: "", at: 0, stillInstalled: false });
+  return ScanLeftovers(id);
 }
 export async function RemoveLeftovers(_s: string, ids: string[]): Promise<T.LeftoverResult> {
   await wait(500);

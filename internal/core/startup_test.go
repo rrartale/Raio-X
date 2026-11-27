@@ -70,3 +70,54 @@ func TestListStartupReal(t *testing.T) {
 	}
 	t.Logf("%d entradas em %d ms", len(r.Items), r.DurationMs)
 }
+
+// O caminho rápido precisa achar o mesmo que o PowerShell (somente leitura).
+func TestStartupFastMatchesPowerShell(t *testing.T) {
+	fast, err := comStartup(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	svcs, err := readServices()
+	if err != nil {
+		t.Fatal(err)
+	}
+	slow, err := runStartupScript(context.Background(), nil)
+	if err != nil {
+		t.Skip(err)
+	}
+	key := func(p, n string) string { return strings.ToLower(p + n) }
+	got := map[string]psTask{}
+	for _, x := range fast.Tasks {
+		got[key(x.Path, x.Name)] = x
+	}
+	for _, x := range slow.Tasks {
+		f, ok := got[key(x.Path, x.Name)]
+		if !ok {
+			t.Errorf("tarefa faltando no caminho rápido: %s%s", x.Path, x.Name)
+			continue
+		}
+		if f.State != x.State && !(x.State == "Queued" || f.State == "Ready") {
+			t.Errorf("%s: estado %s x %s", x.Name, f.State, x.State)
+		}
+		if len(f.Actions) != len(x.Actions) || (len(f.Actions) > 0 && f.Actions[0].Exe != x.Actions[0].Exe) {
+			t.Errorf("%s: ações diferentes %+v x %+v", x.Name, f.Actions, x.Actions)
+		}
+	}
+	if len(fast.Tasks) != len(slow.Tasks) {
+		t.Errorf("tarefas: rápido %d, PowerShell %d", len(fast.Tasks), len(slow.Tasks))
+	}
+	// o WMI omite alguns serviços hospedados no svchost (que a tela não mostra)
+	shown := func(list []psService) int {
+		n := 0
+		for _, s := range list {
+			if !strings.Contains(strings.ToLower(s.Path), `\svchost.exe`) {
+				n++
+			}
+		}
+		return n
+	}
+	if a, b := shown(svcs), shown(slow.Services); a != b {
+		t.Errorf("serviços: rápido %d, PowerShell %d", a, b)
+	}
+	t.Logf("%d tarefas, %d serviços", len(fast.Tasks), len(svcs))
+}

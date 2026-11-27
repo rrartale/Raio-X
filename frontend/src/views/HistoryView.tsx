@@ -62,7 +62,7 @@ export function HistoryView({ active }: { active: boolean }) {
     <>
       <PageHeader view="history" actions={<>
         <Button icon={<DeleteOutlined />} onClick={() => api.OpenRecycleBin().catch((e) => toast(errMsg(e), "error"))}>Abrir Lixeira</Button>
-        <Button icon={<ReloadOutlined />} onClick={() => { setOps(null); load(); }}>Atualizar</Button>
+        <Button data-hotkey="refresh" icon={<ReloadOutlined />} onClick={() => { setOps(null); load(); }}>Atualizar</Button>
       </>} />
       {!ops ? <Card><Skeleton active /></Card> : !ops.length ? (
         <Card><EmptyState text="Nenhuma operação registrada ainda. Organizações e limpezas concluídas aparecem aqui." /></Card>

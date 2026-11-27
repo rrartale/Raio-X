@@ -1,6 +1,6 @@
 import { type ReactNode, useEffect, useState } from "react";
 import { Button, Card, Col, Empty, Flex, Input, Row, Space, Statistic, Tooltip, Typography } from "antd";
-import { CopyOutlined, ExportOutlined, FolderOpenOutlined, PlayCircleOutlined } from "@ant-design/icons";
+import { CopyOutlined, ExportOutlined, FolderOpenOutlined, KeyOutlined, PlayCircleOutlined } from "@ant-design/icons";
 import { api } from "../api";
 import { useUi, MONO } from "../lib/ui";
 import { errMsg } from "../lib/format";
@@ -58,6 +58,11 @@ export function PathActions({ path, kind = "dir" }: { path: string; kind?: "dir"
       <Tooltip title={kind === "reg" ? "Copiar caminho da chave" : kind === "copy" ? "Copiar caminho da pasta" : "Copiar caminho"}>
         <Button type="text" size="small" icon={<CopyOutlined />} onClick={() => run(async () => { await api.CopyText(path); toast("Caminho copiado: " + path, "ok"); })} />
       </Tooltip>
+      {kind === "reg" && (
+        <Tooltip title="Abrir no Editor do Registro (ele pede administrador; só abre, não altera)">
+          <Button type="text" size="small" icon={<KeyOutlined />} onClick={() => run(() => api.OpenRegistryKey(path))} />
+        </Tooltip>
+      )}
       {kind !== "reg" && kind !== "copy" && (
         <Tooltip title={kind === "file" ? "Abrir local no Explorador" : "Abrir no Explorador"}>
           <Button type="text" size="small" icon={<ExportOutlined />} onClick={() => run(() => (kind === "file" ? api.RevealInExplorer(path) : api.OpenFolder(path)))} />

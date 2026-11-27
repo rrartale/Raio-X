@@ -180,7 +180,7 @@ export function SystemView({ active }: { active: boolean }) {
     load();
   }, [confirm, busy, showError, toast, load]);
 
-  const header = <PageHeader view="system" actions={<Button icon={<ReloadOutlined />} loading={loading} onClick={() => load(true)}>Medir de novo</Button>} />;
+  const header = <PageHeader view="system" actions={<Button data-hotkey="refresh" icon={<ReloadOutlined />} loading={loading} onClick={() => load(true)}>Medir de novo</Button>} />;
   if (!scan) return <>{header}<Section><Skeleton active paragraph={{ rows: 8 }} /></Section>{busy.node}</>;
 
   const usedPct = scan.capacity ? ((scan.capacity - scan.free) / scan.capacity) * 100 : 0;
@@ -241,7 +241,7 @@ export function SystemView({ active }: { active: boolean }) {
                     {(c.actions || []).includes("hiber-reduced") && <Button size="small" onClick={() => hiber("reduced")}>Reduzir</Button>}
                     {(c.actions || []).includes("hiber-off") && <Button size="small" onClick={() => hiber("off")}>Desligar hibernação</Button>}
                     {(c.actions || []).includes("hiber-full") && <Button size="small" onClick={() => hiber("full")}>{c.state === "off" ? "Ligar hibernação" : "Voltar ao completo"}</Button>}
-                    {c.kind === "pagefile" && <Tag bordered={false}>Apenas informativo</Tag>}
+                    {c.kind === "pagefile" && <Tag variant="filled">Apenas informativo</Tag>}
                   </Space>
                 </div>
               </Flex>
@@ -263,9 +263,9 @@ function CategoryRow({ c, checked, onToggle, onExplore }: { c: SysCategory; chec
       <div className="sys-main">
         <div>
           <b>{c.name}</b>
-          {c.recommended && <Tag color="success" bordered={false} style={{ marginLeft: 8 }}>Recomendado</Tag>}
-          {c.slow && <Tag bordered={false} style={{ marginLeft: 8 }}>Demorado</Tag>}
-          {c.warning && <Tooltip title={c.warning}><Tag color="warning" icon={<WarningOutlined />} bordered={false} style={{ marginLeft: 8 }}>Atenção</Tag></Tooltip>}
+          {c.recommended && <Tag color="success" variant="filled" style={{ marginLeft: 8 }}>Recomendado</Tag>}
+          {c.slow && <Tag variant="filled" style={{ marginLeft: 8 }}>Demorado</Tag>}
+          {c.warning && <Tooltip title={c.warning}><Tag color="warning" icon={<WarningOutlined />} variant="filled" style={{ marginLeft: 8 }}>Atenção</Tag></Tooltip>}
         </div>
         <div className="small muted">{c.description}</div>
         {c.note && <div className="small" style={{ marginTop: 2 }}>{c.note}</div>}

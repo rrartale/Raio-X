@@ -108,7 +108,7 @@ export function useBusy() {
   const update = useCallback((body: ReactNode, percent?: number) => { if (ref.current) { ref.current = { ...ref.current, body, percent }; setSt(ref.current); } }, []);
   const close = useCallback(() => { ref.current = null; setSt(null); }, []);
   const node = (
-    <Modal open={!!st} title={st?.title} closable={false} maskClosable={false} keyboard={false} centered width={540}
+    <Modal open={!!st} title={st?.title} closable={false} mask={{ closable: false }} keyboard={false} centered width={540}
       footer={st?.onCancel ? <Button icon={<StopOutlined />} onClick={st.onCancel}>Cancelar</Button> : null}>
       <div style={{ display: "flex", gap: 16, alignItems: "flex-start", padding: "8px 0" }}>
         <Spin />

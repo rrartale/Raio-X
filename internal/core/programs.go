@@ -47,8 +47,10 @@ type InstalledApp struct {
 	// LocationMissing: a pasta de instalação registrada não existe mais.
 	LocationMissing bool `json:"locationMissing"`
 	// Orphan: o desinstalador e a pasta sumiram; só sobrou o registro.
-	Orphan        bool   `json:"orphan"`
-	CanUninstall  bool   `json:"canUninstall"`
+	Orphan       bool `json:"orphan"`
+	CanUninstall bool `json:"canUninstall"`
+	// CanModify: o instalador oferece Modificar/Reparar.
+	CanModify     bool   `json:"canModify"`
 	UninstallNote string `json:"uninstallNote"`
 	HelpLink      string `json:"helpLink"`
 	Source        string `json:"source"`
@@ -320,6 +322,7 @@ func entryFromKey(r uninstallRoot, sub string, k registry.Key) (InstalledApp, bo
 		a.CanUninstall = true
 	}
 	a.Orphan = uninstMissing && (a.Location == "" || a.LocationMissing)
+	_, _, a.CanModify = modifyCommand(k, sub)
 	return a, true
 }
 

@@ -244,6 +244,23 @@ export interface FileEntry {
 }
 
 /**
+ * GrowthItem é uma pasta que cresceu ou diminuiu.
+ */
+export interface GrowthItem {
+    "path": string;
+    "rel": string;
+    "before": number;
+    "after": number;
+    "delta": number;
+
+    /**
+     * New: a pasta não aparecia na análise anterior; Gone: não aparece mais.
+     */
+    "new": boolean;
+    "gone": boolean;
+}
+
+/**
  * InstalledApp é um programa ou app instalado, como aparece em Configurações >
  * Aplicativos (e em desinstaladores como o Revo).
  */
@@ -290,6 +307,11 @@ export interface InstalledApp {
      */
     "orphan": boolean;
     "canUninstall": boolean;
+
+    /**
+     * CanModify: o instalador oferece Modificar/Reparar.
+     */
+    "canModify": boolean;
     "uninstallNote": string;
     "helpLink": string;
     "source": string;
@@ -649,6 +671,20 @@ export interface RestoreStatus {
      * FrequencyMin: intervalo mínimo entre pontos criados por programas.
      */
     "frequencyMin": number;
+}
+
+/**
+ * ScanGrowth compara a análise com a anterior da mesma pasta.
+ */
+export interface ScanGrowth {
+    "root": string;
+    "prevAt": number;
+    "prevBytes": number;
+    "prevFiles": number;
+    "bytes": number;
+    "files": number;
+    "grew": GrowthItem[] | null;
+    "shrank": GrowthItem[] | null;
 }
 
 /**

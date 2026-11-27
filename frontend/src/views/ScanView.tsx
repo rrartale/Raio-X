@@ -1,16 +1,38 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Alert, Breadcrumb, Button, Card, Col, Collapse, Flex, Input, Progress, Row, Select, Typography } from "antd";
-import { FolderOutlined, InfoCircleOutlined, LockOutlined, ReloadOutlined, SearchOutlined, StopOutlined } from "@ant-design/icons";
-import type { ColDef } from "ag-grid-community";
-import { api, onEvent, type FileEntry, type Level, type ScanProgress, type ScanSummary } from "../api";
+import { Alert, Breadcrumb, Button, Card, Col, Collapse, Flex, Input, Progress, Row, Select, Tag, Typography } from "antd";
+import { ArrowDownOutlined, ArrowUpOutlined, FolderOutlined, HistoryOutlined, InfoCircleOutlined, LockOutlined, ReloadOutlined, SearchOutlined, StopOutlined } from "@ant-design/icons";
+import type { ColDef, GridApi } from "ag-grid-community";
+import { api, onEvent, type FileEntry, type GrowthItem, type Level, type ScanGrowth, type ScanProgress, type ScanSummary } from "../api";
 import { PageHeader, useNav } from "../Shell";
 import { EmptyState, Kpis, PathActions, PathPicker, Section } from "../components/common";
-import { Grid } from "../components/Grid";
+import { ColumnPicker, Grid } from "../components/Grid";
 import { SizeBars, type BarDatum } from "../components/Charts";
 import { errMsg, fmtBytes, fmtDate, fmtDuration, fmtPct, nf, norm, pct, plural } from "../lib/format";
 import { useUi } from "../lib/ui";
 
 const NO_EXT = "(sem extensão)";
+
+const signed = (n: number) => (n > 0 ? "+" : n < 0 ? "−" : "") + fmtBytes(Math.abs(n));
+
+function GrowthList({ items, up, onOpen }: { items: GrowthItem[]; up: boolean; onOpen: (path: string) => void }) {
+  if (!items.length) return <Typography.Text type="secondary" style={{ fontSize: 13 }}>{up ? "Nenhuma pasta cresceu mais de 50 MB." : "Nenhuma pasta diminuiu mais de 50 MB."}</Typography.Text>;
+  return (
+    <div className="growth-list">
+      {items.map((g) => (
+        <div key={g.rel} className="growth-row">
+          <div className="growth-name">
+            {g.gone ? <span className="mono" title={g.path}>{g.rel}</span> : <a className="mono" title={"Explorar " + g.path} onClick={() => onOpen(g.path)}>{g.rel}</a>}
+            <div className="sub">
+              {g.new ? <Tag variant="filled" style={{ marginInlineEnd: 6 }}>não aparecia antes</Tag> : g.gone ? <Tag variant="filled" style={{ marginInlineEnd: 6 }}>não existe mais</Tag> : null}
+              {fmtBytes(g.before)} → {fmtBytes(g.after)}
+            </div>
+          </div>
+          <b className={up ? "warn-text" : "ok-text"}>{up ? <ArrowUpOutlined /> : <ArrowDownOutlined />} {signed(g.delta)}</b>
+        </div>
+      ))}
+    </div>
+  );
+}
 
 export function ScanView({ active }: { active: boolean }) {
   const { scanReq, startScan, scanPath, setScanPath } = useNav();
@@ -18,11 +40,13 @@ export function ScanView({ active }: { active: boolean }) {
   const [running, setRunning] = useState(false);
   const [progress, setProgress] = useState<ScanProgress | null>(null);
   const [summary, setSummary] = useState<ScanSummary | null>(null);
+  const [growth, setGrowth] = useState<ScanGrowth | null>(null);
   const [level, setLevel] = useState<Level | null>(null);
   const [files, setFiles] = useState<FileEntry[]>([]);
   const [q, setQ] = useState("");
   const [ext, setExt] = useState<string | null>(null);
   const idRef = useRef<string | null>(null);
+  const filesApi = useRef<GridApi<FileEntry> | null>(null);
 
   const openLevel = useCallback(async (path: string) => {
     const id = idRef.current;
@@ -40,7 +64,7 @@ export function ScanView({ active }: { active: boolean }) {
   useEffect(() => {
     if (!scanReq) return;
     idRef.current = scanReq.id;
-    setRunning(true); setProgress(null); setSummary(null); setLevel(null); setFiles([]); setQ(""); setExt(null);
+    setRunning(true); setProgress(null); setSummary(null); setGrowth(null); setLevel(null); setFiles([]); setQ(""); setExt(null);
   }, [scanReq]);
 
   useEffect(() => {
@@ -49,6 +73,7 @@ export function ScanView({ active }: { active: boolean }) {
       if (s.scanId !== idRef.current) return;
       setRunning(false);
       setSummary(s);
+      api.GetScanGrowth(s.scanId).then((g) => setGrowth(g || null)).catch(() => setGrowth(null));
       await openLevel(s.root);
       toast(s.partial ? "Análise interrompida: os resultados são parciais." : "Análise concluída: " + plural(s.files, "arquivo", "arquivos") + " em " + fmtDuration(s.durationMs) + ".", s.partial ? "info" : "ok");
     });
@@ -67,16 +92,16 @@ export function ScanView({ active }: { active: boolean }) {
   }, [files, q, ext]);
 
   const cols = useMemo<ColDef<FileEntry>[]>(() => [
-    { headerName: "Nome", field: "name", flex: 2, minWidth: 220, cellRenderer: (p: { data: FileEntry }) => <span className="cell-name">{p.data.name}</span>, tooltipField: "name" },
+    { headerName: "Nome", field: "name", flex: 2, minWidth: 220, cellRenderer: (p: { data: FileEntry }) => <span className="cell-name">{p.data.name}</span>, tooltip: (p) => p.data?.name },
     { headerName: "Tipo", field: "type", width: 170, cellClass: "muted" },
     { headerName: "Tamanho", field: "size", width: 130, sort: "desc", type: "rightAligned", valueFormatter: (p) => fmtBytes(p.value), cellStyle: { fontWeight: 600 } },
     { headerName: "Última alteração", field: "modTime", width: 160, valueFormatter: (p) => fmtDate(p.value, true) },
-    { headerName: "Pasta", field: "dir", flex: 2, minWidth: 220, tooltipField: "dir", cellClass: "mono muted" },
+    { headerName: "Pasta", field: "dir", flex: 2, minWidth: 220, tooltip: (p) => p.data?.dir, cellClass: "mono muted" },
     { headerName: "", colId: "act", width: 96, sortable: false, resizable: false, cellRenderer: (p: { data: FileEntry }) => <PathActions path={p.data.path} kind="file" /> },
   ], []);
 
   const header = (
-    <PageHeader view="scan" actions={summary && !running ? <Button icon={<ReloadOutlined />} onClick={() => startScan(summary.root)}>Analisar novamente</Button> : undefined} />
+    <PageHeader view="scan" actions={summary && !running ? <Button data-hotkey="refresh" icon={<ReloadOutlined />} onClick={() => startScan(summary.root)}>Analisar novamente</Button> : undefined} />
   );
   void active;
 
@@ -141,6 +166,21 @@ export function ScanView({ active }: { active: boolean }) {
         { label: "Pastas", value: nf.format(summary.dirs) },
         { label: "Duração", value: fmtDuration(summary.durationMs) },
       ]} />
+      {growth && (
+        <Section title={<><HistoryOutlined /> O que mudou desde a análise de {fmtDate(growth.prevAt, true)}</>}
+          sub={<>Total: {fmtBytes(growth.prevBytes)} → {fmtBytes(growth.bytes)} (<b>{signed(growth.bytes - growth.prevBytes)}</b>) · {plural(Math.abs(growth.files - growth.prevFiles), growth.files >= growth.prevFiles ? "arquivo a mais" : "arquivo a menos", growth.files >= growth.prevFiles ? "arquivos a mais" : "arquivos a menos")}. Mostra as pastas que variaram mais de 50 MB; clique numa delas para explorar.</>}>
+          <Row gutter={[32, 16]}>
+            <Col xs={24} xl={12}>
+              <Typography.Title level={5} style={{ marginTop: 0 }}>Cresceram</Typography.Title>
+              <GrowthList items={growth.grew || []} up onOpen={openLevel} />
+            </Col>
+            <Col xs={24} xl={12}>
+              <Typography.Title level={5} style={{ marginTop: 0 }}>Diminuíram</Typography.Title>
+              <GrowthList items={growth.shrank || []} up={false} onOpen={openLevel} />
+            </Col>
+          </Row>
+        </Section>
+      )}
       {summary.deniedTotal > 0 && (
         <Collapse style={{ marginBottom: 16 }} items={[{
           key: "d",
@@ -185,12 +225,13 @@ export function ScanView({ active }: { active: boolean }) {
 
       <Section title="Maiores arquivos" sub={<>Os {nf.format(files.length)} maiores arquivos dentro de <span className="mono">{level.path}</span> (a análise guarda os 5.000 maiores).</>}>
         <Flex gap={8} wrap align="center" style={{ marginBottom: 12 }}>
-          <Input prefix={<SearchOutlined />} placeholder="Pesquisar pelo nome" allowClear value={q} onChange={(e) => setQ(e.target.value)} style={{ width: 300 }} />
+          <Input data-hotkey="search" prefix={<SearchOutlined />} placeholder="Pesquisar pelo nome" allowClear value={q} onChange={(e) => setQ(e.target.value)} style={{ width: 300 }} />
           <Select allowClear placeholder="Todas as extensões" value={ext} onChange={(v) => setExt(v ?? null)} options={extOptions} style={{ width: 220 }} showSearch />
           <span style={{ flex: 1 }} />
           <Typography.Text type="secondary">{plural(rows.length, "arquivo", "arquivos")}</Typography.Text>
+          <ColumnPicker api={() => filesApi.current} stateKey="scanFiles" />
         </Flex>
-        <Grid<FileEntry> rowData={rows} columnDefs={cols} getRowId={(p) => p.data.path} height={560} />
+        <Grid<FileEntry> rowData={rows} columnDefs={cols} getRowId={(p) => p.data.path} height={560} onApi={(a) => { filesApi.current = a; }} stateKey="scanFiles" />
       </Section>
     </>
   );

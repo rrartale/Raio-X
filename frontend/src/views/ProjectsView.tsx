@@ -27,7 +27,7 @@ const ageValue = (a: Artifact | undefined) => (!a ? -1 : a.ageKnown ? a.ageDays 
 function ArtifactCell({ a }: { a: Artifact }) {
   return (
     <div className="cell-2">
-      <Tooltip title={a.label}><Tag bordered={false} color="processing" style={{ fontFamily: "var(--mono)" }}>{a.kind}</Tag></Tooltip>
+      <Tooltip title={a.label}><Tag variant="filled" color="processing" style={{ fontFamily: "var(--mono)" }}>{a.kind}</Tag></Tooltip>
       {a.group === "temp" && <Tag color="warning">temporária</Tag>}
       {a.group === "ide" && <Tooltip title="Configurações locais do IDE se perdem"><Tag color="warning">IDE</Tag></Tooltip>}
       {a.rel !== a.kind && <div className="sub mono">{a.rel}</div>}

@@ -1,16 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Alert, Button, Card, Checkbox, Dropdown, Flex, Input, Segmented, Select, Space, Table, Tag, Tooltip, Typography } from "antd";
+import { Alert, Button, Card, Checkbox, Dropdown, Flex, Input, Modal, Segmented, Select, Space, Table, Tag, Tooltip, Typography } from "antd";
 import {
   AppstoreOutlined, BarChartOutlined, ClearOutlined, CheckCircleOutlined, ClockCircleOutlined, CloseOutlined, FileOutlined, FolderOpenOutlined, FolderOutlined,
   InfoCircleOutlined, KeyOutlined, ReloadOutlined, SearchOutlined, SettingOutlined, DeleteOutlined, WarningOutlined,
-  DownOutlined, ExportOutlined, FileExcelOutlined, Html5Outlined, MoreOutlined, PoweroffOutlined, SafetyOutlined, UndoOutlined,
+  DownOutlined, ExportOutlined, FileExcelOutlined, GlobalOutlined, Html5Outlined, LinkOutlined, MoreOutlined, ToolOutlined, PoweroffOutlined, SafetyOutlined, UndoOutlined,
 } from "@ant-design/icons";
 import type { ColDef, GridApi } from "ag-grid-community";
 import { api, type InstalledApp, type Leftover, type LeftoverView, type OrphanPlan, type RestoreStatus, type UninstallRecord } from "../api";
 import { appsToCSV, appsToHTML } from "../lib/exportApps";
 import { PageHeader } from "../Shell";
 import { EmptyState, Kpis, PathActions, Section } from "../components/common";
-import { Grid } from "../components/Grid";
+import { ColumnPicker, Grid } from "../components/Grid";
 import { MonthColumns, type MonthDatum } from "../components/Charts";
 import { errMsg, fmtBytes, fmtDate, fmtDuration, nf, norm, plural, relDays } from "../lib/format";
 import { useBusy, useUi } from "../lib/ui";
@@ -23,7 +23,7 @@ function DateCell({ ms, note, estimated, empty }: { ms: number; note?: string; e
   return (
     <Tooltip title={note || undefined}>
       <div className="cell-2">
-        <b>{fmtDate(ms)}</b>{estimated && <Tag style={{ marginLeft: 6, marginInlineEnd: 0 }} bordered={false}>estimada</Tag>}
+        <b>{fmtDate(ms)}</b>{estimated && <Tag style={{ marginLeft: 6, marginInlineEnd: 0 }} variant="filled">estimada</Tag>}
         <div className="sub">{relDays(ms)}</div>
       </div>
     </Tooltip>
@@ -57,7 +57,7 @@ function RestoreOption({ status, onChange }: { status: RestoreStatus; onChange: 
     <label className="rp-option">
       <Checkbox checked={on} onChange={(e) => { setOn(e.target.checked); localStorage.setItem(RP_KEY, e.target.checked ? "1" : "0"); }} />
       <div>
-        <b>Criar um ponto de restauração antes</b> <Tag bordered={false} style={{ marginInlineEnd: 0 }}>🛡 pede administrador</Tag>
+        <b>Criar um ponto de restauração antes</b> <Tag variant="filled" style={{ marginInlineEnd: 0 }}>🛡 pede administrador</Tag>
         <div className="small muted">Permite voltar o Windows (registro, drivers, arquivos do sistema) a como estava, se a desinstalação der problema. Seus documentos não são afetados. Se já houver um ponto recente, o Windows não cria outro.</div>
       </div>
     </label>
@@ -74,6 +74,7 @@ export function AppsView({ active }: { active: boolean }) {
   const [uninst, setUninst] = useState<UninstallRecord[]>([]);
   const [left, setLeft] = useState<LeftoverView | null>(null);
   const [leftSel, setLeftSel] = useState<Leftover[]>([]);
+  const [manual, setManual] = useState<{ name: string; folder: string } | null>(null);
   const leftApi = useRef<GridApi<Leftover> | null>(null);
   const [q, setQ] = useState("");
   const [kind, setKind] = useState<"all" | "win32" | "store">("all");
@@ -309,6 +310,40 @@ export function AppsView({ active }: { active: boolean }) {
     setTimeout(() => document.getElementById("left-panel")?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
   }, [busy, showError, loadUninst]);
 
+  const moreAction = useCallback((x: InstalledApp, key: string) => {
+    const fail = (e: unknown) => toast(errMsg(e), "error");
+    switch (key) {
+      case "reset": case "terminate": storeAction(x, key); break;
+      case "modify":
+        api.ModifyApp(x.id).then(() => toast("Instalador de " + x.name + " aberto. Siga as opções dele para modificar ou reparar.", "ok")).catch(fail); break;
+      case "regedit":
+        api.OpenAppRegistryKey(x.id).then(() => toast("O Editor do Registro abre na chave de " + x.name + ". Ele pede administrador; só olhe, a menos que saiba o que está fazendo.", "ok")).catch(fail); break;
+      case "web":
+        api.OpenURL("https://www.google.com/search?q=" + encodeURIComponent([x.name, x.publisher].filter(Boolean).join(" "))).catch(fail); break;
+      case "site":
+        api.OpenURL(x.helpLink).catch(fail); break;
+    }
+  }, [toast, storeAction]);
+
+  const searchManual = useCallback(async () => {
+    if (!manual) return;
+    busy.open("Procurando sobras", "Relendo a lista de programas e procurando pastas, atalhos e chaves do registro (somente leitura)…");
+    try {
+      const v = await api.SearchLeftoversFor(manual.name, manual.folder);
+      setLeft(v); setLeftSel([]); setManual(null);
+    } catch (e) { busy.close(); showError("Não foi possível procurar as sobras", e); return; }
+    busy.close();
+    await loadUninst();
+    setTimeout(() => document.getElementById("left-panel")?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
+  }, [manual, busy, showError, loadUninst]);
+
+  const pickManualFolder = async () => {
+    try {
+      const p = await api.PickFolder("Pasta do programa");
+      if (p) setManual((m) => ({ name: m?.name || "", folder: p }));
+    } catch (e) { toast(errMsg(e), "error"); }
+  };
+
   const removeLeftovers = useCallback(async () => {
     if (!left) return;
     const sel = leftSel.filter((i) => i.removable && !i.sent);
@@ -370,7 +405,7 @@ export function AppsView({ active }: { active: boolean }) {
         );
       },
     },
-    { headerName: "Versão", field: "version", width: 120, cellClass: "mono", tooltipField: "version", valueFormatter: (p) => p.value || "—" },
+    { headerName: "Versão", field: "version", width: 120, cellClass: "mono", tooltip: (p) => p.data?.version, valueFormatter: (p) => p.value || "—" },
     {
       headerName: "Tipo", field: "kind", width: 120,
       cellRenderer: (p: { data: InstalledApp }) => (
@@ -408,25 +443,31 @@ export function AppsView({ active }: { active: boolean }) {
               <Button size="small" icon={<DeleteOutlined />} disabled={!p.data.canUninstall} onClick={() => uninstallApp(p.data)}>Desinstalar</Button>
             </Tooltip>
           )}
-          {p.data.kind === "store" && (
-            <Dropdown trigger={["click"]} menu={{
-              items: [
-                { key: "reset", icon: <UndoOutlined />, label: "Redefinir (apaga os dados do app)", disabled: p.data.system },
-                { key: "terminate", icon: <PoweroffOutlined />, label: "Encerrar o app" },
-              ],
-              onClick: ({ key }) => storeAction(p.data, key as "reset" | "terminate"),
-            }}>
-              <Button type="text" size="small" icon={<MoreOutlined />} aria-label="Mais ações" />
-            </Dropdown>
-          )}
+          <Dropdown trigger={["click"]} menu={{
+            items: p.data.kind === "store" ? [
+              { key: "reset", icon: <UndoOutlined />, label: "Redefinir (apaga os dados do app)", disabled: p.data.system },
+              { key: "terminate", icon: <PoweroffOutlined />, label: "Encerrar o app" },
+              { type: "divider" },
+              { key: "web", icon: <GlobalOutlined />, label: "Pesquisar na web" },
+            ] : [
+              { key: "modify", icon: <ToolOutlined />, label: p.data.canModify ? "Modificar ou reparar…" : "Modificar ou reparar (o instalador não oferece)", disabled: !p.data.canModify || p.data.orphan },
+              { key: "regedit", icon: <KeyOutlined />, label: "Abrir no Editor do Registro" },
+              { type: "divider" },
+              { key: "web", icon: <GlobalOutlined />, label: "Pesquisar na web" },
+              ...(p.data.helpLink?.startsWith("https://") ? [{ key: "site", icon: <LinkOutlined />, label: "Site do programa" }] : []),
+            ],
+            onClick: ({ key }) => moreAction(p.data, key),
+          }}>
+            <Button type="text" size="small" icon={<MoreOutlined />} aria-label="Mais ações" />
+          </Dropdown>
         </Space>
       ),
     },
-  ], [toast, uninstallApp, cleanOrphan, storeAction]);
+  ], [toast, uninstallApp, cleanOrphan, moreAction]);
 
   const leftCols = useMemo<ColDef<Leftover>[]>(() => [
     { headerName: "Tipo", field: "kind", width: 150, cellRenderer: (p: { data: Leftover }) => <span>{KIND_LABEL[p.data.kind]?.[1]} {KIND_LABEL[p.data.kind]?.[0]}</span> },
-    { headerName: "Local", field: "path", flex: 2, minWidth: 260, cellClass: "mono", wrapText: true, autoHeight: true, tooltipField: "path" },
+    { headerName: "Local", field: "path", flex: 2, minWidth: 260, cellClass: "mono", wrapText: true, autoHeight: true, tooltip: (p) => p.data?.path },
     {
       headerName: "Tamanho", field: "size", width: 130, type: "rightAligned",
       cellRenderer: (p: { data: Leftover }) => (p.data.kind === "regkey" ? <span>{plural(p.data.files, "item", "itens")}</span> : <div className="cell-2">{fmtBytes(p.data.size)}<div className="sub">{plural(p.data.files, "arquivo", "arquivos")}</div></div>),
@@ -463,7 +504,7 @@ export function AppsView({ active }: { active: boolean }) {
         <Button icon={<ExportOutlined />}>Exportar <DownOutlined /></Button>
       </Dropdown>
       <Button icon={<SettingOutlined />} onClick={() => api.OpenAppsSettings().catch((e) => toast(errMsg(e), "error"))}>Abrir Configurações do Windows</Button>
-      <Button icon={<ReloadOutlined />} loading={loading} onClick={() => loadApps(true)}>Atualizar lista</Button>
+      <Button data-hotkey="refresh" icon={<ReloadOutlined />} loading={loading} onClick={() => loadApps(true)}>Atualizar lista</Button>
     </>} />
   );
 
@@ -492,15 +533,18 @@ export function AppsView({ active }: { active: boolean }) {
         { label: "Espaço conhecido", value: fmtBytes(sizeKnown), sub: missing ? plural(missing, "programa sem tamanho", "programas sem tamanho") : "todos com tamanho" },
       ]} />
 
-      {(uninst.length > 0 || left) && (
-        <Section title="Desinstalações recentes e sobras" sub="Depois que o desinstalador terminar, procure as pastas, atalhos e chaves do registro que ficaram para trás. A busca é somente leitura.">
+      <Section title="Desinstalações recentes e sobras" sub="Depois que o desinstalador terminar, procure as pastas, atalhos e chaves do registro que ficaram para trás. A busca é somente leitura."
+        extra={<Button icon={<SearchOutlined />} onClick={() => setManual({ name: "", folder: "" })}>Procurar sobras de outro programa…</Button>}>
+          {!uninst.length && !left && <Typography.Text type="secondary" style={{ fontSize: 13 }}>Nenhuma desinstalação feita pelo Raio-X ainda. Para um programa removido antes, ou que sumiu da lista, use <b>Procurar sobras de outro programa</b>.</Typography.Text>}
           {uninst.length > 0 && (
             <Table<UninstallRecord> size="small" rowKey="id" pagination={false} dataSource={uninst} style={{ marginBottom: left ? 20 : 0 }}
               columns={[
-                { title: "Programa", key: "n", render: (_, r) => <div className="cell-2"><span className="cell-name">{r.name}</span><div className="sub">{[r.publisher, r.version].filter(Boolean).join(" · ")}</div></div> },
-                { title: "Desinstalação iniciada", key: "at", width: 190, render: (_, r) => fmtDate(r.at, true) },
+                { title: "Programa", key: "n", render: (_, r) => <div className="cell-2"><span className="cell-name">{r.name}</span><div className="sub">{r.kind === "manual" ? (r.location || "busca pelo nome") : [r.publisher, r.version].filter(Boolean).join(" · ")}</div></div> },
+                { title: "Desinstalação iniciada", key: "at", width: 190, render: (_, r) => (r.kind === "manual" ? <span className="muted">busca manual</span> : fmtDate(r.at, true)) },
                 {
-                  title: "Situação", key: "s", width: 170, render: (_, r) => (r.stillInstalled
+                  title: "Situação", key: "s", width: 170, render: (_, r) => (r.kind === "manual"
+                    ? <Tag icon={<SearchOutlined />}>Fora da lista</Tag>
+                    : r.stillInstalled
                     ? <Tooltip title="O programa ainda aparece no Windows. Se o desinstalador ainda está aberto, termine-o e clique em Atualizar lista."><Tag color="warning" icon={<ClockCircleOutlined />}>Ainda instalado</Tag></Tooltip>
                     : <Tag color="success" icon={<CheckCircleOutlined />}>Desinstalado</Tag>),
                 },
@@ -553,8 +597,26 @@ export function AppsView({ active }: { active: boolean }) {
               )}
             </div>
           )}
-        </Section>
-      )}
+      </Section>
+
+      <Modal open={!!manual} title="Procurar sobras de outro programa" okText="Procurar sobras" cancelText="Cancelar" onCancel={() => setManual(null)} onOk={searchManual}
+        okButtonProps={{ icon: <SearchOutlined />, disabled: !manual?.name.trim() && !manual?.folder }} destroyOnHidden>
+        <Typography.Paragraph type="secondary" style={{ fontSize: 13 }}>
+          Para programas que já não aparecem na lista: removidos antes do Raio-X ou cuja entrada sumiu. O Raio-X procura pastas, atalhos e chaves do registro com esse nome. A busca é somente leitura e nada vem marcado para remover.
+        </Typography.Paragraph>
+        <div style={{ marginBottom: 6, fontWeight: 500 }}>Nome do programa</div>
+        <Input autoFocus placeholder="Ex.: Notepad++, OBS Studio, Zoom" value={manual?.name || ""} maxLength={120}
+          onChange={(e) => setManual((m) => ({ folder: m?.folder || "", name: e.target.value }))} onPressEnter={searchManual} />
+        <div style={{ margin: "14px 0 6px", fontWeight: 500 }}>Pasta do programa <span className="muted" style={{ fontWeight: 400 }}>(opcional)</span></div>
+        <Space.Compact style={{ width: "100%" }}>
+          <Input readOnly placeholder="Se a pasta de instalação ficou para trás, escolha-a aqui" value={manual?.folder || ""} />
+          {manual?.folder && <Button icon={<CloseOutlined />} onClick={() => setManual((m) => ({ name: m?.name || "", folder: "" }))} />}
+          <Button icon={<FolderOpenOutlined />} onClick={pickManualFolder}>Escolher…</Button>
+        </Space.Compact>
+        <Typography.Paragraph type="secondary" style={{ fontSize: 12, marginTop: 12, marginBottom: 0 }}>
+          Nomes curtos ou comuns (como “Setup” ou “Update”) não são aceitos, e um programa que ainda está instalado precisa ser desinstalado primeiro.
+        </Typography.Paragraph>
+      </Modal>
 
       <Section title="Instalações e atualizações por mês" sub="Últimos 12 meses, pela data de instalação e pela última atualização registrada. Nos apps da Store, o Windows só informa a data da versão atual, que conta como atualização.">
         <MonthColumns data={months} />
@@ -562,7 +624,7 @@ export function AppsView({ active }: { active: boolean }) {
 
       <Section title="Programas e apps instalados" sub="Somente leitura. A lista vem do registro do Windows (a mesma de Configurações › Aplicativos) e do gerenciador de pacotes da Microsoft Store.">
         <Flex gap={8} wrap align="center" style={{ marginBottom: 12 }}>
-          <Input prefix={<SearchOutlined />} placeholder="Pesquisar por nome, editor ou versão" allowClear value={q} onChange={(e) => setQ(e.target.value)} style={{ width: 300 }} />
+          <Input data-hotkey="search" prefix={<SearchOutlined />} placeholder="Pesquisar por nome, editor ou versão" allowClear value={q} onChange={(e) => setQ(e.target.value)} style={{ width: 300 }} />
           <Segmented value={kind} onChange={(v) => setKind(v as typeof kind)} options={[{ value: "all", label: "Todos" }, { value: "win32", label: "Programas" }, { value: "store", label: "Store" }]} />
           <Select value={period} onChange={setPeriod} style={{ width: 290 }} options={[
             { value: "", label: "Qualquer data" }, { value: "7", label: "Instalados ou atualizados em 7 dias" }, { value: "30", label: "Instalados ou atualizados em 30 dias" },
@@ -572,8 +634,9 @@ export function AppsView({ active }: { active: boolean }) {
           <span style={{ flex: 1 }} />
           {missing > 0 && <Tooltip title="Soma os arquivos da pasta de instalação dos programas sem tamanho informado (somente leitura)"><Button icon={<BarChartOutlined />} onClick={measure}>Medir tamanhos que faltam</Button></Tooltip>}
           <Typography.Text type="secondary">{plural(rows.length, "item", "itens")}</Typography.Text>
+          <ColumnPicker api={() => appsApi.current} stateKey="apps" />
         </Flex>
-        <Grid<InstalledApp> rowData={rows} columnDefs={appCols} getRowId={(p) => p.data.id} rowHeight={58} height={620} onApi={(a) => { appsApi.current = a; }} />
+        <Grid<InstalledApp> rowData={rows} columnDefs={appCols} getRowId={(p) => p.data.id} rowHeight={58} height={620} onApi={(a) => { appsApi.current = a; }} stateKey="apps" />
         <Typography.Paragraph type="secondary" style={{ fontSize: 12, margin: "12px 0 0" }}>
           <InfoCircleOutlined /> <b>Datas:</b> “Instalado em” é a data gravada pelo instalador; quando ele não informa, o app estima pela criação da pasta do programa ou pelo registro (selo “estimada”).
           “Atualizado em” é a última vez que o programa regravou seus dados no registro do Windows. Se uma atualização do Windows regravou vários programas no mesmo dia, essa data é ignorada. Nos apps da Store, o Windows informa a data da versão instalada atualmente.

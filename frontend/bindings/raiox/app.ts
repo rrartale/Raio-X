@@ -184,6 +184,15 @@ export function GetRestoreStatus(): $CancellablePromise<core$0.RestoreStatus> {
 }
 
 /**
+ * GetScanGrowth compara a análise com a anterior da mesma pasta: as pastas
+ * que mais cresceram e diminuíram. Nulo na primeira análise ou se ela foi
+ * interrompida.
+ */
+export function GetScanGrowth(id: string): $CancellablePromise<core$0.ScanGrowth | null> {
+    return $Call.ByID(1446659165, id);
+}
+
+/**
  * GetScanSummary devolve o resumo da análise.
  */
 export function GetScanSummary(id: string): $CancellablePromise<core$0.ScanSummary> {
@@ -248,6 +257,20 @@ export function MeasureAppSizes(ids: string[] | null): $CancellablePromise<core$
 }
 
 /**
+ * ModifyApp abre o instalador do programa em Modificar/Reparar.
+ */
+export function ModifyApp(id: string): $CancellablePromise<void> {
+    return $Call.ByID(1482020782, id);
+}
+
+/**
+ * OpenAppRegistryKey abre o Editor do Registro na chave do programa.
+ */
+export function OpenAppRegistryKey(id: string): $CancellablePromise<void> {
+    return $Call.ByID(2452155150, id);
+}
+
+/**
  * OpenAppsSettings abre Configurações > Aplicativos instalados.
  */
 export function OpenAppsSettings(): $CancellablePromise<void> {
@@ -266,6 +289,13 @@ export function OpenFolder(path: string): $CancellablePromise<void> {
  */
 export function OpenRecycleBin(): $CancellablePromise<void> {
     return $Call.ByID(876407767);
+}
+
+/**
+ * OpenRegistryKey abre o Editor do Registro em uma chave (só abre; não altera).
+ */
+export function OpenRegistryKey(path: string): $CancellablePromise<void> {
+    return $Call.ByID(3760097833, path);
 }
 
 /**
@@ -371,6 +401,15 @@ export function ScanLeftovers(recordID: string): $CancellablePromise<core$0.Left
  */
 export function ScanSystemCleanup(): $CancellablePromise<core$0.SysScan | null> {
     return $Call.ByID(1215542823);
+}
+
+/**
+ * SearchLeftoversFor procura sobras de um programa que já não está na lista
+ * (removido antes do Raio-X), pelo nome e/ou pela pasta. Somente leitura; a
+ * busca fica na lista de desinstalações para ser refeita depois.
+ */
+export function SearchLeftoversFor(name: string, folder: string): $CancellablePromise<core$0.LeftoverView> {
+    return $Call.ByID(1798928978, name, folder);
 }
 
 /**

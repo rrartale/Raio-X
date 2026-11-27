@@ -213,7 +213,14 @@ func ListStartup(ctx context.Context) StartupResult {
 		}
 	}
 
-	ps, err := runStartupScript(ctx, linkFiles)
+	// Caminho rápido (COM + Gerenciador de Serviços); o PowerShell fica de reserva.
+	ps, err := comStartup(linkFiles)
+	if err == nil {
+		ps.Services, err = readServices()
+	}
+	if err != nil {
+		ps, err = runStartupScript(ctx, linkFiles)
+	}
 	if err != nil {
 		res.Warning = "As tarefas agendadas e os serviços não puderam ser lidos: " + err.Error()
 	}
@@ -384,7 +391,9 @@ func readApproved(root registry.Key, sub string) map[string][]byte {
 	return m
 }
 
-func le32(b []byte) uint32 { return uint32(b[0]) | uint32(b[1])<<8 | uint32(b[2])<<16 | uint32(b[3])<<24 }
+func le32(b []byte) uint32 {
+	return uint32(b[0]) | uint32(b[1])<<8 | uint32(b[2])<<16 | uint32(b[3])<<24
+}
 
 func dedupe(s []string) []string {
 	seen := map[string]bool{}

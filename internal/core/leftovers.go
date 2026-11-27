@@ -76,19 +76,83 @@ func (l *UninstallLog) save(recs []UninstallRecord) error {
 
 // Add grava uma desinstalação iniciada.
 func (l *UninstallLog) Add(a InstalledApp) (UninstallRecord, error) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
 	r := UninstallRecord{ID: newID(), AppID: a.ID, Name: a.Name, Publisher: a.Publisher, Version: a.Version, Kind: a.Kind,
 		Location: a.Location, UninstDir: a.uninstDir, Family: a.family, At: time.Now().UnixMilli()}
+	return r, l.AddRecord(r)
+}
+
+// AddRecord grava um registro pronto (busca manual de sobras).
+func (l *UninstallLog) AddRecord(r UninstallRecord) error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
 	recs := l.load()
-	// a mesma desinstalação repetida substitui a anterior
+	same := func(o UninstallRecord) bool {
+		if r.Kind == "manual" {
+			return o.Kind == "manual" && strings.EqualFold(o.Name, r.Name) && strings.EqualFold(o.Location, r.Location)
+		}
+		return o.AppID == r.AppID
+	}
+	// a mesma desinstalação (ou busca) repetida substitui a anterior
 	out := []UninstallRecord{r}
 	for _, o := range recs {
-		if o.AppID != r.AppID && len(out) < maxUninstallRecords {
+		if !same(o) && len(out) < maxUninstallRecords {
 			out = append(out, o)
 		}
 	}
-	return r, l.save(out)
+	return l.save(out)
+}
+
+// ManualRecord monta a busca de sobras de um programa que já não está na lista
+// (removido antes do Raio-X, ou cuja entrada sumiu), pelo nome e/ou pela pasta
+// dele. Recusa nomes genéricos demais e programas que ainda estão instalados.
+func (g *Guard) ManualRecord(name, folder string, installed []InstalledApp) (UninstallRecord, error) {
+	name, folder = strings.TrimSpace(name), strings.TrimSpace(folder)
+	if folder != "" {
+		n, err := NormalizePath(folder)
+		if err != nil || !filepath.IsAbs(n) {
+			return UninstallRecord{}, errors.New("a pasta informada não é válida")
+		}
+		if g.genericPath(n) != "" || g.checkForbidden(n) != nil {
+			return UninstallRecord{}, errors.New("essa pasta é genérica demais para ser de um só programa (" + n + "); escolha a pasta do próprio programa")
+		}
+		for _, r := range leftoverRootsFn() {
+			if r.path != "" && samePath(r.path, n) {
+				return UninstallRecord{}, errors.New("essa é uma pasta de dados geral (" + n + "), não a de um programa; escolha a subpasta do programa")
+			}
+		}
+		folder = n
+		if name == "" {
+			name = filepath.Base(n)
+		}
+	}
+	if name == "" {
+		return UninstallRecord{}, errors.New("informe o nome do programa ou escolha a pasta dele")
+	}
+	keys := productKeys(name, "", folder, "", "")
+	if len(keys) == 0 {
+		return UninstallRecord{}, errors.New("“" + name + "” é curto ou comum demais para identificar um programa; use pelo menos 4 letras, de preferência o nome da pasta dele")
+	}
+	for _, a := range installed {
+		if !appPresent(a) {
+			continue
+		}
+		own := map[string]bool{}
+		for _, k := range productKeys(a.Name, a.Publisher, "", "", a.family) {
+			own[k] = true
+		}
+		hit := false
+		for _, k := range keys {
+			hit = hit || own[k]
+		}
+		if folder != "" && a.Location != "" && !IsDriveRoot(a.Location) && (IsWithin(folder, a.Location, true) || IsWithin(a.Location, folder, true)) {
+			hit = true
+		}
+		if hit {
+			return UninstallRecord{}, errors.New(a.Name + " ainda está instalado; desinstale-o pela lista de programas e depois procure as sobras na lista de desinstalações")
+		}
+	}
+	id := newID()
+	return UninstallRecord{ID: id, AppID: "manual|" + id, Name: name, Kind: "manual", Location: folder}, nil
 }
 
 // List devolve as desinstalações, da mais recente para a mais antiga.
@@ -454,7 +518,11 @@ func ScanLeftovers(ctx context.Context, g *Guard, rec UninstallRecord, installed
 		if p == "" || IsDriveRoot(p) || g.genericFolder(p) != "" {
 			continue
 		}
-		addFolder(p, "Pasta de instalação do programa, que continua no disco", "alta", IsWithin(g.profile, p, false))
+		reason := "Pasta de instalação do programa, que continua no disco"
+		if rec.Kind == "manual" {
+			reason = "Pasta indicada por você na busca"
+		}
+		addFolder(p, reason, "alta", IsWithin(g.profile, p, false))
 	}
 
 	// 2) pastas com o nome do programa (ou Editor\Programa) nas pastas de dados
