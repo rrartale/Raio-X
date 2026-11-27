@@ -656,16 +656,37 @@ func folderSize(ctx context.Context, root string) (int64, int64, string) {
 // ErrNotRegistered: o programa saiu do registro (já foi desinstalado).
 var ErrNotRegistered = errors.New("o programa não está mais registrado; atualize a lista")
 
+// Uninstaller é o desinstalador aberto pelo Raio-X (para saber quando fechou).
+type Uninstaller struct{ proc windows.Handle }
+
+// Running diz se o processo do desinstalador ainda está aberto. Sem o processo
+// (o Windows não o informou), responde que não.
+func (u *Uninstaller) Running() bool {
+	if u == nil || u.proc == 0 {
+		return false
+	}
+	ev, err := windows.WaitForSingleObject(u.proc, 0)
+	return err == nil && ev == uint32(windows.WAIT_TIMEOUT)
+}
+
+// Close libera o processo.
+func (u *Uninstaller) Close() {
+	if u != nil && u.proc != 0 {
+		windows.CloseHandle(u.proc)
+		u.proc = 0
+	}
+}
+
 // UninstallApp abre o desinstalador oficial do programa (o mesmo que o
 // Windows usa). O comando é relido do registro aqui, nunca vem da interface.
 // Apps da Store abrem a página de Aplicativos das Configurações do Windows.
-func UninstallApp(id string) (string, error) {
+func UninstallApp(id string) (string, *Uninstaller, error) {
 	if strings.HasPrefix(id, "appx|") {
-		return "settings", openURI("ms-settings:appsfeatures")
+		return "settings", nil, openURI("ms-settings:appsfeatures")
 	}
 	tag, sub, ok := strings.Cut(id, "|")
 	if !ok || sub == "" || strings.ContainsAny(sub, `\/`) {
-		return "", errors.New("programa inválido")
+		return "", nil, errors.New("programa inválido")
 	}
 	var r *uninstallRoot
 	for i := range uninstallRoots {
@@ -674,42 +695,37 @@ func UninstallApp(id string) (string, error) {
 		}
 	}
 	if r == nil {
-		return "", errors.New("programa inválido")
+		return "", nil, errors.New("programa inválido")
 	}
 	k, err := registry.OpenKey(r.root, uninstallPath+`\`+sub, registry.READ|r.access)
 	if err != nil {
-		return "", ErrNotRegistered
+		return "", nil, ErrNotRegistered
 	}
 	defer k.Close()
 	if v, ok := regInt(k, "NoRemove"); ok && v == 1 {
-		return "", errors.New("o próprio programa não permite desinstalação por aqui")
+		return "", nil, errors.New("o próprio programa não permite desinstalação por aqui")
 	}
 	cmdline := regString(k, "UninstallString")
 	if cmdline == "" {
-		return "", errors.New("o programa não registrou um desinstalador")
+		return "", nil, errors.New("o programa não registrou um desinstalador")
 	}
 	exe, args, err := splitCommandLine(cmdline)
 	if err != nil {
-		return "", err
+		return "", nil, err
 	}
 	if strings.ContainsAny(exe, `\/`) && pathMissing(exe) {
-		return "", fmt.Errorf("o desinstalador não existe mais (%s); o programa foi apagado sem desinstalar e só sobrou o registro no Windows", exe)
+		return "", nil, fmt.Errorf("o desinstalador não existe mais (%s); o programa foi apagado sem desinstalar e só sobrou o registro no Windows", exe)
 	}
-	// ShellExecute respeita o manifesto do desinstalador: se ele precisar de
+	// ShellExecuteEx respeita o manifesto do desinstalador: se ele precisar de
 	// administrador, o próprio Windows mostra o aviso do UAC ao usuário.
-	verb, _ := windows.UTF16PtrFromString("open")
-	file, _ := windows.UTF16PtrFromString(exe)
-	var argp *uint16
-	if args != "" {
-		argp, _ = windows.UTF16PtrFromString(args)
-	}
-	if err := windows.ShellExecute(0, verb, file, argp, nil, windows.SW_SHOWNORMAL); err != nil {
+	proc, err := shellExecuteProc("open", exe, args, windows.SW_SHOWNORMAL)
+	if err != nil {
 		if errors.Is(err, windows.ERROR_CANCELLED) {
-			return "", errors.New("a desinstalação foi cancelada no aviso do Windows")
+			return "", nil, errors.New("a desinstalação foi cancelada no aviso do Windows")
 		}
-		return "", fmt.Errorf("não foi possível abrir o desinstalador: %v", err)
+		return "", nil, fmt.Errorf("não foi possível abrir o desinstalador: %v", err)
 	}
-	return "uninstaller", nil
+	return "uninstaller", &Uninstaller{proc: proc}, nil
 }
 
 // OpenAppsSettings abre Configurações > Aplicativos > Aplicativos instalados.

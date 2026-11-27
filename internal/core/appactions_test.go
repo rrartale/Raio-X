@@ -3,6 +3,7 @@ package core
 import (
 	"context"
 	"testing"
+	"time"
 )
 
 func TestRegistryPaths(t *testing.T) {
@@ -45,4 +46,27 @@ func TestCanModifyReal(t *testing.T) {
 		}
 	}
 	t.Logf("%d de %d programas com Modificar/Reparar", m, n)
+}
+
+// O Raio-X precisa saber quando o desinstalador fechou.
+func TestUninstallerRunning(t *testing.T) {
+	proc, err := shellExecuteProc("open", "cmd.exe", "/c ping -n 2 127.0.0.1 >nul", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	u := &Uninstaller{proc: proc}
+	defer u.Close()
+	if !u.Running() {
+		t.Fatal("deveria estar rodando logo depois de abrir")
+	}
+	for i := 0; i < 50 && u.Running(); i++ {
+		time.Sleep(100 * time.Millisecond)
+	}
+	if u.Running() {
+		t.Fatal("deveria ter fechado")
+	}
+	var none *Uninstaller
+	if none.Running() {
+		t.Fatal("sem processo, não está rodando")
+	}
 }

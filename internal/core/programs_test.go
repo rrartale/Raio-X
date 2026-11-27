@@ -252,25 +252,25 @@ func TestMeasureAppFolders(t *testing.T) {
 
 // Data só com o dia: a hora vem da pasta ou do registro, se forem do mesmo dia.
 func TestInstallTimeOfDay(t *testing.T) {
-	midnight, ok := parseInstallDate(time.Now().Format("20060102"))
+	informed, ok := parseInstallDate(time.Now().Format("20060102"))
 	if !ok {
 		t.Fatal("data de hoje não foi lida")
 	}
 	dir := t.TempDir() // criada agora
 	later := time.Now().Add(time.Minute).UnixMilli()
 	apps := []InstalledApp{
-		{Kind: "win32", Name: "pasta", Installed: midnight, dayOnly: true, dateFolder: dir, keyTime: later},
-		{Kind: "win32", Name: "registro", Installed: midnight, dayOnly: true, keyTime: later},
-		{Kind: "win32", Name: "outro dia", Installed: midnight, dayOnly: true, keyTime: midnight - 2*dayMs},
+		{Kind: "win32", Name: "pasta", Installed: informed, dayOnly: true, dateFolder: dir, keyTime: later},
+		{Kind: "win32", Name: "registro", Installed: informed, dayOnly: true, keyTime: later},
+		{Kind: "win32", Name: "outro dia", Installed: informed, dayOnly: true, keyTime: informed - 2*dayMs},
 	}
 	fillRegistryDates(apps)
-	if f := folderCreated(dir); apps[0].Installed != f || f <= midnight {
+	if f := folderCreated(dir); apps[0].Installed != f || localDay(f) != localDay(informed) {
 		t.Errorf("pasta: %d, esperado %d", apps[0].Installed, f)
 	}
 	if apps[1].Installed != later {
 		t.Errorf("registro: %d, esperado %d", apps[1].Installed, later)
 	}
-	if apps[2].Installed != midnight {
+	if apps[2].Installed != informed {
 		t.Errorf("outro dia: não deveria mudar (%d)", apps[2].Installed)
 	}
 }

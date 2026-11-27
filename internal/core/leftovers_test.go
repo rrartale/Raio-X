@@ -251,7 +251,7 @@ func TestManualRecord(t *testing.T) {
 }
 
 func TestUninstallGoneKeepsRecord(t *testing.T) {
-	if _, err := UninstallApp(`HKCU|RaioX-Nao-Existe-` + newID()); !errors.Is(err, ErrNotRegistered) {
+	if _, _, err := UninstallApp(`HKCU|RaioX-Nao-Existe-` + newID()); !errors.Is(err, ErrNotRegistered) {
 		t.Fatalf("esperado ErrNotRegistered, veio %v", err)
 	}
 	l := NewUninstallLog(filepath.Join(t.TempDir(), "d.json"))

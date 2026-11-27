@@ -546,42 +546,81 @@ func (a *App) UninstallApp(id string) (string, error) {
 	if err != nil {
 		return "", errors.New("não foi possível registrar a desinstalação: " + err.Error())
 	}
-	how, err := core.UninstallApp(id)
+	how, u, err := core.UninstallApp(id)
 	switch {
 	case errors.Is(err, core.ErrNotRegistered):
-		// já saiu do registro (desinstalado antes ou por fora): fica na lista
-		// de desinstalações para procurar as sobras, sem perder um registro anterior
+		// já saiu do registro (desinstalado antes ou por fora): procura as
+		// sobras agora, sem perder um registro anterior do mesmo programa
 		if hadRec {
 			_ = a.uninst.Reset(before)
+			rec, _ = a.uninst.ByApp(id)
 		}
+		go a.autoLeftovers(rec)
 		return "gone", nil
 	case err != nil:
 		_ = a.uninst.Reset(before)
 		return how, err
 	}
 	if how == "uninstaller" {
-		a.watchUninstall(rec)
+		a.watchUninstall(rec, u)
 	}
 	return how, nil
 }
 
-// watchUninstall acompanha o desinstalador aberto: quando o programa sai do
-// registro, avisa a interface ("apps:changed") para atualizar a lista.
-func (a *App) watchUninstall(rec core.UninstallRecord) {
+// UninstalledEvent avisa a interface que um programa foi desinstalado, já com
+// a busca de sobras feita (ou o motivo de ela não ter sido feita).
+type UninstalledEvent struct {
+	ID       string             `json:"id"`
+	Name     string             `json:"name"`
+	RecordID string             `json:"recordId"`
+	View     *core.LeftoverView `json:"view"`
+	Error    string             `json:"error"`
+}
+
+// watchUninstall acompanha o desinstalador aberto. Quando o programa sai do
+// registro e o desinstalador fecha, procura as sobras na hora e avisa a
+// interface ("apps:uninstalled").
+func (a *App) watchUninstall(rec core.UninstallRecord, u *core.Uninstaller) {
 	if _, busy := a.watching.LoadOrStore(rec.AppID, true); busy {
+		u.Close()
 		return
 	}
 	go func() {
 		defer a.watching.Delete(rec.AppID)
+		defer u.Close()
 		deadline := time.Now().Add(time.Hour)
 		for time.Now().Before(deadline) {
 			time.Sleep(2 * time.Second)
-			if still, known := rec.StillRegistered(); known && !still {
-				emit("apps:changed", map[string]string{"id": rec.AppID, "name": rec.Name})
-				return
+			if still, known := rec.StillRegistered(); !known || still {
+				continue
 			}
+			// o registro sai antes dos arquivos: espera o desinstalador
+			// fechar (até 10 minutos) para não procurar com ele trabalhando
+			for i := 0; i < 300 && u.Running(); i++ {
+				time.Sleep(2 * time.Second)
+			}
+			time.Sleep(2 * time.Second)
+			a.autoLeftovers(rec)
+			return
 		}
 	}()
+}
+
+// autoLeftovers procura as sobras logo depois da desinstalação (somente
+// leitura) e entrega o resultado à interface.
+func (a *App) autoLeftovers(rec core.UninstallRecord) {
+	ev := UninstalledEvent{ID: rec.AppID, Name: rec.Name, RecordID: rec.ID}
+	if apps, err := a.freshApps(); err != nil {
+		ev.Error = err.Error()
+	} else {
+		s := core.ScanLeftovers(context.Background(), a.guard, rec, apps)
+		a.mu.Lock()
+		a.leftScan = s
+		a.mu.Unlock()
+		v := s.Snapshot()
+		ev.View = &v
+	}
+	emit("apps:uninstalled", ev)
 }
 
 // ModifyApp abre o instalador do programa em Modificar/Reparar.
@@ -616,15 +655,22 @@ func (a *App) StoreAppAction(id, action string) (core.StoreActionResult, error) 
 		return core.StoreActionResult{}, errors.New("componente do Windows; não é alterado por aqui")
 	}
 	var before []core.UninstallRecord
+	var rec core.UninstallRecord
 	if action == "uninstall" {
 		before = a.uninst.List()
-		if _, err := a.uninst.Add(app); err != nil {
+		r, err := a.uninst.Add(app)
+		if err != nil {
 			return core.StoreActionResult{}, errors.New("não foi possível registrar a desinstalação: " + err.Error())
 		}
+		rec = r
 	}
 	res, err := core.StoreAppAction(app.Source, app.Location, action)
-	if action == "uninstall" && (err != nil || !res.OK) {
-		_ = a.uninst.Reset(before)
+	if action == "uninstall" {
+		if err != nil || !res.OK {
+			_ = a.uninst.Reset(before)
+		} else {
+			go a.autoLeftovers(rec) // procura as sobras na hora
+		}
 	}
 	return res, err
 }

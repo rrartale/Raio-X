@@ -773,6 +773,27 @@ type shellExecuteInfo struct {
 
 var procShellExecuteExW = windows.NewLazySystemDLL("shell32.dll").NewProc("ShellExecuteExW")
 
+// shellExecuteProc abre um programa pelo Windows e devolve o processo (que
+// o chamador fecha). O processo pode vir vazio quando o Windows não o informa.
+func shellExecuteProc(verb, file, params string, show int32) (windows.Handle, error) {
+	const seeMaskNoCloseProcess, seeMaskNoAsync = 0x40, 0x100
+	v, _ := windows.UTF16PtrFromString(verb)
+	f, _ := windows.UTF16PtrFromString(file)
+	info := shellExecuteInfo{fMask: seeMaskNoCloseProcess | seeMaskNoAsync, lpVerb: v, lpFile: f, nShow: show}
+	if params != "" {
+		info.lpParameters, _ = windows.UTF16PtrFromString(params)
+	}
+	info.cbSize = uint32(unsafe.Sizeof(info))
+	r, _, e := procShellExecuteExW.Call(uintptr(unsafe.Pointer(&info)))
+	if r == 0 {
+		if e == nil || e == windows.ERROR_SUCCESS {
+			e = errors.New("falha desconhecida")
+		}
+		return 0, e
+	}
+	return info.hProcess, nil
+}
+
 func shellExecuteWait(verb, file, params string, timeout time.Duration) (uint32, error) {
 	const seeMaskNoCloseProcess, seeMaskNoAsync = 0x40, 0x100
 	v, _ := windows.UTF16PtrFromString(verb)

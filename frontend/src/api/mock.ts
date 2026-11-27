@@ -136,7 +136,14 @@ export async function OpenAppRegistryKey(_id: string) { await wait(200); }
 export async function OpenRegistryKey(_path: string) { await wait(200); }
 export async function UninstallApp(id: string) {
   const a = APPS.find((x) => x.id === id)!;
-  UNINST.unshift({ id: nid(), appId: id, name: a.name, publisher: a.publisher, version: a.version, kind: a.kind, location: a.location, uninstDir: a.location, family: "", at: Date.now(), stillInstalled: false });
+  const rid = nid();
+  UNINST.unshift({ id: rid, appId: id, name: a.name, publisher: a.publisher, version: a.version, kind: a.kind, location: a.location, uninstDir: a.location, family: "", at: Date.now(), stillInstalled: false });
+  // simula o desinstalador terminando e a busca de sobras feita na hora
+  if (a.kind !== "store") setTimeout(async () => {
+    const i = APPS.findIndex((x) => x.id === id);
+    if (i >= 0) APPS.splice(i, 1);
+    emit("apps:uninstalled", { id, name: a.name, recordId: rid, view: await ScanLeftovers(rid), error: "" });
+  }, 2500);
   return a.kind === "store" ? "settings" : "uninstaller";
 }
 export async function StoreAppAction(id: string, action: string): Promise<T.StoreActionResult> {
@@ -144,8 +151,10 @@ export async function StoreAppAction(id: string, action: string): Promise<T.Stor
   const i = APPS.findIndex((x) => x.id === id);
   if (action === "uninstall" && i >= 0) {
     const a = APPS[i];
-    UNINST.unshift({ id: nid(), appId: id, name: a.name, publisher: a.publisher, version: a.version, kind: a.kind, location: a.location, uninstDir: "", family: "", at: Date.now(), stillInstalled: false });
+    const rid = nid();
+    UNINST.unshift({ id: rid, appId: id, name: a.name, publisher: a.publisher, version: a.version, kind: a.kind, location: a.location, uninstDir: "", family: "", at: Date.now(), stillInstalled: false });
     APPS.splice(i, 1);
+    setTimeout(async () => emit("apps:uninstalled", { id, name: a.name, recordId: rid, view: await ScanLeftovers(rid), error: "" }), 300);
     return { action, ok: true, message: "App desinstalado pelo Windows.", count: 0 };
   }
   if (action === "reset") return { action, ok: true, message: "App redefinido: os dados e as configurações dele voltaram ao estado de recém-instalado.", count: 0 };

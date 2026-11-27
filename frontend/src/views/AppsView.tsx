@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Alert, Button, Card, Checkbox, Dropdown, Flex, Input, Modal, Segmented, Select, Space, Table, Tag, Tooltip, Typography } from "antd";
+import { Alert, Button, Card, Checkbox, Dropdown, Flex, Input, Modal, Segmented, Select, Space, Tag, Tooltip, Typography } from "antd";
 import {
-  AppstoreOutlined, BarChartOutlined, ClearOutlined, CheckCircleOutlined, ClockCircleOutlined, CloseOutlined, FileOutlined, FolderOpenOutlined, FolderOutlined,
+  AppstoreOutlined, BarChartOutlined, ClearOutlined, CheckCircleOutlined, CloseOutlined, FileOutlined, FolderOpenOutlined, FolderOutlined,
   InfoCircleOutlined, KeyOutlined, ReloadOutlined, SearchOutlined, SettingOutlined, DeleteOutlined, WarningOutlined,
   DownOutlined, ExportOutlined, FileExcelOutlined, GlobalOutlined, Html5Outlined, LinkOutlined, MoreOutlined, ToolOutlined, PoweroffOutlined, SafetyOutlined, UndoOutlined,
 } from "@ant-design/icons";
 import type { ColDef, GridApi } from "ag-grid-community";
-import { api, onEvent, type InstalledApp, type Leftover, type LeftoverView, type OrphanPlan, type RestoreStatus, type UninstallRecord } from "../api";
+import { api, onEvent, type InstalledApp, type Leftover, type LeftoverView, type OrphanPlan, type RestoreStatus } from "../api";
 import { appsToCSV, appsToHTML } from "../lib/exportApps";
 import { PageHeader } from "../Shell";
 import { EmptyState, Kpis, PathActions, Section } from "../components/common";
@@ -16,6 +16,9 @@ import { errMsg, fmtBytes, fmtDate, fmtDuration, nf, norm, plural, relDays } fro
 import { useBusy, useUi } from "../lib/ui";
 
 const DAY = 86400000;
+
+/** Aviso do backend: desinstalação concluída, com a busca de sobras já feita. */
+interface UninstalledEvent { id: string; name: string; recordId: string; view: LeftoverView | null; error: string }
 const lastChange = (x: InstalledApp) => Math.max(x.installed || 0, x.updated || 0);
 
 function DateCell({ ms, note, estimated, empty }: { ms: number; note?: string; estimated?: boolean; empty?: string }) {
@@ -71,7 +74,6 @@ export function AppsView({ active }: { active: boolean }) {
   const [loading, setLoading] = useState(false);
   const [storeError, setStoreError] = useState("");
   const [ms, setMs] = useState(0);
-  const [uninst, setUninst] = useState<UninstallRecord[]>([]);
   const [left, setLeft] = useState<LeftoverView | null>(null);
   const [leftSel, setLeftSel] = useState<Leftover[]>([]);
   const [manual, setManual] = useState<{ name: string; folder: string } | null>(null);
@@ -99,9 +101,6 @@ export function AppsView({ active }: { active: boolean }) {
     }
   }, []);
 
-  const loadUninst = useCallback(async () => {
-    try { setUninst((await api.ListUninstalled()) || []); } catch { setUninst([]); }
-  }, []);
   const loadApps = useCallback(async (notify = false) => {
     setLoading(true);
     try {
@@ -112,15 +111,19 @@ export function AppsView({ active }: { active: boolean }) {
       if (notify) toast("Lista de programas atualizada.", "ok");
     } catch (e) { toast(errMsg(e), "error"); setList((l) => l || []); }
     setLoading(false);
-    await loadUninst();
-  }, [toast, loadUninst]);
+  }, [toast]);
   useEffect(() => { if (list?.length) loadIcons(list); }, [list, loadIcons]);
 
-  // o desinstalador terminou (o programa saiu do registro): atualiza a lista
-  useEffect(() => onEvent<{ id: string; name: string }>("apps:changed", (e) => {
-    toast(`“${e.name}” foi desinstalado. Procure o que ficou para trás em “Desinstalações recentes”.`, "ok");
+  // A desinstalação terminou: o backend já procurou as sobras. Mostra na hora
+  // o que ficou para trás (nada vem marcado para remover).
+  useEffect(() => onEvent<UninstalledEvent>("apps:uninstalled", (e) => {
     loadApps();
-  }), [toast, loadApps]);
+    if (e.error || !e.view) {
+      showError(`“${e.name}” foi desinstalado, mas as sobras não puderam ser procuradas`, (e.error || "Erro desconhecido.") + " Você pode tentar de novo em “Procurar sobras de outro programa”, com o nome dele.");
+      return;
+    }
+    setLeft(e.view); setLeftSel([]);
+  }), [loadApps, showError]);
 
   const started = useRef(false);
   useEffect(() => { if (active && !started.current) { started.current = true; loadApps(); } }, [active, loadApps]);
@@ -189,7 +192,7 @@ export function AppsView({ active }: { active: boolean }) {
           <p>O Raio-X vai abrir o <b>desinstalador oficial</b> de <b>{x.name}</b>{x.version ? ` (versão ${x.version})` : ""}, o mesmo que o Windows usa em Configurações › Aplicativos.</p>
           <Alert type="warning" showIcon title={<>A desinstalação é feita pelo próprio programa, que pode pedir permissão de administrador. <b>Ela não pode ser desfeita pelo Raio-X</b>, e os arquivos removidos não vão para a Lixeira.</>} />
           <RestoreOption status={rs} onChange={onRP} />
-          <p className="muted" style={{ marginTop: 12 }}>Quando o desinstalador terminar, use <b>Procurar sobras</b> (em “Desinstalações recentes”, no alto desta tela) para achar pastas, atalhos e chaves do registro que ficaram para trás.</p>
+          <p className="muted" style={{ marginTop: 12 }}>Assim que o desinstalador terminar, o Raio-X procura na hora as pastas, atalhos e chaves do registro que ficaram para trás e mostra o que achou, para você escolher o que remover.</p>
         </>
       ),
     });
@@ -199,7 +202,7 @@ export function AppsView({ active }: { active: boolean }) {
       try {
         const r = await api.StoreAppAction(x.id, "uninstall");
         busy.close();
-        if (r.ok) toast(`“${x.name}” foi desinstalado. Use “Procurar sobras” para conferir o que ficou.`, "ok");
+        if (r.ok) toast(`“${x.name}” foi desinstalado. Procurando as sobras…`, "ok");
         else showError("O Windows não desinstalou " + x.name, r.message);
       } catch (e) { busy.close(); showError("Não foi possível desinstalar", e); }
       await loadApps();
@@ -208,14 +211,13 @@ export function AppsView({ active }: { active: boolean }) {
     if (wantRP && !(await restorePoint(x.name))) return;
     try {
       if ((await api.UninstallApp(x.id)) === "gone") {
-        toast(`“${x.name}” já não está instalado (foi removido antes ou por fora do Raio-X). A lista foi atualizada; procure as sobras em “Desinstalações recentes”.`, "info");
+        toast(`“${x.name}” já não está instalado (foi removido antes ou por fora do Raio-X). Procurando as sobras…`, "info");
         await loadApps();
         return;
       }
-      toast(`Desinstalador de “${x.name}” aberto. Quando ele terminar, a lista se atualiza sozinha.`, "ok");
+      toast(`Desinstalador de “${x.name}” aberto. Quando ele terminar, o Raio-X procura as sobras na hora.`, "ok");
     } catch (e) { showError("Não foi possível abrir o desinstalador", e); }
-    await loadUninst();
-  }, [confirm, toast, showError, loadUninst, loadApps, busy, restorePoint]);
+  }, [confirm, toast, showError, loadApps, busy, restorePoint]);
 
   // Redefinir ou encerrar um app da Store.
   const storeAction = useCallback(async (x: InstalledApp, action: "reset" | "terminate") => {
@@ -309,17 +311,6 @@ export function AppsView({ active }: { active: boolean }) {
     busy.close();
   }, [list, showSystem, busy, toast]);
 
-  const scanLeftovers = useCallback(async (id: string) => {
-    busy.open("Procurando sobras", "Relendo a lista de programas e procurando pastas, atalhos e chaves do registro (somente leitura)…");
-    try {
-      const v = await api.ScanLeftovers(id);
-      setLeft(v); setLeftSel([]);
-    } catch (e) { busy.close(); showError("Não foi possível procurar as sobras", e); return; }
-    busy.close();
-    await loadUninst();
-    setTimeout(() => document.getElementById("left-panel")?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
-  }, [busy, showError, loadUninst]);
-
   const moreAction = useCallback((x: InstalledApp, key: string) => {
     const fail = (e: unknown) => toast(errMsg(e), "error");
     switch (key) {
@@ -340,12 +331,10 @@ export function AppsView({ active }: { active: boolean }) {
     busy.open("Procurando sobras", "Relendo a lista de programas e procurando pastas, atalhos e chaves do registro (somente leitura)…");
     try {
       const v = await api.SearchLeftoversFor(manual.name, manual.folder);
-      setLeft(v); setLeftSel([]); setManual(null);
+      setManual(null); setLeft(v); setLeftSel([]);
     } catch (e) { busy.close(); showError("Não foi possível procurar as sobras", e); return; }
     busy.close();
-    await loadUninst();
-    setTimeout(() => document.getElementById("left-panel")?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
-  }, [manual, busy, showError, loadUninst]);
+  }, [manual, busy, showError]);
 
   const pickManualFolder = async () => {
     try {
@@ -513,6 +502,9 @@ export function AppsView({ active }: { active: boolean }) {
       }}>
         <Button icon={<ExportOutlined />}>Exportar <DownOutlined /></Button>
       </Dropdown>
+      <Tooltip title="Para um programa removido antes do Raio-X ou que sumiu da lista: procura pastas, atalhos e chaves com o nome dele">
+        <Button icon={<SearchOutlined />} onClick={() => setManual({ name: "", folder: "" })}>Procurar sobras de outro programa…</Button>
+      </Tooltip>
       <Button icon={<SettingOutlined />} onClick={() => api.OpenAppsSettings().catch((e) => toast(errMsg(e), "error"))}>Abrir Configurações do Windows</Button>
       <Button data-hotkey="refresh" icon={<ReloadOutlined />} loading={loading} onClick={() => loadApps(true)}>Atualizar lista</Button>
     </>} />
@@ -531,6 +523,43 @@ export function AppsView({ active }: { active: boolean }) {
   const leftItems = (left?.items || []).filter((i) => !i.sent);
   const selBytes = leftSel.reduce((s, i) => s + (i.size || 0), 0);
 
+  const leftPanel = left ? (
+    <div id="left-panel">
+      <Flex justify="space-between" align="flex-start" gap={12} style={{ marginBottom: 12 }}>
+        <div>
+          <Typography.Title level={5} style={{ margin: 0 }}>Sobras de {left.record.name}</Typography.Title>
+          <Typography.Text type="secondary" style={{ fontSize: 13 }}>
+            {plural(leftItems.length, "item encontrado", "itens encontrados")} em {fmtDuration(left.durationMs)}
+            {left.keys && left.keys.length > 0 && <> · nomes procurados: <span className="mono">{left.keys.join(", ")}</span></>}
+          </Typography.Text>
+        </div>
+      </Flex>
+      {left.stillInstalled && <Alert type="warning" showIcon style={{ marginBottom: 12 }} title="O programa ainda está instalado" description="Os itens abaixo são só informativos. Termine a desinstalação (ou rode-a de novo) e refaça a busca para poder remover as sobras." />}
+      {!leftItems.length ? <EmptyState text="Nenhuma sobra encontrada. O desinstalador limpou tudo o que o Raio-X sabe procurar." /> : (
+        <>
+          <Flex gap={8} wrap align="center" style={{ marginBottom: 10 }}>
+            <Button size="small" icon={<CheckCircleOutlined />} disabled={!leftItems.some((i) => i.removable && i.confidence === "alta")}
+              onClick={() => leftApi.current?.forEachNode((n) => { if (n.data?.removable && n.data.confidence === "alta") n.setSelected(true); })}>Marcar as de confiança alta</Button>
+            <Button size="small" type="text" onClick={() => leftApi.current?.deselectAll()}>Limpar seleção</Button>
+            <Typography.Text type="secondary" style={{ fontSize: 12, flex: 1, textAlign: "right" }}>Nada vem marcado. Confira cada item: pastas de dados podem guardar configurações ou arquivos seus.</Typography.Text>
+          </Flex>
+          <Grid<Leftover> rowData={leftItems} columnDefs={leftCols} getRowId={(p) => p.data.id} height={380} onApi={(a) => { leftApi.current = a; }}
+            rowSelection={{ mode: "multiRow", checkboxes: true, headerCheckbox: true, isRowSelectable: (n) => !!n.data?.removable, hideDisabledCheckboxes: false }}
+            getRowClass={(p) => (p.data?.removable ? undefined : "faint")}
+            onSelectionChanged={(e) => setLeftSel(e.api.getSelectedRows())} />
+          <Flex gap={16} align="center" style={{ marginTop: 12 }}>
+            <Typography.Text type="secondary" style={{ fontSize: 12, flex: 1 }}>
+              <InfoCircleOutlined /> Pastas e atalhos vão para a <b>Lixeira</b>. Chaves do registro são copiadas para um arquivo .reg antes de serem apagadas e podem ser restauradas em <b>Histórico e desfazer</b>. Itens do sistema (Arquivos de Programas, ProgramData, HKLM) exigem administrador e ficam só listados.
+            </Typography.Text>
+            <Button danger type="primary" icon={<DeleteOutlined />} disabled={!leftSel.length} onClick={removeLeftovers}>
+              {leftSel.length ? "Remover " + plural(leftSel.length, "sobra", "sobras") + (selBytes ? " (" + fmtBytes(selBytes) + ")" : "") : "Selecione sobras para remover"}
+            </Button>
+          </Flex>
+        </>
+      )}
+    </div>
+  ) : null;
+
   return (
     <>
       {header}
@@ -543,71 +572,12 @@ export function AppsView({ active }: { active: boolean }) {
         { label: "Espaço conhecido", value: fmtBytes(sizeKnown), sub: missing ? plural(missing, "programa sem tamanho", "programas sem tamanho") : "todos com tamanho" },
       ]} />
 
-      <Section title="Desinstalações recentes e sobras" sub="Depois que o desinstalador terminar, procure as pastas, atalhos e chaves do registro que ficaram para trás. A busca é somente leitura."
-        extra={<Button icon={<SearchOutlined />} onClick={() => setManual({ name: "", folder: "" })}>Procurar sobras de outro programa…</Button>}>
-          {!uninst.length && !left && <Typography.Text type="secondary" style={{ fontSize: 13 }}>Nenhuma desinstalação feita pelo Raio-X ainda. Para um programa removido antes, ou que sumiu da lista, use <b>Procurar sobras de outro programa</b>.</Typography.Text>}
-          {uninst.length > 0 && (
-            <Table<UninstallRecord> size="small" rowKey="id" pagination={false} dataSource={uninst} style={{ marginBottom: left ? 20 : 0 }}
-              columns={[
-                { title: "Programa", key: "n", render: (_, r) => <div className="cell-2"><span className="cell-name">{r.name}</span><div className="sub">{r.kind === "manual" ? (r.location || "busca pelo nome") : [r.publisher, r.version].filter(Boolean).join(" · ")}</div></div> },
-                { title: "Desinstalação iniciada", key: "at", width: 190, render: (_, r) => (r.kind === "manual" ? <span className="muted">busca manual</span> : fmtDate(r.at, true)) },
-                {
-                  title: "Situação", key: "s", width: 170, render: (_, r) => (r.kind === "manual"
-                    ? <Tag icon={<SearchOutlined />}>Fora da lista</Tag>
-                    : r.stillInstalled
-                    ? <Tooltip title="O programa ainda aparece no Windows. Se o desinstalador ainda está aberto, termine-o e clique em Atualizar lista."><Tag color="warning" icon={<ClockCircleOutlined />}>Ainda instalado</Tag></Tooltip>
-                    : <Tag color="success" icon={<CheckCircleOutlined />}>Desinstalado</Tag>),
-                },
-                {
-                  title: "", key: "a", width: 210, align: "right", render: (_, r) => (
-                    <Space>
-                      <Button size="small" type={r.stillInstalled ? "default" : "primary"} icon={<SearchOutlined />} onClick={() => scanLeftovers(r.id)}>Procurar sobras</Button>
-                      <Tooltip title="Tirar da lista"><Button size="small" type="text" icon={<CloseOutlined />} onClick={async () => {
-                        try { await api.ForgetUninstall(r.id); if (left?.record.id === r.id) setLeft(null); await loadUninst(); } catch (e) { toast(errMsg(e), "error"); }
-                      }} /></Tooltip>
-                    </Space>
-                  ),
-                },
-              ]} />
-          )}
-          {left && (
-            <div id="left-panel">
-              <Flex justify="space-between" align="flex-start" gap={12} style={{ marginBottom: 12 }}>
-                <div>
-                  <Typography.Title level={5} style={{ margin: 0 }}>Sobras de {left.record.name}</Typography.Title>
-                  <Typography.Text type="secondary" style={{ fontSize: 13 }}>
-                    {plural(leftItems.length, "item encontrado", "itens encontrados")} em {fmtDuration(left.durationMs)}
-                    {left.keys && left.keys.length > 0 && <> · nomes procurados: <span className="mono">{left.keys.join(", ")}</span></>}
-                  </Typography.Text>
-                </div>
-                <Button size="small" type="text" icon={<CloseOutlined />} onClick={() => { setLeft(null); setLeftSel([]); }}>Fechar</Button>
-              </Flex>
-              {left.stillInstalled && <Alert type="warning" showIcon style={{ marginBottom: 12 }} title="O programa ainda está instalado" description="Os itens abaixo são só informativos. Termine a desinstalação (ou rode-a de novo) e refaça a busca para poder remover as sobras." />}
-              {!leftItems.length ? <EmptyState text="Nenhuma sobra encontrada. O desinstalador limpou tudo o que o Raio-X sabe procurar." /> : (
-                <>
-                  <Flex gap={8} wrap align="center" style={{ marginBottom: 10 }}>
-                    <Button size="small" icon={<CheckCircleOutlined />} disabled={!leftItems.some((i) => i.removable && i.confidence === "alta")}
-                      onClick={() => leftApi.current?.forEachNode((n) => { if (n.data?.removable && n.data.confidence === "alta") n.setSelected(true); })}>Marcar as de confiança alta</Button>
-                    <Button size="small" type="text" onClick={() => leftApi.current?.deselectAll()}>Limpar seleção</Button>
-                    <Typography.Text type="secondary" style={{ fontSize: 12, flex: 1, textAlign: "right" }}>Nada vem marcado. Confira cada item: pastas de dados podem guardar configurações ou arquivos seus.</Typography.Text>
-                  </Flex>
-                  <Grid<Leftover> rowData={leftItems} columnDefs={leftCols} getRowId={(p) => p.data.id} height={380} onApi={(a) => { leftApi.current = a; }}
-                    rowSelection={{ mode: "multiRow", checkboxes: true, headerCheckbox: true, isRowSelectable: (n) => !!n.data?.removable, hideDisabledCheckboxes: false }}
-                    getRowClass={(p) => (p.data?.removable ? undefined : "faint")}
-                    onSelectionChanged={(e) => setLeftSel(e.api.getSelectedRows())} />
-                  <Flex gap={16} align="center" style={{ marginTop: 12 }}>
-                    <Typography.Text type="secondary" style={{ fontSize: 12, flex: 1 }}>
-                      <InfoCircleOutlined /> Pastas e atalhos vão para a <b>Lixeira</b>. Chaves do registro são copiadas para um arquivo .reg antes de serem apagadas e podem ser restauradas em <b>Histórico e desfazer</b>. Itens do sistema (Arquivos de Programas, ProgramData, HKLM) exigem administrador e ficam só listados.
-                    </Typography.Text>
-                    <Button danger type="primary" icon={<DeleteOutlined />} disabled={!leftSel.length} onClick={removeLeftovers}>
-                      {leftSel.length ? "Remover " + plural(leftSel.length, "sobra", "sobras") + (selBytes ? " (" + fmtBytes(selBytes) + ")" : "") : "Selecione sobras para remover"}
-                    </Button>
-                  </Flex>
-                </>
-              )}
-            </div>
-          )}
-      </Section>
+      <Modal open={!!left} width={1100} footer={null} onCancel={() => { setLeft(null); setLeftSel([]); }} destroyOnHidden
+        title={left?.record.kind === "manual"
+          ? <>Sobras de outro programa <Typography.Text type="secondary" style={{ fontSize: 13, fontWeight: 400 }}>· busca pelo nome{left.record.location ? " e pela pasta" : ""}</Typography.Text></>
+          : <>Desinstalação concluída <Typography.Text type="secondary" style={{ fontSize: 13, fontWeight: 400 }}>· o Raio-X já procurou o que ficou para trás</Typography.Text></>}>
+        {leftPanel}
+      </Modal>
 
       <Modal open={!!manual} title="Procurar sobras de outro programa" okText="Procurar sobras" cancelText="Cancelar" onCancel={() => setManual(null)} onOk={searchManual}
         okButtonProps={{ icon: <SearchOutlined />, disabled: !manual?.name.trim() && !manual?.folder }} destroyOnHidden>
