@@ -64,6 +64,30 @@ export interface ArtifactKind {
 }
 
 /**
+ * BuildInfo descreve como este executável foi gerado (lido do próprio binário).
+ */
+export interface BuildInfo {
+    "goVersion": string;
+    "wailsVersion": string;
+
+    /**
+     * hash curto do Git
+     */
+    "commit": string;
+
+    /**
+     * ms
+     */
+    "commitTime": number;
+
+    /**
+     * havia alterações não salvas no Git
+     */
+    "modified": boolean;
+    "arch": string;
+}
+
+/**
  * CategoryStat agrega espaço por categoria.
  */
 export interface CategoryStat {
@@ -595,6 +619,39 @@ export interface RegRecord {
 }
 
 /**
+ * RestorePointResult é o resultado de pedir um ponto de restauração.
+ */
+export interface RestorePointResult {
+    /**
+     * created | recent (o Windows não cria outro em menos de 24 h) | disabled | failed
+     */
+    "status": string;
+    "message": string;
+
+    /**
+     * ms do ponto criado ou do mais recente
+     */
+    "when": number;
+
+    /**
+     * descrição do ponto
+     */
+    "name": string;
+}
+
+/**
+ * RestoreStatus diz se a Proteção do Sistema está ligada (lido sem administrador).
+ */
+export interface RestoreStatus {
+    "enabled": boolean;
+
+    /**
+     * FrequencyMin: intervalo mínimo entre pontos criados por programas.
+     */
+    "frequencyMin": number;
+}
+
+/**
  * ScanSummary é o resumo final.
  */
 export interface ScanSummary {
@@ -612,6 +669,148 @@ export interface ScanSummary {
     "categories": CategoryStat[] | null;
     "durationMs": number;
     "finishedAt": number;
+}
+
+/**
+ * StartupItem é uma entrada que abre algo quando o Windows inicia ou quando
+ * você entra na sua conta.
+ */
+export interface StartupItem {
+    "id": string;
+    "name": string;
+
+    /**
+     * como está registrada
+     */
+    "command": string;
+
+    /**
+     * arquivo que ela abre (resolvido)
+     */
+    "path": string;
+
+    /**
+     * run | folder | task | service
+     */
+    "source": string;
+
+    /**
+     * onde está registrada (para mostrar)
+     */
+    "location": string;
+
+    /**
+     * user | machine
+     */
+    "scope": string;
+
+    /**
+     * ativa
+     */
+    "enabled": boolean;
+
+    /**
+     * ms, quando o Windows registra
+     */
+    "disabledAt": number;
+
+    /**
+     * dá para ativar/desativar aqui
+     */
+    "canToggle": boolean;
+
+    /**
+     * mudar pede administrador
+     */
+    "needsAdmin": boolean;
+
+    /**
+     * empresa (do próprio arquivo)
+     */
+    "publisher": string;
+
+    /**
+     * descrição do arquivo
+     */
+    "description": string;
+
+    /**
+     * ok | missing | unknown
+     */
+    "fileState": string;
+
+    /**
+     * há um processo desse arquivo aberto
+     */
+    "running": boolean;
+
+    /**
+     * inválida (arquivo não existe) e removível
+     */
+    "canRemove": boolean;
+
+    /**
+     * tarefas: "ao entrar" / "ao ligar"
+     */
+    "trigger": string;
+    "note": string;
+    "microsoft": boolean;
+}
+
+/**
+ * StartupOutcome é o resultado de remover uma entrada.
+ */
+export interface StartupOutcome {
+    "id": string;
+    "name": string;
+    "ok": boolean;
+    "note": string;
+    "backup": string;
+}
+
+/**
+ * StartupRemoveResult resume a remoção.
+ */
+export interface StartupRemoveResult {
+    "removed": number;
+    "failed": number;
+    "items": StartupOutcome[] | null;
+    "backupDir": string;
+    "opId": string;
+}
+
+/**
+ * StartupResult é a lista completa.
+ */
+export interface StartupResult {
+    "items": StartupItem[] | null;
+    "durationMs": number;
+    "warning": string;
+}
+
+/**
+ * StoreActionResult resume uma ação sobre um app da Store.
+ */
+export interface StoreActionResult {
+    /**
+     * uninstall | reset | terminate
+     */
+    "action": string;
+
+    /**
+     * a ação foi concluída
+     */
+    "ok": boolean;
+
+    /**
+     * explicação para o usuário
+     */
+    "message": string;
+
+    /**
+     * processos encerrados (terminate)
+     */
+    "count": number;
 }
 
 /**
@@ -691,6 +890,37 @@ export interface SysStep {
 }
 
 /**
+ * SystemInfo resume o computador (somente leitura, nada sai do PC).
+ */
+export interface SystemInfo {
+    /**
+     * "Windows 11 Pro"
+     */
+    "windows": string;
+
+    /**
+     * "25H2"
+     */
+    "displayVer": string;
+
+    /**
+     * "26300.1234"
+     */
+    "build": string;
+    "cpu": string;
+    "cores": number;
+    "ram": number;
+    "webView2": string;
+    "elevated": boolean;
+
+    /**
+     * ms
+     */
+    "bootTime": number;
+    "installDate": number;
+}
+
+/**
  * TrashOutcome é o resultado de um item na limpeza.
  */
 export interface TrashOutcome {
@@ -754,6 +984,31 @@ export interface UninstallRecord {
      * preenchidos na consulta
      */
     "stillInstalled": boolean;
+}
+
+/**
+ * WindowsTool é uma ferramenta do próprio Windows aberta pelo Raio-X.
+ */
+export interface WindowsTool {
+    "id": string;
+    "name": string;
+    "description": string;
+
+    /**
+     * system | disk | diag | repair
+     */
+    "group": string;
+
+    /**
+     * o Windows pede administrador
+     */
+    "admin": boolean;
+    "console": boolean;
+
+    /**
+     * o que roda (para mostrar)
+     */
+    "command": string;
 }
 
 /**

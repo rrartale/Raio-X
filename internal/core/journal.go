@@ -219,7 +219,11 @@ func summarize(h OpHeader, entries []OpEntry) OpSummary {
 			s.TrashedBytes += e.Size
 		case "regdelete":
 			note, ok := undone[e.Seq]
-			s.RegKeys = append(s.RegKeys, RegRecord{Seq: e.Seq, Key: e.From, Backup: e.To, Undone: ok, Note: note})
+			key := e.From
+			if e.Kept != "" {
+				key += ` › ` + e.Kept // valor dentro da chave (inicialização)
+			}
+			s.RegKeys = append(s.RegKeys, RegRecord{Seq: e.Seq, Key: key, Backup: e.To, Undone: ok, Note: note})
 			if !ok {
 				s.RegPending++
 			}
@@ -280,6 +284,9 @@ func (j *Journal) Undo(id string, g *Guard) (UndoResult, error) {
 	}
 	if h.Type == "orphan" {
 		return j.undoOrphan(id, h, entries)
+	}
+	if h.Type == "startup" {
+		return j.undoStartup(id, h, entries)
 	}
 	if h.Type != "organize" {
 		return UndoResult{}, errors.New("esta operação não tem movimentações para desfazer; restaure os itens pela Lixeira")

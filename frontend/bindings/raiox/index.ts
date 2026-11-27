@@ -7,6 +7,7 @@ export {
 };
 
 export type {
+    AboutInfo,
     AppInfo,
     CheckResult
 } from "./models.js";

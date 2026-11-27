@@ -57,7 +57,12 @@ Write-Host '> Compilando o executável...'
 New-Item -ItemType Directory -Force build\bin | Out-Null
 try {
     $env:CGO_ENABLED = '0'
-    go build -tags production -trimpath -buildvcs=false -ldflags='-w -s -H windowsgui' -o build\bin\RaioXDoDisco.exe .
+    # Commit do Git para a tela Sobre (o -buildvcs fica desligado de propósito).
+    $commit = (git rev-parse --short=7 HEAD 2>$null)
+    $commitTime = (git log -1 --format=%cI 2>$null)
+    $dirty = if (git status --porcelain 2>$null) { 'true' } else { 'false' }
+    $ld = "-w -s -H windowsgui -X main.gitCommit=$commit -X main.gitCommitTime=$commitTime -X main.gitDirty=$dirty"
+    go build -tags production -trimpath -buildvcs=false -ldflags="$ld" -o build\bin\RaioXDoDisco.exe .
     Check 'build do executável (feche o Raio-X se ele estiver aberto)'
 } finally {
     Remove-Item *.syso -Force -ErrorAction SilentlyContinue

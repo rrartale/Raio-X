@@ -119,6 +119,35 @@ export async function UninstallApp(id: string) {
   UNINST.unshift({ id: nid(), appId: id, name: a.name, publisher: a.publisher, version: a.version, kind: a.kind, location: a.location, uninstDir: a.location, family: "", at: Date.now(), stillInstalled: false });
   return a.kind === "store" ? "settings" : "uninstaller";
 }
+export async function StoreAppAction(id: string, action: string): Promise<T.StoreActionResult> {
+  await wait(900);
+  const i = APPS.findIndex((x) => x.id === id);
+  if (action === "uninstall" && i >= 0) {
+    const a = APPS[i];
+    UNINST.unshift({ id: nid(), appId: id, name: a.name, publisher: a.publisher, version: a.version, kind: a.kind, location: a.location, uninstDir: "", family: "", at: Date.now(), stillInstalled: false });
+    APPS.splice(i, 1);
+    return { action, ok: true, message: "App desinstalado pelo Windows.", count: 0 };
+  }
+  if (action === "reset") return { action, ok: true, message: "App redefinido: os dados e as configurações dele voltaram ao estado de recém-instalado.", count: 0 };
+  return { action, ok: true, message: "2 processos do app foram encerrados.", count: 2 };
+}
+export async function GetRestoreStatus(): Promise<T.RestoreStatus> { return { enabled: true, frequencyMin: 1440 }; }
+let lastPoint = 0;
+export async function CreateRestorePoint(description: string): Promise<T.RestorePointResult> {
+  await wait(2500);
+  if (lastPoint && Date.now() - lastPoint < DAY) {
+    return { status: "recent", message: "O Windows não cria um ponto novo quando já existe um feito nas últimas 24 horas; o mais recente continua disponível para voltar atrás.", when: lastPoint, name: "Raio-X do Disco" };
+  }
+  lastPoint = Date.now();
+  return { status: "created", message: "Ponto de restauração criado: " + description + ".", when: lastPoint, name: description };
+}
+export async function SaveTextFile(_t: string, filename: string, content: string): Promise<string> {
+  // prévia no navegador: baixa o arquivo
+  const blob = new Blob([content], { type: filename.endsWith(".html") ? "text/html" : "text/csv" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob); a.download = filename; a.click();
+  return "C:\\Users\\voce\\Documents\\" + filename;
+}
 export async function ListUninstalled() { return UNINST.map((r) => ({ ...r })); }
 export async function ForgetUninstall(id: string) { const i = UNINST.findIndex((r) => r.id === id); if (i >= 0) UNINST.splice(i, 1); }
 export async function ScanLeftovers(recordID: string): Promise<T.LeftoverView> {
@@ -416,3 +445,74 @@ export async function SetHibernation(mode: string): Promise<void> {
   sysFree += size(hiber) - size(mode);
   hiber = mode as typeof hiber;
 }
+
+// ---------- Sobre (prévia) ----------
+export async function GetAboutInfo(): Promise<T.AboutInfo> {
+  await wait(200);
+  const base = "C:\\Users\\voce\\AppData\\Roaming\\RaioXDoDisco";
+  const text = "Raio-X do Disco 2.1.0 (prévia)\nWindows 11 Pro 26H2 (build 26300.9818)\n";
+  return {
+    version: "2.1.0 (prévia)", text, operations: OPS.length,
+    build: { goVersion: "1.27.4", wailsVersion: "3.1.0", commit: "c7bccae", commitTime: now - 2 * 3600e3, modified: false, arch: "amd64" },
+    system: { windows: "Windows 11 Pro", displayVer: "26H2", build: "26300.9818", cpu: "13th Gen Intel(R) Core(TM) i9-13900H", cores: 20, ram: 64 * GB, webView2: "158.0.4370.45", elevated: false, bootTime: now - 5 * 3600e3, installDate: now - 400 * DAY },
+    dataDir: base, journalDir: base + "\\operacoes", backupDir: base + "\\registro", systemDir: base + "\\sistema",
+  };
+}
+export async function OpenURL(_u: string) {}
+
+// ---------- Inicialização e Ferramentas (prévia) ----------
+const st = (p: Partial<T.StartupItem> & { id: string; name: string }): T.StartupItem => ({
+  command: p.path || "", path: "", source: "run", location: "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run", scope: "user",
+  enabled: true, disabledAt: 0, canToggle: true, needsAdmin: false, publisher: "", description: "", fileState: "ok", running: false,
+  canRemove: false, trigger: "", note: "", microsoft: false, ...p,
+});
+const STARTUP: T.StartupItem[] = [
+  st({ id: "s1", name: "OneDrive", path: "C:\\Users\\voce\\AppData\\Local\\Microsoft\\OneDrive\\OneDrive.exe", publisher: "Microsoft Corporation", description: "Microsoft OneDrive", running: true, microsoft: true }),
+  st({ id: "s2", name: "Docker Desktop", path: "C:\\Program Files\\Docker\\Docker\\Docker Desktop.exe", publisher: "Docker Inc.", enabled: false, disabledAt: now - 20 * DAY }),
+  st({ id: "s3", name: "Spotify", path: "C:\\Users\\voce\\AppData\\Roaming\\Spotify\\Spotify.exe", publisher: "Spotify AB", description: "Spotify", running: true }),
+  st({ id: "s4", name: "Atualizador Antigo", path: "C:\\Program Files (x86)\\Antiga\\updater.exe", fileState: "missing", canRemove: true, location: "HKLM\\SOFTWARE\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Run", scope: "machine", needsAdmin: true }),
+  st({ id: "s5", name: "Ollama", source: "folder", location: "Pasta Inicializar (sua conta)", path: "C:\\Users\\voce\\AppData\\Local\\Programs\\Ollama\\ollama app.exe", running: true }),
+  st({ id: "s6", name: "Ferramenta Removida", source: "folder", location: "Pasta Inicializar (sua conta)", path: "D:\\Apps\\Ferramenta\\tool.exe", fileState: "missing", canRemove: true }),
+  st({ id: "s7", name: "SecurityHealth", path: "C:\\WINDOWS\\system32\\SecurityHealthSystray.exe", publisher: "Microsoft Corporation", description: "Windows Security notification icon", location: "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Run", scope: "machine", needsAdmin: true, running: true, microsoft: true }),
+  st({ id: "t1", name: "GoogleUpdaterTaskUser", source: "task", location: "Agendador de Tarefas · \\GoogleSystem\\GoogleUpdater\\", path: "C:\\Users\\voce\\AppData\\Local\\Google\\GoogleUpdater\\updater.exe", publisher: "Google LLC", trigger: "ao entrar na conta" }),
+  st({ id: "t2", name: "McUpdaterModuleTask", source: "task", location: "Agendador de Tarefas · \\", path: "C:\\Program Files (x86)\\McAfee Security Scan\\McUpdaterModule.exe", fileState: "missing", scope: "machine", needsAdmin: true, trigger: "ao ligar o computador" }),
+  st({ id: "v1", name: "PostgreSQL Server 18", source: "service", location: "Serviço · postgresql-x64-18", path: "C:\\Program Files\\PostgreSQL\\18\\bin\\pg_ctl.exe", publisher: "PostgreSQL Global Development Group", canToggle: false, scope: "machine", running: true, trigger: "ao ligar o computador" }),
+  st({ id: "v2", name: "TeamViewer", source: "service", location: "Serviço · TeamViewer", path: "C:\\Program Files\\TeamViewer\\TeamViewer_Service.exe", publisher: "TeamViewer Germany GmbH", canToggle: false, scope: "machine", running: true, trigger: "ao ligar o computador" }),
+];
+export async function ListStartup(): Promise<T.StartupResult> { await wait(700); return { items: STARTUP.map((x) => ({ ...x })), durationMs: 2140, warning: "" }; }
+export async function SetStartupEnabled(id: string, enable: boolean) {
+  await wait(400);
+  const x = STARTUP.find((s) => s.id === id)!;
+  x.enabled = enable; x.disabledAt = enable ? 0 : Date.now();
+}
+export async function RemoveInvalidStartup(ids: string[]): Promise<T.StartupRemoveResult> {
+  await wait(900);
+  const items = ids.map((id) => { const x = STARTUP.find((s) => s.id === id)!; return { id, name: x.name, ok: true, note: "", backup: x.source === "run" ? "C:\\Users\\voce\\AppData\\Roaming\\RaioXDoDisco\\registro\\01-x.reg" : "" }; });
+  for (const id of ids) { const i = STARTUP.findIndex((s) => s.id === id); if (i >= 0) STARTUP.splice(i, 1); }
+  return { removed: items.length, failed: 0, items, backupDir: "C:\\Users\\voce\\AppData\\Roaming\\RaioXDoDisco\\registro\\20261126-inicializacao", opId: nid() };
+}
+export async function GetStartupIcons(_ids: string[]): Promise<Record<string, string>> { return {}; }
+export async function ListWindowsTools(): Promise<T.WindowsTool[]> {
+  const t = (id: string, group: string, name: string, description: string, admin = false, command = ""): T.WindowsTool => ({ id, group, name, description, admin, console: !!command, command });
+  return [
+    t("protection", "system", "Proteção do Sistema", "Ligar ou desligar os pontos de restauração, escolher o espaço reservado e criar um ponto.", true),
+    t("restore", "system", "Restauração do Sistema", "Voltar o Windows a um ponto de restauração. Seus documentos não são afetados.", true),
+    t("services", "system", "Serviços", "Ver, iniciar, parar e mudar a inicialização dos serviços do Windows e de outros programas."),
+    t("tasks", "system", "Agendador de Tarefas", "Tarefas que rodam sozinhas: ao ligar, ao entrar, em horários marcados."),
+    t("features", "system", "Recursos do Windows", "Ativar ou desativar recursos opcionais (Hyper-V, WSL, .NET Framework, Sandbox…).", true),
+    t("devices", "system", "Gerenciador de Dispositivos", "Hardware instalado, drivers e dispositivos com problema."),
+    t("cleanmgr", "disk", "Limpeza de Disco", "A ferramenta clássica do Windows (a tela Limpeza do sistema do Raio-X usa ela por baixo)."),
+    t("defrag", "disk", "Otimizar Unidades", "Desfragmentar HDs e enviar o TRIM aos SSDs; mostra quando cada unidade foi otimizada."),
+    t("diskmgmt", "disk", "Gerenciamento de Disco", "Partições, letras de unidade e discos virtuais.", true),
+    t("resmon", "diag", "Monitor de Recursos", "Quem está usando o processador, a memória, o disco e a rede, em tempo real."),
+    t("reliability", "diag", "Monitor de Confiabilidade", "Histórico de travamentos, erros e instalações, dia a dia."),
+    t("events", "diag", "Visualizador de Eventos", "Os registros detalhados do Windows e dos programas."),
+    t("msinfo", "diag", "Informações do Sistema", "Resumo completo de hardware, componentes e software."),
+    t("dxdiag", "diag", "Diagnóstico do DirectX", "Placa de vídeo, som e drivers do DirectX."),
+    t("sfc", "repair", "Verificar arquivos do sistema (SFC)", "Confere os arquivos protegidos do Windows e troca os corrompidos por cópias boas.", true, "sfc /scannow"),
+    t("dism", "repair", "Reparar a imagem do Windows (DISM)", "Repara o repositório de onde o SFC tira as cópias boas.", true, "DISM /Online /Cleanup-Image /RestoreHealth"),
+    t("chkdsk", "repair", "Verificar o disco do sistema (CHKDSK)", "Procura erros no sistema de arquivos da unidade do Windows, sem alterar nada.", true, "chkdsk C: (somente leitura)"),
+    t("dns", "repair", "Limpar o cache de DNS", "Resolve sites que não abrem depois de uma mudança de rede ou de endereço.", false, "ipconfig /flushdns"),
+  ];
+}
+export async function RunWindowsTool(_id: string) {}

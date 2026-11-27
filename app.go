@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
@@ -37,6 +38,8 @@ type App struct {
 	dataDir    string
 	initErr    string
 	sysBusy    bool
+	startup    map[string]core.StartupItem
+	stIcons    map[string]string
 }
 
 // NewApp cria o aplicativo.
@@ -85,6 +88,46 @@ func (a *App) GetAppInfo() AppInfo {
 		info.JournalDir = a.journal.Dir()
 	}
 	return info
+}
+
+// AboutInfo reúne tudo o que a tela Sobre mostra.
+type AboutInfo struct {
+	Version    string          `json:"version"`
+	Build      core.BuildInfo  `json:"build"`
+	System     core.SystemInfo `json:"system"`
+	DataDir    string          `json:"dataDir"`
+	JournalDir string          `json:"journalDir"`
+	BackupDir  string          `json:"backupDir"`
+	SystemDir  string          `json:"systemDir"`
+	Operations int             `json:"operations"`
+	Text       string          `json:"text"`
+}
+
+// GetAboutInfo lê versão, build e dados do computador (somente leitura).
+func (a *App) GetAboutInfo() AboutInfo {
+	b, s := core.ReadBuildInfo(), core.ReadSystemInfo()
+	if gitCommit != "" {
+		b.Commit, b.Modified = gitCommit, gitDirty == "true"
+		if t, err := time.Parse(time.RFC3339, gitCommitTime); err == nil {
+			b.CommitTime = t.UnixMilli()
+		}
+	}
+	info := AboutInfo{Version: version, Build: b, System: s, DataDir: a.dataDir,
+		BackupDir: filepath.Join(a.dataDir, "registro"), SystemDir: filepath.Join(a.dataDir, "sistema"),
+		Text: core.AboutText(version, b, s)}
+	if a.journal != nil {
+		info.JournalDir = a.journal.Dir()
+		info.Operations = len(a.journal.List())
+	}
+	return info
+}
+
+// OpenURL abre um endereço da web no navegador padrão (só https).
+func (a *App) OpenURL(url string) error {
+	if !strings.HasPrefix(url, "https://") {
+		return errors.New("endereço inválido")
+	}
+	return core.OpenURI(url)
 }
 
 // GetDrives lista as unidades.
@@ -471,6 +514,161 @@ func (a *App) UninstallApp(id string) (string, error) {
 
 // OpenAppsSettings abre Configurações > Aplicativos instalados.
 func (a *App) OpenAppsSettings() error { return core.OpenAppsSettings() }
+
+// StoreAppAction desinstala, redefine ou encerra um app da Store
+// (uninstall | reset | terminate), sem administrador. O pacote e a pasta vêm
+// da última lista lida do Windows.
+func (a *App) StoreAppAction(id, action string) (core.StoreActionResult, error) {
+	a.mu.Lock()
+	app, ok := a.appsCache[id]
+	a.mu.Unlock()
+	if !ok || app.Kind != "store" || !strings.HasPrefix(id, "appx|") {
+		return core.StoreActionResult{}, errors.New("o app não está na lista atual; atualize a lista")
+	}
+	if app.System && action != "terminate" {
+		return core.StoreActionResult{}, errors.New("componente do Windows; não é alterado por aqui")
+	}
+	var rec core.UninstallRecord
+	if action == "uninstall" {
+		r, err := a.uninst.Add(app)
+		if err != nil {
+			return core.StoreActionResult{}, errors.New("não foi possível registrar a desinstalação: " + err.Error())
+		}
+		rec = r
+	}
+	res, err := core.StoreAppAction(app.Source, app.Location, action)
+	if action == "uninstall" && (err != nil || !res.OK) {
+		_ = a.uninst.Remove(rec.ID)
+	}
+	return res, err
+}
+
+// GetRestoreStatus informa se a Proteção do Sistema está ligada.
+func (a *App) GetRestoreStatus() core.RestoreStatus { return core.GetRestoreStatus() }
+
+// CreateRestorePoint pede ao Windows um ponto de restauração (com o aviso do
+// administrador). Se já houver um das últimas 24 horas, o Windows não cria outro.
+func (a *App) CreateRestorePoint(description string) (core.RestorePointResult, error) {
+	unlock, err := a.sysLock()
+	if err != nil {
+		return core.RestorePointResult{}, err
+	}
+	defer unlock()
+	return core.CreateRestorePoint(description, filepath.Join(a.dataDir, "sistema"))
+}
+
+// SaveTextFile pergunta onde salvar e grava o texto (exportações). Devolve o
+// caminho escolhido, ou "" se o usuário cancelar. Só grava .csv, .html ou .txt.
+func (a *App) SaveTextFile(title, filename, content string) (string, error) {
+	ext := strings.ToLower(filepath.Ext(filename))
+	filters := map[string][2]string{".csv": {"Planilha CSV (*.csv)", "*.csv"}, ".html": {"Página HTML (*.html)", "*.html"}, ".txt": {"Texto (*.txt)", "*.txt"}}
+	f, ok := filters[ext]
+	if !ok || strings.ContainsAny(filename, `\/:*?"<>|`) {
+		return "", errors.New("tipo de arquivo não permitido")
+	}
+	dlg := application.Get().Dialog.SaveFile().SetMessage(title).SetFilename(filename).AddFilter(f[0], f[1]).CanCreateDirectories(true)
+	if home, err := os.UserHomeDir(); err == nil {
+		dlg.SetDirectory(filepath.Join(home, "Documents"))
+	}
+	path, err := dlg.PromptForSingleSelection()
+	if err != nil || path == "" {
+		return "", err
+	}
+	if !strings.EqualFold(filepath.Ext(path), ext) {
+		path += ext
+	}
+	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+		return "", errors.New("não foi possível salvar: " + err.Error())
+	}
+	return path, nil
+}
+
+// ---------- Inicialização ----------
+
+// ListStartup lista o que abre com o Windows (somente leitura).
+func (a *App) ListStartup() core.StartupResult {
+	r := core.ListStartup(a.ctx)
+	m := make(map[string]core.StartupItem, len(r.Items))
+	for _, it := range r.Items {
+		m[it.ID] = it
+	}
+	a.mu.Lock()
+	a.startup = m
+	a.mu.Unlock()
+	return r
+}
+
+func (a *App) startupItem(id string) (core.StartupItem, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	it, ok := a.startup[id]
+	if !ok {
+		return it, errors.New("a entrada não está na lista atual; atualize a lista")
+	}
+	return it, nil
+}
+
+// SetStartupEnabled ativa ou desativa uma entrada (reversível).
+func (a *App) SetStartupEnabled(id string, enable bool) error {
+	it, err := a.startupItem(id)
+	if err != nil {
+		return err
+	}
+	if !it.CanToggle {
+		return errors.New("esta entrada não pode ser alterada por aqui")
+	}
+	return core.SetStartupEnabled(it, enable, filepath.Join(a.dataDir, "sistema"))
+}
+
+// RemoveInvalidStartup remove entradas que apontam para arquivos inexistentes
+// (cópia .reg antes; atalhos para a Lixeira).
+func (a *App) RemoveInvalidStartup(ids []string) (core.StartupRemoveResult, error) {
+	var items []core.StartupItem
+	for _, id := range ids {
+		it, err := a.startupItem(id)
+		if err != nil {
+			return core.StartupRemoveResult{}, err
+		}
+		if !it.CanRemove {
+			return core.StartupRemoveResult{}, errors.New("“" + it.Name + "” não é uma entrada inválida; só entradas que apontam para arquivos apagados podem ser removidas")
+		}
+		items = append(items, it)
+	}
+	return core.RemoveInvalidStartup(items, a.journal, filepath.Join(a.dataDir, "registro"), filepath.Join(a.dataDir, "sistema"))
+}
+
+// GetStartupIcons devolve os ícones (data URL) das entradas indicadas.
+func (a *App) GetStartupIcons(ids []string) map[string]string {
+	out := make(map[string]string, len(ids))
+	for _, id := range ids {
+		a.mu.Lock()
+		it, ok := a.startup[id]
+		icon, cached := a.stIcons[strings.ToLower(it.Path)]
+		a.mu.Unlock()
+		if !ok {
+			continue
+		}
+		if !cached {
+			icon = core.StartupIcon(it)
+			a.mu.Lock()
+			if a.stIcons == nil {
+				a.stIcons = map[string]string{}
+			}
+			a.stIcons[strings.ToLower(it.Path)] = icon
+			a.mu.Unlock()
+		}
+		out[id] = icon
+	}
+	return out
+}
+
+// ---------- Ferramentas do Windows ----------
+
+// ListWindowsTools lista as ferramentas do Windows que o Raio-X sabe abrir.
+func (a *App) ListWindowsTools() []core.WindowsTool { return core.ListWindowsTools() }
+
+// RunWindowsTool abre uma ferramenta da lista fixa.
+func (a *App) RunWindowsTool(id string) error { return core.RunWindowsTool(id) }
 
 // ---------- Projetos ----------
 

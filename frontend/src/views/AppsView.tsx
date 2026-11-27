@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Alert, Button, Card, Checkbox, Flex, Input, Segmented, Select, Space, Table, Tag, Tooltip, Typography } from "antd";
+import { Alert, Button, Card, Checkbox, Dropdown, Flex, Input, Segmented, Select, Space, Table, Tag, Tooltip, Typography } from "antd";
 import {
   AppstoreOutlined, BarChartOutlined, ClearOutlined, CheckCircleOutlined, ClockCircleOutlined, CloseOutlined, FileOutlined, FolderOpenOutlined, FolderOutlined,
   InfoCircleOutlined, KeyOutlined, ReloadOutlined, SearchOutlined, SettingOutlined, DeleteOutlined, WarningOutlined,
+  DownOutlined, ExportOutlined, FileExcelOutlined, Html5Outlined, MoreOutlined, PoweroffOutlined, SafetyOutlined, UndoOutlined,
 } from "@ant-design/icons";
 import type { ColDef, GridApi } from "ag-grid-community";
-import { api, type InstalledApp, type Leftover, type LeftoverView, type OrphanPlan, type UninstallRecord } from "../api";
+import { api, type InstalledApp, type Leftover, type LeftoverView, type OrphanPlan, type RestoreStatus, type UninstallRecord } from "../api";
+import { appsToCSV, appsToHTML } from "../lib/exportApps";
 import { PageHeader } from "../Shell";
 import { EmptyState, Kpis, PathActions, Section } from "../components/common";
 import { Grid } from "../components/Grid";
@@ -33,6 +35,34 @@ const ORPHAN_KIND: Record<string, [string, React.ReactNode]> = {
   uninstall: ["Aplicativos", <AppstoreOutlined />], regkey: ["Registro", <KeyOutlined />], service: ["Serviço", <SettingOutlined />],
   shortcut: ["Atalho", <FileOutlined />], folder: ["Pasta vazia", <FolderOutlined />],
 };
+
+const RP_KEY = "raiox.restorePoint";
+
+/** Opção "criar ponto de restauração antes", lembrada entre usos. */
+function RestoreOption({ status, onChange }: { status: RestoreStatus; onChange: (v: boolean) => void }) {
+  const [on, setOn] = useState(() => status.enabled && localStorage.getItem(RP_KEY) !== "0");
+  useEffect(() => { onChange(on); }, [on, onChange]);
+  if (!status.enabled) {
+    return (
+      <div className="rp-option off">
+        <SafetyOutlined />
+        <div>
+          <b>Sem ponto de restauração</b>
+          <div className="small muted">A Proteção do Sistema está desligada neste computador, então o Windows não guarda pontos de restauração. Ela pode ser ligada em <b>Ferramentas do Windows › Proteção do Sistema</b>.</div>
+        </div>
+      </div>
+    );
+  }
+  return (
+    <label className="rp-option">
+      <Checkbox checked={on} onChange={(e) => { setOn(e.target.checked); localStorage.setItem(RP_KEY, e.target.checked ? "1" : "0"); }} />
+      <div>
+        <b>Criar um ponto de restauração antes</b> <Tag bordered={false} style={{ marginInlineEnd: 0 }}>🛡 pede administrador</Tag>
+        <div className="small muted">Permite voltar o Windows (registro, drivers, arquivos do sistema) a como estava, se a desinstalação der problema. Seus documentos não são afetados. Se já houver um ponto recente, o Windows não cria outro.</div>
+      </div>
+    </label>
+  );
+}
 
 export function AppsView({ active }: { active: boolean }) {
   const { toast, showError, confirm, info } = useUi();
@@ -112,29 +142,94 @@ export function AppsView({ active }: { active: boolean }) {
     return out;
   }, [visible]);
 
+  // Ponto de restauração antes de desinstalar. Devolve false se o usuário preferir parar.
+  const restorePoint = useCallback(async (name: string) => {
+    busy.open("Criando ponto de restauração", "Aprove o aviso de administrador do Windows. Pode levar alguns minutos…");
+    let msg = "";
+    try {
+      const r = await api.CreateRestorePoint("Raio-X: antes de desinstalar " + name);
+      busy.close();
+      if (r.status === "created") { toast(r.message, "ok"); return true; }
+      if (r.status === "recent") {
+        toast(r.message + (r.when ? " Ponto mais recente: " + fmtDate(r.when, true) + "." : ""), "info");
+        return true;
+      }
+      msg = r.message;
+    } catch (e) { busy.close(); msg = errMsg(e); }
+    return confirm({
+      title: "O ponto de restauração não foi criado", okText: "Desinstalar mesmo assim", icon: <SafetyOutlined />,
+      content: <><p>{msg}</p><p className="muted">Você pode continuar sem ele ou cancelar e tentar depois.</p></>,
+    });
+  }, [busy, toast, confirm]);
+
   const uninstallApp = useCallback(async (x: InstalledApp) => {
     const store = x.kind === "store";
+    let rs: RestoreStatus = { enabled: false, frequencyMin: 1440 };
+    if (!store) { try { rs = await api.GetRestoreStatus(); } catch { /* segue sem a opção */ } }
+    let wantRP = false;
+    const onRP = (v: boolean) => { wantRP = v; };
     const ok = await confirm({
       title: "Desinstalar " + x.name,
-      okText: store ? "Abrir Configurações" : "Abrir desinstalador",
-      danger: !store,
+      okText: store ? "Desinstalar" : "Abrir desinstalador",
+      danger: true,
       content: store ? (
-        <p>Os apps da Microsoft Store são removidos pelas <b>Configurações do Windows</b>. O Raio-X abre a página <b>Aplicativos instalados</b>; procure por <b>{x.name}</b> e use o menu <b>⋯ › Desinstalar</b>.</p>
+        <>
+          <p>O Windows vai remover <b>{x.name}</b>{x.version ? ` (versão ${x.version})` : ""} da sua conta, com o mesmo comando usado por Configurações › Aplicativos. Não precisa de administrador.</p>
+          <Alert type="warning" showIcon title={<>Os dados do app na sua conta (configurações, login, cache) também são apagados e <b>não vão para a Lixeira</b>. Para voltar a usá-lo, reinstale pela Microsoft Store.</>} />
+        </>
       ) : (
         <>
           <p>O Raio-X vai abrir o <b>desinstalador oficial</b> de <b>{x.name}</b>{x.version ? ` (versão ${x.version})` : ""}, o mesmo que o Windows usa em Configurações › Aplicativos.</p>
           <Alert type="warning" showIcon title={<>A desinstalação é feita pelo próprio programa, que pode pedir permissão de administrador. <b>Ela não pode ser desfeita pelo Raio-X</b>, e os arquivos removidos não vão para a Lixeira.</>} />
+          <RestoreOption status={rs} onChange={onRP} />
           <p className="muted" style={{ marginTop: 12 }}>Quando o desinstalador terminar, use <b>Procurar sobras</b> (em “Desinstalações recentes”, no alto desta tela) para achar pastas, atalhos e chaves do registro que ficaram para trás.</p>
         </>
       ),
     });
     if (!ok) return;
+    if (store) {
+      busy.open("Desinstalando " + x.name, "O Windows está removendo o app…");
+      try {
+        const r = await api.StoreAppAction(x.id, "uninstall");
+        busy.close();
+        if (r.ok) toast(`“${x.name}” foi desinstalado. Use “Procurar sobras” para conferir o que ficou.`, "ok");
+        else showError("O Windows não desinstalou " + x.name, r.message);
+      } catch (e) { busy.close(); showError("Não foi possível desinstalar", e); }
+      await loadApps();
+      return;
+    }
+    if (wantRP && !(await restorePoint(x.name))) return;
     try {
-      const how = await api.UninstallApp(x.id);
-      toast(how === "settings" ? `Configurações › Aplicativos aberta. Procure por “${x.name}”. Depois, use “Procurar sobras”.` : `Desinstalador de “${x.name}” aberto. Quando ele terminar, clique em “Procurar sobras”.`, "ok");
+      await api.UninstallApp(x.id);
+      toast(`Desinstalador de “${x.name}” aberto. Quando ele terminar, clique em “Procurar sobras”.`, "ok");
     } catch (e) { showError("Não foi possível abrir o desinstalador", e); }
     await loadUninst();
-  }, [confirm, toast, showError, loadUninst]);
+  }, [confirm, toast, showError, loadUninst, loadApps, busy, restorePoint]);
+
+  // Redefinir ou encerrar um app da Store.
+  const storeAction = useCallback(async (x: InstalledApp, action: "reset" | "terminate") => {
+    const reset = action === "reset";
+    const ok = await confirm({
+      title: (reset ? "Redefinir " : "Encerrar ") + x.name, danger: reset, okText: reset ? "Redefinir" : "Encerrar",
+      icon: reset ? <UndoOutlined /> : <PoweroffOutlined />,
+      content: reset ? (
+        <>
+          <p>Redefinir faz <b>{x.name}</b> voltar ao estado de recém-instalado: é o que resolve a maioria dos apps da Store que não abrem ou travam.</p>
+          <Alert type="warning" showIcon title={<>Os dados do app na sua conta (configurações, login, cache, arquivos guardados por ele) são apagados e <b>não podem ser recuperados</b>. O app continua instalado.</>} />
+        </>
+      ) : (
+        <p>Fecha imediatamente todas as janelas e processos de <b>{x.name}</b>, como em Configurações › Aplicativos › Opções avançadas › Encerrar. O que não estiver salvo no app será perdido.</p>
+      ),
+    });
+    if (!ok) return;
+    busy.open(reset ? "Redefinindo " + x.name : "Encerrando " + x.name, "Aguardando o Windows…");
+    try {
+      const r = await api.StoreAppAction(x.id, action);
+      busy.close();
+      if (r.ok) toast(r.message, "ok");
+      else showError(reset ? "O Windows não redefiniu " + x.name : "O Windows não encerrou " + x.name, r.message);
+    } catch (e) { busy.close(); showError("A ação não foi feita", e); }
+  }, [confirm, busy, toast, showError]);
 
   const cleanOrphan = useCallback(async (x: InstalledApp) => {
     let plan: OrphanPlan | null;
@@ -296,7 +391,7 @@ export function AppsView({ active }: { active: boolean }) {
       cellRenderer: (p: { data: InstalledApp }) => (p.data.size ? <Tooltip title={p.data.sizeSource}><b>{fmtBytes(p.data.size)}</b></Tooltip> : <Tooltip title="O instalador não informou o tamanho"><span className="faint">—</span></Tooltip>),
     },
     {
-      headerName: "", colId: "act", width: 150, sortable: false, resizable: false,
+      headerName: "", colId: "act", width: 180, sortable: false, resizable: false,
       cellRenderer: (p: { data: InstalledApp }) => (
         <Space size={4}>
           {p.data.location && (
@@ -313,10 +408,21 @@ export function AppsView({ active }: { active: boolean }) {
               <Button size="small" icon={<DeleteOutlined />} disabled={!p.data.canUninstall} onClick={() => uninstallApp(p.data)}>Desinstalar</Button>
             </Tooltip>
           )}
+          {p.data.kind === "store" && (
+            <Dropdown trigger={["click"]} menu={{
+              items: [
+                { key: "reset", icon: <UndoOutlined />, label: "Redefinir (apaga os dados do app)", disabled: p.data.system },
+                { key: "terminate", icon: <PoweroffOutlined />, label: "Encerrar o app" },
+              ],
+              onClick: ({ key }) => storeAction(p.data, key as "reset" | "terminate"),
+            }}>
+              <Button type="text" size="small" icon={<MoreOutlined />} aria-label="Mais ações" />
+            </Dropdown>
+          )}
         </Space>
       ),
     },
-  ], [toast, uninstallApp, cleanOrphan]);
+  ], [toast, uninstallApp, cleanOrphan, storeAction]);
 
   const leftCols = useMemo<ColDef<Leftover>[]>(() => [
     { headerName: "Tipo", field: "kind", width: 150, cellRenderer: (p: { data: Leftover }) => <span>{KIND_LABEL[p.data.kind]?.[1]} {KIND_LABEL[p.data.kind]?.[0]}</span> },
@@ -333,8 +439,29 @@ export function AppsView({ active }: { active: boolean }) {
     { headerName: "", colId: "act", width: 90, sortable: false, cellRenderer: (p: { data: Leftover }) => <PathActions path={p.data.path} kind={p.data.kind === "regkey" ? "reg" : p.data.kind === "file" ? "file" : "dir"} /> },
   ], []);
 
+  const exportList = async (fmt: "csv" | "html") => {
+    const d = new Date();
+    const stamp = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    const filter = [kind === "win32" ? "só programas" : kind === "store" ? "só apps da Store" : "", period ? `instalados ou atualizados nos últimos ${period} dias` : "", q ? `busca “${q}”` : "", showSystem ? "com componentes do Windows" : ""].filter(Boolean).join(" · ");
+    try {
+      const path = await api.SaveTextFile("Exportar a lista de programas", `programas-${stamp}.${fmt}`, fmt === "csv" ? appsToCSV(rows) : appsToHTML(rows, filter));
+      if (!path) return;
+      toast(plural(rows.length, "item exportado", "itens exportados") + " para " + path, "ok");
+      api.RevealInExplorer(path).catch(() => {});
+    } catch (e) { showError("Não foi possível exportar", e); }
+  };
+
   const header = (
     <PageHeader view="apps" actions={<>
+      <Dropdown trigger={["click"]} disabled={!rows.length} menu={{
+        items: [
+          { key: "csv", icon: <FileExcelOutlined />, label: "Planilha (CSV, abre no Excel)" },
+          { key: "html", icon: <Html5Outlined />, label: "Página HTML (para ler ou imprimir)" },
+        ],
+        onClick: ({ key }) => exportList(key as "csv" | "html"),
+      }}>
+        <Button icon={<ExportOutlined />}>Exportar <DownOutlined /></Button>
+      </Dropdown>
       <Button icon={<SettingOutlined />} onClick={() => api.OpenAppsSettings().catch((e) => toast(errMsg(e), "error"))}>Abrir Configurações do Windows</Button>
       <Button icon={<ReloadOutlined />} loading={loading} onClick={() => loadApps(true)}>Atualizar lista</Button>
     </>} />

@@ -1,7 +1,35 @@
-import { defineConfig } from "vite";
+import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import wails from "@wailsio/runtime/plugins/vite";
 import { fileURLToPath, URL } from "node:url";
+import { readdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { gzipSync } from "node:zlib";
+
+// Comprime JS/CSS em gzip (nível máximo) e apaga o original: o executável
+// embute só o .gz e o descomprime na primeira leitura (assets.go). O WebView2
+// não aceita Content-Encoding em respostas servidas pelo próprio aplicativo.
+function gzipAssets(): Plugin {
+  let outDir = "";
+  return {
+    name: "raiox-gzip",
+    apply: "build",
+    configResolved(c) { outDir = c.build.outDir; },
+    closeBundle() {
+      const walk = (dir: string) => {
+        for (const n of readdirSync(dir)) {
+          const p = join(dir, n);
+          if (statSync(p).isDirectory()) { walk(p); continue; }
+          if (!/\.(js|mjs|css|svg|json)$/.test(n) || statSync(p).size < 1024) continue;
+          const src = readFileSync(p);
+          writeFileSync(p + ".gz", gzipSync(src, { level: 9, memLevel: 9 }));
+          unlinkSync(p);
+        }
+      };
+      walk(outDir);
+    },
+  };
+}
 
 // "mock" troca o backend do Wails por dados simulados, para ver a interface no
 // navegador sem o aplicativo (npm run mock). Os builds normais usam o backend real.
@@ -19,5 +47,5 @@ export default defineConfig(({ mode }) => ({
   build: {
     chunkSizeWarningLimit: 4000,
   },
-  plugins: mode === "mock" ? [react()] : [react(), wails("./bindings")],
+  plugins: mode === "mock" ? [react()] : [react(), wails("./bindings"), gzipAssets()],
 }));

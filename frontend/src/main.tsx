@@ -4,14 +4,23 @@ import { App as AntApp, ConfigProvider, theme } from "antd";
 import ptBR from "antd/locale/pt_BR";
 import dayjs from "dayjs";
 import "dayjs/locale/pt-br";
-import { AllCommunityModule as GridModules, ModuleRegistry as GridRegistry } from "ag-grid-community";
-import { AllCommunityModule as ChartModules, ModuleRegistry as ChartRegistry } from "ag-charts-community";
+import {
+  ClientSideRowModelApiModule, ClientSideRowModelModule, CellStyleModule, ColumnApiModule, ExternalFilterModule, LocaleModule, ModuleRegistry as GridRegistry,
+  RenderApiModule, RowApiModule, RowAutoHeightModule, RowSelectionModule, RowStyleModule, TextEditorModule, TooltipModule, ValidationModule,
+} from "ag-grid-community";
+import { BarSeriesModule, CategoryAxisModule, LegendModule, ModuleRegistry as ChartRegistry, NumberAxisModule } from "ag-charts-community";
 import { Shell } from "./Shell";
 import { FONT, VizThemeProvider, type ThemeMode } from "./lib/ui";
 import "./styles.css";
 
-GridRegistry.registerModules([GridModules]);
-ChartRegistry.registerModules([ChartModules]);
+// Só os módulos usados (o pacote "AllCommunityModule" quase dobra o tamanho da interface).
+// Na prévia (npm run mock) o ValidationModule avisa no console se faltar algum.
+GridRegistry.registerModules([
+  ClientSideRowModelModule, ClientSideRowModelApiModule, RowSelectionModule, RowApiModule, RenderApiModule, ColumnApiModule,
+  TooltipModule, CellStyleModule, RowStyleModule, RowAutoHeightModule, TextEditorModule, ExternalFilterModule, LocaleModule,
+  ...(import.meta.env.MODE === "mock" ? [ValidationModule] : []),
+]);
+ChartRegistry.registerModules([BarSeriesModule, CategoryAxisModule, NumberAxisModule, LegendModule]);
 dayjs.locale("pt-br");
 
 // Três temas: claro, cinza (escuro suave, como o Windows clássico) e escuro.

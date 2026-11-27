@@ -92,3 +92,63 @@ body { -webkit-font-smoothing: antialiased; }
 .consumer .mono { word-break: break-all; }
 .consumer-ico { flex: 0 0 36px; width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; font-size: 18px; background: rgba(42, 120, 214, 0.12); color: #2a78d6; }
 .docker-df { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 4px; }
+
+/* Sobre */
+.ok-text { color: #2f9e6e; }
+[data-theme='dark'] .ok-text, [data-theme='gray'] .ok-text { color: #5cc08f; }
+.about { display: flex; flex-direction: column; gap: 0; }
+.about-hero { position: relative; overflow: hidden; display: flex; gap: 28px; align-items: center; padding: 34px 36px; border-radius: 18px; border: 1px solid var(--line);
+  background: linear-gradient(135deg, rgba(42, 120, 214, 0.16) 0%, rgba(124, 92, 214, 0.12) 55%, rgba(212, 102, 154, 0.10) 100%); }
+.about-hero-glow { position: absolute; width: 420px; height: 420px; right: -120px; top: -220px; border-radius: 50%;
+  background: radial-gradient(circle, rgba(57, 135, 229, 0.35), transparent 65%); pointer-events: none; }
+.about-logo { flex: 0 0 auto; border-radius: 22px; box-shadow: 0 12px 32px rgba(20, 60, 140, 0.35); position: relative; }
+.about-hero-text { flex: 1; min-width: 0; position: relative; }
+.about-tagline { font-size: 16px; color: var(--muted); margin-top: 4px; }
+.about-hero-actions { position: relative; }
+.about-chip { margin: 0; padding: 3px 10px; border-radius: 999px; font-size: 12.5px; background: rgba(127, 127, 127, 0.12); border-color: transparent; }
+.about-chip.strong { background: #2a78d6; color: #fff; font-weight: 600; }
+.about-chip.ok { background: rgba(47, 158, 110, 0.16); color: #2f9e6e; }
+[data-theme='dark'] .about-chip.ok, [data-theme='gray'] .about-chip.ok { color: #5cc08f; }
+.about-h { font-size: 17px; font-weight: 650; margin: 28px 0 12px; letter-spacing: -0.01em; }
+.about-features { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
+.about-feature { all: unset; box-sizing: border-box; cursor: pointer; display: flex; gap: 14px; align-items: center; padding: 14px 16px; border-radius: 14px;
+  border: 1px solid var(--line); background: var(--about-card, rgba(127, 127, 127, 0.04)); transition: transform .15s ease, border-color .15s ease, box-shadow .15s ease; }
+.about-feature:hover { transform: translateY(-2px); border-color: var(--accent); box-shadow: 0 8px 22px rgba(0, 0, 0, 0.12); }
+.about-feature:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.about-feature-ico { flex: 0 0 42px; height: 42px; border-radius: 12px; display: grid; place-items: center; font-size: 20px; color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 16%, transparent); }
+.about-feature-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; line-height: 1.35; }
+.about-feature-body span { font-size: 12.5px; color: var(--muted); }
+.about-feature-go { color: var(--faint); font-size: 12px; transition: transform .15s ease; }
+.about-feature:hover .about-feature-go { transform: translateX(3px); color: var(--accent); }
+.about-promises { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 12px; }
+.about-promise { display: flex; gap: 14px; padding: 16px 18px; border-radius: 14px; border: 1px solid var(--line); background: rgba(127, 127, 127, 0.04); line-height: 1.45; }
+.about-promise-ico { flex: 0 0 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; font-size: 17px; color: #2f9e6e; background: rgba(47, 158, 110, 0.14); }
+.about-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(440px, 1fr)); gap: 16px; margin-top: 28px; }
+.about-card { padding: 20px 22px; border-radius: 14px; border: 1px solid var(--line); background: rgba(127, 127, 127, 0.04); }
+.about-card h3 { margin: 0 0 14px; font-size: 16px; font-weight: 650; display: flex; gap: 8px; align-items: center; }
+.about-dl { margin: 0 0 12px; display: flex; flex-direction: column; }
+.about-dl > div { display: grid; grid-template-columns: 150px 1fr; gap: 12px; padding: 8px 0; border-top: 1px solid var(--line); }
+.about-dl > div:first-child { border-top: 0; }
+.about-dl dt { color: var(--muted); font-size: 13px; }
+.about-dl dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.about-paths { display: flex; flex-direction: column; }
+.about-path { display: flex; gap: 10px; align-items: center; justify-content: space-between; padding: 8px 0; border-top: 1px solid var(--line); }
+.about-path:first-child { border-top: 0; }
+.about-path .mono { word-break: break-all; }
+.about-stack { display: flex; flex-wrap: wrap; gap: 10px; }
+.about-tech { display: inline-flex; gap: 8px; align-items: baseline; padding: 7px 14px; border-radius: 999px; border: 1px solid var(--line); background: rgba(127, 127, 127, 0.05); font-size: 13px; }
+.about-tech .mono { color: var(--muted); word-break: normal; }
+.about-foot { display: flex; gap: 10px; align-items: center; justify-content: center; margin-top: 34px; padding-top: 18px; border-top: 1px solid var(--line); font-size: 12.5px; color: var(--faint); }
+
+/* Ponto de restauração no aviso de desinstalação */
+.rp-option { display: flex; gap: 12px; align-items: flex-start; margin-top: 12px; padding: 12px 14px; border-radius: 10px; border: 1px solid var(--line); background: rgba(47, 158, 110, 0.06); cursor: pointer; line-height: 1.45; }
+.rp-option.off { cursor: default; background: rgba(127, 127, 127, 0.06); }
+.rp-option.off > .anticon { font-size: 18px; color: var(--faint); margin-top: 2px; }
+
+/* Ferramentas do Windows */
+.tools-restore { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; padding: 18px 20px; border-radius: 14px; border: 1px solid var(--line); background: rgba(47, 158, 110, 0.07); }
+.tools-restore.off { background: rgba(250, 173, 20, 0.08); }
+.tools-restore-ico { flex: 0 0 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; font-size: 22px; color: #2f9e6e; background: rgba(47, 158, 110, 0.14); }
+.tools-restore.off .tools-restore-ico { color: var(--warn-text); background: rgba(250, 173, 20, 0.16); }
+.cell-2 .one { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

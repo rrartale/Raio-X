@@ -98,6 +98,14 @@ export function CopyText(text: string): $CancellablePromise<void> {
 }
 
 /**
+ * CreateRestorePoint pede ao Windows um ponto de restauração (com o aviso do
+ * administrador). Se já houver um das últimas 24 horas, o Windows não cria outro.
+ */
+export function CreateRestorePoint(description: string): $CancellablePromise<core$0.RestorePointResult> {
+    return $Call.ByID(149369005, description);
+}
+
+/**
  * DockerPrune roda "docker system prune" (nunca apaga volumes).
  */
 export function DockerPrune(all: boolean): $CancellablePromise<string> {
@@ -116,6 +124,13 @@ export function ExecutePlan(id: string, edits: core$0.PlanEdit[] | null, expecte
  */
 export function ForgetUninstall(id: string): $CancellablePromise<void> {
     return $Call.ByID(2866442542, id);
+}
+
+/**
+ * GetAboutInfo lê versão, build e dados do computador (somente leitura).
+ */
+export function GetAboutInfo(): $CancellablePromise<$models.AboutInfo> {
+    return $Call.ByID(1961158464);
 }
 
 /**
@@ -162,10 +177,24 @@ export function GetLevel(id: string, path: string): $CancellablePromise<core$0.L
 }
 
 /**
+ * GetRestoreStatus informa se a Proteção do Sistema está ligada.
+ */
+export function GetRestoreStatus(): $CancellablePromise<core$0.RestoreStatus> {
+    return $Call.ByID(4089037825);
+}
+
+/**
  * GetScanSummary devolve o resumo da análise.
  */
 export function GetScanSummary(id: string): $CancellablePromise<core$0.ScanSummary> {
     return $Call.ByID(1179508754, id);
+}
+
+/**
+ * GetStartupIcons devolve os ícones (data URL) das entradas indicadas.
+ */
+export function GetStartupIcons(ids: string[] | null): $CancellablePromise<{ [_ in string]?: string } | null> {
+    return $Call.ByID(348291990, ids);
 }
 
 /**
@@ -190,10 +219,24 @@ export function ListOperations(): $CancellablePromise<core$0.OpSummary[] | null>
 }
 
 /**
+ * ListStartup lista o que abre com o Windows (somente leitura).
+ */
+export function ListStartup(): $CancellablePromise<core$0.StartupResult> {
+    return $Call.ByID(2080093950);
+}
+
+/**
  * ListUninstalled devolve as desinstalações recentes (para buscar sobras).
  */
 export function ListUninstalled(): $CancellablePromise<core$0.UninstallRecord[] | null> {
     return $Call.ByID(3133395292);
+}
+
+/**
+ * ListWindowsTools lista as ferramentas do Windows que o Raio-X sabe abrir.
+ */
+export function ListWindowsTools(): $CancellablePromise<core$0.WindowsTool[] | null> {
+    return $Call.ByID(4069834321);
 }
 
 /**
@@ -226,6 +269,13 @@ export function OpenRecycleBin(): $CancellablePromise<void> {
 }
 
 /**
+ * OpenURL abre um endereço da web no navegador padrão (só https).
+ */
+export function OpenURL(url: string): $CancellablePromise<void> {
+    return $Call.ByID(3584934946, url);
+}
+
+/**
  * PickFolder abre o seletor de pastas do Windows.
  */
 export function PickFolder(title: string): $CancellablePromise<string> {
@@ -245,6 +295,14 @@ export function PlanOrphanCleanup(id: string): $CancellablePromise<core$0.Orphan
  */
 export function RemoveClaudeKey(): $CancellablePromise<core$0.ClaudeStatus> {
     return $Call.ByID(955342286);
+}
+
+/**
+ * RemoveInvalidStartup remove entradas que apontam para arquivos inexistentes
+ * (cópia .reg antes; atalhos para a Lixeira).
+ */
+export function RemoveInvalidStartup(ids: string[] | null): $CancellablePromise<core$0.StartupRemoveResult> {
+    return $Call.ByID(3038823313, ids);
 }
 
 /**
@@ -279,10 +337,25 @@ export function RunSystemCleanup(ids: string[] | null): $CancellablePromise<core
 }
 
 /**
+ * RunWindowsTool abre uma ferramenta da lista fixa.
+ */
+export function RunWindowsTool(id: string): $CancellablePromise<void> {
+    return $Call.ByID(2528387873, id);
+}
+
+/**
  * SaveClaudeSettings grava a chave (protegida pela DPAPI) e o modelo.
  */
 export function SaveClaudeSettings(key: string, model: string): $CancellablePromise<core$0.ClaudeStatus> {
     return $Call.ByID(2972576639, key, model);
+}
+
+/**
+ * SaveTextFile pergunta onde salvar e grava o texto (exportações). Devolve o
+ * caminho escolhido, ou "" se o usuário cancelar. Só grava .csv, .html ou .txt.
+ */
+export function SaveTextFile(title: string, filename: string, content: string): $CancellablePromise<string> {
+    return $Call.ByID(523683609, title, filename, content);
 }
 
 /**
@@ -308,6 +381,13 @@ export function SetHibernation(mode: string): $CancellablePromise<void> {
 }
 
 /**
+ * SetStartupEnabled ativa ou desativa uma entrada (reversível).
+ */
+export function SetStartupEnabled(id: string, enable: boolean): $CancellablePromise<void> {
+    return $Call.ByID(775018541, id, enable);
+}
+
+/**
  * StartProjectScan procura pastas recriáveis com os nomes escolhidos.
  */
 export function StartProjectScan(path: string, names: string[] | null): $CancellablePromise<string> {
@@ -319,6 +399,15 @@ export function StartProjectScan(path: string, names: string[] | null): $Cancell
  */
 export function StartScan(path: string): $CancellablePromise<string> {
     return $Call.ByID(3235265902, path);
+}
+
+/**
+ * StoreAppAction desinstala, redefine ou encerra um app da Store
+ * (uninstall | reset | terminate), sem administrador. O pacote e a pasta vêm
+ * da última lista lida do Windows.
+ */
+export function StoreAppAction(id: string, action: string): $CancellablePromise<core$0.StoreActionResult> {
+    return $Call.ByID(3043255591, id, action);
 }
 
 /**

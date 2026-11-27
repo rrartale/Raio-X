@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useState, type ReactNode } from "react";
 import { Flex, Layout, Menu, Segmented, Typography } from "antd";
 import {
-  AppstoreOutlined, BarChartOutlined, ClearOutlined, CodeOutlined, HddOutlined, HistoryOutlined, PartitionOutlined, SettingOutlined,
+  AppstoreOutlined, BarChartOutlined, ClearOutlined, CodeOutlined, HddOutlined, HistoryOutlined, InfoCircleOutlined, PartitionOutlined, RocketOutlined, SettingOutlined, ToolOutlined,
 } from "@ant-design/icons";
 import { api, isMock } from "./api";
 import { useUi, useViz, type ThemeMode } from "./lib/ui";
@@ -11,21 +11,27 @@ import { ScanView } from "./views/ScanView";
 import { AppsView } from "./views/AppsView";
 import { ProjectsView } from "./views/ProjectsView";
 import { SystemView } from "./views/SystemView";
+import { StartupView } from "./views/StartupView";
+import { ToolsView } from "./views/ToolsView";
 import { OrganizeView } from "./views/OrganizeView";
 import { HistoryView } from "./views/HistoryView";
 import { SettingsView } from "./views/SettingsView";
+import { AboutView } from "./views/AboutView";
 
-export type ViewKey = "drives" | "scan" | "apps" | "system" | "projects" | "organize" | "history" | "settings";
+export type ViewKey = "drives" | "scan" | "apps" | "startup" | "system" | "projects" | "organize" | "tools" | "history" | "settings" | "about";
 
 export const TITLES: Record<ViewKey, [string, string]> = {
   drives: ["Unidades", "Veja o espaço de cada HD e SSD e escolha o que analisar."],
   scan: ["Análise de espaço", "O que ocupa espaço — somente leitura, nada é alterado."],
   apps: ["Programas instalados", "Todos os programas e apps da Store, com data de instalação, atualização e tamanho."],
+  startup: ["Inicialização", "O que abre sozinho quando o Windows liga: desative o que não precisa, sem desinstalar nada."],
   system: ["Limpeza do sistema", "Arquivos que o próprio Windows sabe limpar e os grandes consumidores de espaço — o Raio-X mede, o Windows apaga."],
   projects: ["Pastas de projetos", "Encontre artefatos recriáveis (node_modules, dist, .venv…) e mande para a Lixeira com segurança."],
   organize: ["Organizar pasta", "Proposta de organização em subpastas com prévia completa e desfazer."],
+  tools: ["Ferramentas do Windows", "As ferramentas oficiais do Windows para sistema, disco, diagnóstico e reparo, num lugar só."],
   history: ["Histórico e desfazer", "Operações concluídas, desfazer movimentações e restaurar da Lixeira."],
   settings: ["Configurações", "Integração opcional com o Claude e regras de proteção."],
+  about: ["Sobre", "Versão, promessas de segurança e informações do computador."],
 };
 
 export interface ScanRequest { id: string; root: string; seq: number }
@@ -58,11 +64,14 @@ const MENU = [
   { key: "drives", icon: <HddOutlined />, label: "Unidades" },
   { key: "scan", icon: <BarChartOutlined />, label: "Análise de espaço" },
   { key: "apps", icon: <AppstoreOutlined />, label: "Programas instalados" },
+  { key: "startup", icon: <RocketOutlined />, label: "Inicialização" },
   { key: "system", icon: <ClearOutlined />, label: "Limpeza do sistema" },
   { key: "projects", icon: <CodeOutlined />, label: "Pastas de projetos" },
   { key: "organize", icon: <PartitionOutlined />, label: "Organizar pasta" },
+  { key: "tools", icon: <ToolOutlined />, label: "Ferramentas do Windows" },
   { key: "history", icon: <HistoryOutlined />, label: "Histórico e desfazer" },
   { key: "settings", icon: <SettingOutlined />, label: "Configurações" },
+  { key: "about", icon: <InfoCircleOutlined />, label: "Sobre" },
 ];
 
 export function Shell() {
@@ -119,11 +128,14 @@ export function Shell() {
             {pane("drives", <DrivesView />)}
             {pane("scan", <ScanView active={view === "scan"} />)}
             {pane("apps", <AppsView active={view === "apps"} />)}
+            {pane("startup", <StartupView active={view === "startup"} />)}
             {pane("system", <SystemView active={view === "system"} />)}
             {pane("projects", <ProjectsView />)}
             {pane("organize", <OrganizeView active={view === "organize"} />)}
+            {pane("tools", <ToolsView active={view === "tools"} />)}
             {pane("history", <HistoryView active={view === "history"} />)}
             {pane("settings", <SettingsView active={view === "settings"} />)}
+            {pane("about", <AboutView active={view === "about"} />)}
           </div>
         </Layout.Content>
       </Layout>

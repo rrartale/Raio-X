@@ -72,7 +72,7 @@ export function HistoryView({ active }: { active: boolean }) {
             description={<>Abra a Lixeira, localize o item pelo nome (a coluna <i>Local original</i> mostra de onde ele saiu), clique com o botão direito e escolha <b>Restaurar</b>. Ele volta exatamente para o caminho original.</>} />
           {ops.map((op) => {
             const isOrg = op.type === "organize";
-            const isLeft = op.type === "leftovers" || op.type === "orphan";
+            const isLeft = op.type === "leftovers" || op.type === "orphan" || op.type === "startup";
             const icon = isOrg ? <PartitionOutlined /> : isLeft ? <AppstoreOutlined /> : <ClearOutlined />;
             const sections: { key: string; label: string; children: React.ReactNode }[] = [];
             if (op.regKeys && op.regKeys.length) sections.push({

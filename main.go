@@ -9,6 +9,13 @@ import (
 
 const version = "2.1.0"
 
+// Preenchidos pelo build-windows.ps1 (-ldflags -X) com o commit do Git.
+var (
+	gitCommit     string
+	gitCommitTime string
+	gitDirty      string
+)
+
 // A interface (React + Ant Design, gerada pelo Vite em frontend/dist) fica
 // embutida no executável.
 //
@@ -23,7 +30,7 @@ func main() {
 			application.NewService(NewApp()),
 		},
 		Assets: application.AssetOptions{
-			Handler: application.AssetFileServerFS(assets),
+			Handler: compressedAssets(assets, "frontend/dist"),
 		},
 	})
 

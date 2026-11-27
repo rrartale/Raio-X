@@ -1,5 +1,5 @@
 export type * from "../../bindings/raiox/internal/core/models";
-export type { AppInfo, CheckResult } from "../../bindings/raiox/models";
+export type { AboutInfo, AppInfo, CheckResult } from "../../bindings/raiox/models";
 
 export interface ScanProgress { scanId: string; current: string; files: number; dirs: number; bytes: number; denied: number; elapsedMs: number; running: boolean; cancelled: boolean; partial: boolean; error: string }
 export interface ProjectProgress { scanId: string; phase: string; current: string; dirs: number; found: number; sized: number; bytes: number; running: boolean; cancelled: boolean }
