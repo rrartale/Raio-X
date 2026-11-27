@@ -366,7 +366,9 @@ export function AppsView({ active }: { active: boolean }) {
     try { r = await api.RemoveLeftovers(left.id, sel.map((i) => i.id)); } catch (e) { busy.close(); showError("As sobras não foram removidas", e); return; }
     busy.close();
     const done = new Set((r.removed || []).map((x) => x.kind + "|" + x.path.toLowerCase()));
-    setLeft({ ...left, items: (left.items || []).map((i) => (done.has(i.kind + "|" + i.path.toLowerCase()) ? { ...i, sent: true } : i)) });
+    const items = (left.items || []).map((i) => (done.has(i.kind + "|" + i.path.toLowerCase()) ? { ...i, sent: true } : i));
+    // Sem nada para conferir, a janela de sobras fecha: o resumo abaixo já diz o que foi feito.
+    setLeft(items.some((i) => !i.sent) ? { ...left, items } : null);
     setLeftSel([]);
     await info({
       title: "Sobras removidas",
@@ -465,18 +467,19 @@ export function AppsView({ active }: { active: boolean }) {
   ], [toast, uninstallApp, cleanOrphan, moreAction]);
 
   const leftCols = useMemo<ColDef<Leftover>[]>(() => [
-    { headerName: "Tipo", field: "kind", width: 150, cellRenderer: (p: { data: Leftover }) => <span>{KIND_LABEL[p.data.kind]?.[1]} {KIND_LABEL[p.data.kind]?.[0]}</span> },
-    { headerName: "Local", field: "path", flex: 2, minWidth: 260, cellClass: "mono", wrapText: true, autoHeight: true, tooltip: (p) => p.data?.path },
+    { headerName: "Tipo", field: "kind", width: 125, cellRenderer: (p: { data: Leftover }) => <span>{KIND_LABEL[p.data.kind]?.[1]} {KIND_LABEL[p.data.kind]?.[0]}</span> },
+    { headerName: "Local", field: "path", flex: 3, minWidth: 280, wrapText: true, autoHeight: true, tooltip: (p) => p.data?.path,
+      cellRenderer: (p: { data: Leftover }) => <div className="cell-2 mono dest-rel">{p.data.path}</div> },
     {
-      headerName: "Tamanho", field: "size", width: 130, type: "rightAligned",
+      headerName: "Tamanho", field: "size", width: 115, type: "rightAligned",
       cellRenderer: (p: { data: Leftover }) => (p.data.kind === "regkey" ? <span>{plural(p.data.files, "item", "itens")}</span> : <div className="cell-2">{fmtBytes(p.data.size)}<div className="sub">{plural(p.data.files, "arquivo", "arquivos")}</div></div>),
     },
-    { headerName: "Confiança", field: "confidence", width: 120, cellRenderer: (p: { data: Leftover }) => (p.data.confidence === "alta" ? <Tag color="success" icon={<CheckCircleOutlined />}>alta</Tag> : <Tag color="warning" icon={<WarningOutlined />}>média</Tag>) },
+    { headerName: "Confiança", field: "confidence", width: 110, cellRenderer: (p: { data: Leftover }) => (p.data.confidence === "alta" ? <Tag color="success" icon={<CheckCircleOutlined />}>alta</Tag> : <Tag color="warning" icon={<WarningOutlined />}>média</Tag>) },
     {
-      headerName: "Por que", field: "reason", flex: 2, minWidth: 260, wrapText: true, autoHeight: true, sortable: false,
+      headerName: "Por que", field: "reason", flex: 2, minWidth: 220, wrapText: true, autoHeight: true, sortable: false,
       cellRenderer: (p: { data: Leftover }) => <div className="cell-2">{p.data.reason}{p.data.note && <div className="small warn-text">{p.data.note}</div>}</div>,
     },
-    { headerName: "", colId: "act", width: 90, sortable: false, cellRenderer: (p: { data: Leftover }) => <PathActions path={p.data.path} kind={p.data.kind === "regkey" ? "reg" : p.data.kind === "file" ? "file" : "dir"} /> },
+    { headerName: "", colId: "act", width: 80, sortable: false, cellRenderer: (p: { data: Leftover }) => <PathActions path={p.data.path} kind={p.data.kind === "regkey" ? "reg" : p.data.kind === "file" ? "file" : "dir"} /> },
   ], []);
 
   const exportList = async (fmt: "csv" | "html") => {
@@ -521,6 +524,7 @@ export function AppsView({ active }: { active: boolean }) {
   const sizeKnown = visible.reduce((s, x) => s + (x.size || 0), 0);
   const missing = visible.filter((x) => !x.size && x.location && !x.locationMissing).length;
   const leftItems = (left?.items || []).filter((i) => !i.sent);
+  const leftRemoved = (left?.items || []).length - leftItems.length;
   const selBytes = leftSel.reduce((s, i) => s + (i.size || 0), 0);
 
   const leftPanel = left ? (
@@ -530,12 +534,15 @@ export function AppsView({ active }: { active: boolean }) {
           <Typography.Title level={5} style={{ margin: 0 }}>Sobras de {left.record.name}</Typography.Title>
           <Typography.Text type="secondary" style={{ fontSize: 13 }}>
             {plural(leftItems.length, "item encontrado", "itens encontrados")} em {fmtDuration(left.durationMs)}
+            {leftRemoved > 0 && <> · {plural(leftRemoved, "removido", "removidos")}</>}
             {left.keys && left.keys.length > 0 && <> · nomes procurados: <span className="mono">{left.keys.join(", ")}</span></>}
           </Typography.Text>
         </div>
       </Flex>
       {left.stillInstalled && <Alert type="warning" showIcon style={{ marginBottom: 12 }} title="O programa ainda está instalado" description="Os itens abaixo são só informativos. Termine a desinstalação (ou rode-a de novo) e refaça a busca para poder remover as sobras." />}
-      {!leftItems.length ? <EmptyState text="Nenhuma sobra encontrada. O desinstalador limpou tudo o que o Raio-X sabe procurar." /> : (
+      {!leftItems.length ? <EmptyState text={leftRemoved > 0 ? "Todas as sobras encontradas foram removidas."
+        : left.record.kind === "manual" ? "Nenhuma sobra encontrada com esse nome" + (left.record.location ? " nem nessa pasta." : ".")
+        : "Nenhuma sobra encontrada. O desinstalador limpou tudo o que o Raio-X sabe procurar."} /> : (
         <>
           <Flex gap={8} wrap align="center" style={{ marginBottom: 10 }}>
             <Button size="small" icon={<CheckCircleOutlined />} disabled={!leftItems.some((i) => i.removable && i.confidence === "alta")}
