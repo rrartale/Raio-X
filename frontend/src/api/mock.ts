@@ -21,7 +21,7 @@ let seq = 1;
 const nid = () => "m" + seq++;
 
 export async function GetAppInfo(): Promise<T.AppInfo> {
-  return { version: "2.0.1 (prévia)", journalDir: "C:\\Users\\voce\\AppData\\Roaming\\RaioXDoDisco\\operacoes", initError: "" };
+  return { version: "2.1.0 (prévia)", journalDir: "C:\\Users\\voce\\AppData\\Roaming\\RaioXDoDisco\\operacoes", initError: "" };
 }
 export async function GetDrives(): Promise<T.Drive[]> {
   await wait(300);

@@ -7,7 +7,7 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
-const version = "2.0.1"
+const version = "2.1.0"
 
 // A interface (React + Ant Design, gerada pelo Vite em frontend/dist) fica
 // embutida no executável.
