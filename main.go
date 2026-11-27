@@ -7,7 +7,7 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
-const version = "2.3.4"
+const version = "2.3.5"
 
 // Preenchidos pelo build-windows.ps1 (-ldflags -X) com o commit do Git.
 var (
