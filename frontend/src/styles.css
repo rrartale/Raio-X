@@ -6,13 +6,19 @@
   --bar-bg: rgba(255, 255, 255, 0.86);
   --warn-text: #ad6800;
 }
-[data-theme='dark'] {
+[data-theme='dark'], [data-theme='gray'] {
   --muted: rgba(255, 255, 255, 0.6);
   --faint: rgba(255, 255, 255, 0.42);
   --line: rgba(255, 255, 255, 0.08);
   --bar-bg: rgba(27, 28, 32, 0.9);
   --warn-text: #fab219;
   color-scheme: dark;
+}
+[data-theme='gray'] {
+  --muted: rgba(255, 255, 255, 0.66);
+  --faint: rgba(255, 255, 255, 0.48);
+  --line: rgba(255, 255, 255, 0.1);
+  --bar-bg: rgba(54, 55, 60, 0.92);
 }
 html, body, #root { height: 100%; margin: 0; }
 body { -webkit-font-smoothing: antialiased; }
@@ -23,6 +29,7 @@ body { -webkit-font-smoothing: antialiased; }
 .brand { display: flex; gap: 12px; align-items: center; padding: 20px 20px 18px; }
 .brand-name { font-weight: 700; font-size: 16px; letter-spacing: -0.01em; }
 .brand-sub { font-size: 12px; color: var(--muted); }
+.theme-label { margin-bottom: 8px; }
 .sider-foot { margin-top: auto; padding: 14px 20px 18px; font-size: 13px; color: var(--muted); border-top: 1px solid var(--line); }
 
 .content { overflow-y: auto; height: 100vh; }
@@ -43,7 +50,7 @@ body { -webkit-font-smoothing: antialiased; }
 
 .drive-card .ant-card-body { display: flex; flex-direction: column; gap: 14px; height: 100%; }
 .drive-ico { width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; font-size: 22px; background: rgba(42, 120, 214, 0.12); color: #2a78d6; }
-[data-theme='dark'] .drive-ico { color: #3987e5; background: rgba(57, 135, 229, 0.16); }
+[data-theme='dark'] .drive-ico, [data-theme='gray'] .drive-ico { color: #3987e5; background: rgba(57, 135, 229, 0.16); }
 
 .current-path { font-family: var(--mono); font-size: 12px; padding: 8px 10px; border-radius: 8px; background: var(--line); word-break: break-all; min-height: 34px; }
 
@@ -59,6 +66,10 @@ body { -webkit-font-smoothing: antialiased; }
 .cell-2 .sub { font-size: 12px; color: var(--muted); }
 .mono.dest-rel { word-break: normal; overflow-wrap: anywhere; min-width: 0; }
 .cell-name { font-weight: 600; }
+.app-cell { display: flex; align-items: center; gap: 10px; min-width: 0; height: 100%; }
+.app-cell .cell-2 { min-width: 0; }
+.app-icon { flex: 0 0 28px; width: 28px; height: 28px; display: inline-flex; align-items: center; justify-content: center; font-size: 20px; color: var(--muted); opacity: .8; }
+.app-icon img { width: 28px; height: 28px; object-fit: contain; image-rendering: auto; opacity: 1; }
 .ag-cell-wrap-text { word-break: break-word; }
 
 .result-list { max-height: 300px; overflow: auto; border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; margin: 10px 0; display: flex; flex-direction: column; gap: 6px; }
@@ -66,3 +77,17 @@ body { -webkit-font-smoothing: antialiased; }
 .suggest-btn { height: auto !important; padding: 6px 12px !important; display: flex !important; gap: 8px; align-items: center; text-align: left; white-space: normal; }
 .legend-dot { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
 .chart-click-hint { font-size: 12px; color: var(--muted); margin-top: 4px; }
+
+/* Limpeza do sistema */
+.sys-list { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.sys-row { display: flex; gap: 14px; align-items: flex-start; padding: 12px 16px; border-top: 1px solid var(--line); cursor: pointer; }
+.sys-row:first-child { border-top: 0; }
+.sys-row:hover { background: var(--line); }
+.sys-row.on { background: rgba(42, 120, 214, 0.06); }
+.sys-main { flex: 1; min-width: 0; line-height: 1.45; }
+.sys-size { flex: 0 0 150px; text-align: right; line-height: 1.4; font-variant-numeric: tabular-nums; }
+.consumer-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); gap: 14px; }
+.consumer { border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; }
+.consumer .mono { word-break: break-all; }
+.consumer-ico { flex: 0 0 36px; width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; font-size: 18px; background: rgba(42, 120, 214, 0.12); color: #2a78d6; }
+.docker-df { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 4px; }

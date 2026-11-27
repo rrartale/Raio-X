@@ -39,11 +39,11 @@ type InstalledApp struct {
 	Installed     int64  `json:"installed"`
 	InstalledNote string `json:"installedNote"`
 	// Updated: última alteração conhecida (ms), quando é posterior à instalação.
-	Updated       int64  `json:"updated"`
-	UpdatedNote   string `json:"updatedNote"`
-	Size          int64  `json:"size"`
-	SizeSource    string `json:"sizeSource"`
-	Location      string `json:"location"`
+	Updated     int64  `json:"updated"`
+	UpdatedNote string `json:"updatedNote"`
+	Size        int64  `json:"size"`
+	SizeSource  string `json:"sizeSource"`
+	Location    string `json:"location"`
 	// LocationMissing: a pasta de instalação registrada não existe mais.
 	LocationMissing bool `json:"locationMissing"`
 	// Orphan: o desinstalador e a pasta sumiram; só sobrou o registro.
@@ -53,6 +53,7 @@ type InstalledApp struct {
 	HelpLink      string `json:"helpLink"`
 	Source        string `json:"source"`
 
+	iconSrc    string // valor DisplayIcon do registro ("arquivo,índice")
 	keyTime    int64  // última gravação da chave no registro
 	family     string // família do pacote (apps da Store)
 	uninstDir  string // pasta do desinstalador
@@ -263,6 +264,7 @@ func entryFromKey(r uninstallRoot, sub string, k registry.Key) (InstalledApp, bo
 		Location:  cleanLocation(regString(k, "InstallLocation")),
 		HelpLink:  firstNonEmpty(regString(k, "URLInfoAbout"), regString(k, "HelpLink")),
 		Source:    r.label + `\` + sub,
+		iconSrc:   regString(k, "DisplayIcon"),
 	}
 	if st, err := k.Stat(); err == nil {
 		a.keyTime = st.ModTime().UnixMilli()

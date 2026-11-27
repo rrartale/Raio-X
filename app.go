@@ -31,10 +31,12 @@ type App struct {
 	sizeCancel context.CancelFunc
 	appLocs    map[string]string
 	appsCache  map[string]core.InstalledApp
+	icons      map[string]string
 	uninst     *core.UninstallLog
 	leftScan   *core.LeftoverScan
 	dataDir    string
 	initErr    string
+	sysBusy    bool
 }
 
 // NewApp cria o aplicativo.
@@ -307,6 +309,114 @@ func (a *App) RemoveLeftovers(scanID string, ids []string) (core.LeftoverResult,
 		return core.LeftoverResult{}, err
 	}
 	return s.Remove(ids, apps, a.journal, filepath.Join(a.dataDir, "registro"))
+}
+
+// GetAppIcons devolve os ícones (data URL PNG) dos programas indicados, da
+// última lista. Programas sem ícone ficam com "". Somente leitura, com cache.
+func (a *App) GetAppIcons(ids []string) map[string]string {
+	out := make(map[string]string, len(ids))
+	for _, id := range ids {
+		a.mu.Lock()
+		app, ok := a.appsCache[id]
+		icon, cached := a.icons[id]
+		a.mu.Unlock()
+		if !ok {
+			continue
+		}
+		if !cached {
+			icon = core.AppIcon(app)
+			a.mu.Lock()
+			if a.icons == nil {
+				a.icons = map[string]string{}
+			}
+			a.icons[id] = icon
+			a.mu.Unlock()
+		}
+		out[id] = icon
+	}
+	return out
+}
+
+// PlanOrphanCleanup monta a prévia da limpeza de um programa que só tem o
+// registro (pasta e desinstalador apagados). Somente leitura.
+func (a *App) PlanOrphanCleanup(id string) (*core.OrphanPlan, error) {
+	res := core.ListInstalledApps(context.Background())
+	a.cacheApps(res.Apps)
+	return core.PlanOrphanCleanup(a.guard, id, res.Apps)
+}
+
+// CleanOrphan executa a limpeza confirmada (itemIDs da prévia). Faz cópia
+// .reg antes de apagar e pede administrador só se algum item exigir.
+func (a *App) CleanOrphan(id string, itemIDs []string) (core.OrphanResult, error) {
+	if a.journal == nil {
+		return core.OrphanResult{}, errors.New(a.initErr)
+	}
+	res := core.ListInstalledApps(context.Background())
+	out, err := core.ExecuteOrphanCleanup(a.guard, id, itemIDs, res.Apps, a.journal, filepath.Join(a.dataDir, "registro"))
+	if err == nil {
+		a.cacheApps(core.ListInstalledApps(context.Background()).Apps)
+	}
+	return out, err
+}
+
+// ---------- limpeza do sistema ----------
+
+// ScanSystemCleanup mede as categorias da Limpeza de Disco e os grandes
+// consumidores (WSL, Docker, hibernação). Somente leitura.
+func (a *App) ScanSystemCleanup() *core.SysScan {
+	return core.ScanSystemCleanup(a.ctx)
+}
+
+// sysLock impede duas operações do sistema ao mesmo tempo.
+func (a *App) sysLock() (func(), error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.sysBusy {
+		return nil, errors.New("já há uma limpeza do sistema em andamento")
+	}
+	a.sysBusy = true
+	return func() { a.mu.Lock(); a.sysBusy = false; a.mu.Unlock() }, nil
+}
+
+// RunSystemCleanup entrega as categorias escolhidas à Limpeza de Disco do
+// Windows (e ao DISM, se escolhido). Pede administrador só para isso.
+func (a *App) RunSystemCleanup(ids []string) (core.SysResult, error) {
+	unlock, err := a.sysLock()
+	if err != nil {
+		return core.SysResult{}, err
+	}
+	defer unlock()
+	return core.RunSystemCleanup(ids, filepath.Join(a.dataDir, "sistema"))
+}
+
+// CompactDisks compacta os discos virtuais do WSL/Docker escolhidos.
+func (a *App) CompactDisks(ids []string) (core.SysResult, error) {
+	unlock, err := a.sysLock()
+	if err != nil {
+		return core.SysResult{}, err
+	}
+	defer unlock()
+	return core.CompactDisks(a.ctx, ids, filepath.Join(a.dataDir, "sistema"))
+}
+
+// DockerPrune roda "docker system prune" (nunca apaga volumes).
+func (a *App) DockerPrune(all bool) (string, error) {
+	unlock, err := a.sysLock()
+	if err != nil {
+		return "", err
+	}
+	defer unlock()
+	return core.DockerPrune(a.ctx, all)
+}
+
+// SetHibernation liga, reduz ou desliga a hibernação (off | reduced | full).
+func (a *App) SetHibernation(mode string) error {
+	unlock, err := a.sysLock()
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	return core.SetHibernation(mode)
 }
 
 // MeasureAppSizes mede as pastas de instalação dos programas indicados (da

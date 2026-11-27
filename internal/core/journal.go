@@ -278,6 +278,9 @@ func (j *Journal) Undo(id string, g *Guard) (UndoResult, error) {
 	if h.Type == "leftovers" {
 		return j.undoLeftovers(id, h, entries)
 	}
+	if h.Type == "orphan" {
+		return j.undoOrphan(id, h, entries)
+	}
 	if h.Type != "organize" {
 		return UndoResult{}, errors.New("esta operação não tem movimentações para desfazer; restaure os itens pela Lixeira")
 	}

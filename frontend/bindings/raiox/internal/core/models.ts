@@ -93,11 +93,58 @@ export interface CleanResult {
 }
 
 /**
+ * Consumer é um grande consumidor de espaço que não é "lixo": discos virtuais
+ * do WSL e do Docker, o arquivo de hibernação e o de paginação.
+ */
+export interface Consumer {
+    "id": string;
+
+    /**
+     * wsl | docker | hiber | pagefile
+     */
+    "kind": string;
+    "name": string;
+    "path": string;
+    "size": number;
+    "detail": string;
+
+    /**
+     * hiber: full | reduced | off
+     */
+    "state": string;
+    "note": string;
+
+    /**
+     * compact | prune | hiber-off | hiber-reduced | hiber-full
+     */
+    "actions": string[] | null;
+    "docker": DockerDF | null;
+}
+
+/**
  * Crumb é um item da trilha de navegação.
  */
 export interface Crumb {
     "name": string;
     "path": string;
+}
+
+/**
+ * DockerDF resume o "docker system df".
+ */
+export interface DockerDF {
+    "running": boolean;
+    "reclaimable": number;
+    "rows": DockerDFRow[] | null;
+    "note": string;
+}
+
+export interface DockerDFRow {
+    "type": string;
+    "total": string;
+    "active": string;
+    "size": number;
+    "reclaimable": number;
 }
 
 /**
@@ -359,6 +406,68 @@ export interface OrgFile {
 }
 
 /**
+ * OrphanItem é um item que a limpeza vai remover.
+ */
+export interface OrphanItem {
+    "id": string;
+
+    /**
+     * uninstall | regkey | service | shortcut | folder
+     */
+    "kind": string;
+    "path": string;
+    "detail": string;
+    "admin": boolean;
+}
+
+/**
+ * OrphanOutcome é o resultado de um item.
+ */
+export interface OrphanOutcome {
+    "id": string;
+    "kind": string;
+    "path": string;
+
+    /**
+     * removed | kept | failed
+     */
+    "status": string;
+    "note": string;
+    "backup": string;
+}
+
+/**
+ * OrphanPlan é o que será feito, mostrado antes da confirmação.
+ */
+export interface OrphanPlan {
+    "appId": string;
+    "name": string;
+
+    /**
+     * pastas que não existem mais
+     */
+    "dirs": string[] | null;
+    "items": OrphanItem[] | null;
+    "needsAdmin": boolean;
+
+    /**
+     * dados do programa que não são tocados
+     */
+    "kept": string[] | null;
+}
+
+/**
+ * OrphanResult resume a limpeza.
+ */
+export interface OrphanResult {
+    "removed": number;
+    "failed": number;
+    "backupDir": string;
+    "opId": string;
+    "items": OrphanOutcome[] | null;
+}
+
+/**
  * PlanCounts resume a prévia para o botão de confirmação.
  */
 export interface PlanCounts {
@@ -503,6 +612,82 @@ export interface ScanSummary {
     "categories": CategoryStat[] | null;
     "durationMs": number;
     "finishedAt": number;
+}
+
+/**
+ * SysCategory é uma categoria da Limpeza de Disco do Windows.
+ */
+export interface SysCategory {
+    "id": string;
+    "name": string;
+    "description": string;
+
+    /**
+     * estimativa do que será liberado
+     */
+    "size": number;
+
+    /**
+     * tudo o que há nas pastas (quando difere)
+     */
+    "total": number;
+
+    /**
+     * arquivos medidos
+     */
+    "files": number;
+
+    /**
+     * false: só o Windows consegue medir
+     */
+    "sizeKnown": boolean;
+    "note": string;
+    "warning": string;
+    "recommended": boolean;
+    "slow": boolean;
+
+    /**
+     * pasta principal, para "ver o que ocupa"
+     */
+    "folder": string;
+}
+
+export interface SysResult {
+    "freeBefore": number;
+    "freeAfter": number;
+    "freed": number;
+    "steps": SysStep[] | null;
+    "logDir": string;
+    "durationMs": number;
+}
+
+/**
+ * SysScan é o resultado da medição (nada é alterado).
+ */
+export interface SysScan {
+    "drive": string;
+    "free": number;
+    "capacity": number;
+    "categories": SysCategory[] | null;
+    "consumers": Consumer[] | null;
+    "excluded": string[] | null;
+    "durationMs": number;
+}
+
+/**
+ * SysStep é o resultado de uma etapa executada pelo Windows.
+ */
+export interface SysStep {
+    "id": string;
+    "name": string;
+    "ok": boolean;
+    "note": string;
+
+    /**
+     * para discos virtuais
+     */
+    "before": number;
+    "after": number;
 }
 
 /**

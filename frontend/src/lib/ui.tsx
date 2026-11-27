@@ -9,12 +9,14 @@ import { errMsg } from "./format";
 export const FONT = "'Segoe UI Variable Text', 'Segoe UI', system-ui, -apple-system, sans-serif";
 export const MONO = "'Cascadia Mono', Consolas, 'Courier New', monospace";
 
-interface ThemeCtx { dark: boolean; setDark: (v: boolean) => void; viz: VizPalette; gridTheme: Theme; chartTheme: AgChartTheme }
+export type ThemeMode = "light" | "gray" | "dark";
+interface ThemeCtx { mode: ThemeMode; dark: boolean; setMode: (m: ThemeMode) => void; viz: VizPalette; gridTheme: Theme; chartTheme: AgChartTheme }
 const Ctx = createContext<ThemeCtx | null>(null);
 
 /** Gera os temas do AG Grid e AG Charts a partir dos tokens do Ant Design. */
-export function VizThemeProvider({ dark, setDark, children }: { dark: boolean; setDark: (v: boolean) => void; children: ReactNode }) {
+export function VizThemeProvider({ mode, setMode, children }: { mode: ThemeMode; setMode: (m: ThemeMode) => void; children: ReactNode }) {
   const { token } = antTheme.useToken();
+  const dark = mode !== "light";
   const value = useMemo<ThemeCtx>(() => {
     const viz = dark ? VIZ_DARK : VIZ_LIGHT;
     const gridTheme = themeQuartz.withPart(dark ? colorSchemeDark : colorSchemeLight).withParams({
@@ -44,8 +46,8 @@ export function VizThemeProvider({ dark, setDark, children }: { dark: boolean; s
         },
       },
     };
-    return { dark, setDark, viz, gridTheme, chartTheme };
-  }, [dark, setDark, token]);
+    return { mode, dark, setMode, viz, gridTheme, chartTheme };
+  }, [mode, dark, setMode, token]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 

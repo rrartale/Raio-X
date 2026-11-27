@@ -1,0 +1,282 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Alert, Button, Checkbox, Flex, Progress, Skeleton, Space, Tag, Tooltip, Typography } from "antd";
+import {
+  ClearOutlined, CloudServerOutlined, CompressOutlined, DatabaseOutlined, InfoCircleOutlined, PoweroffOutlined, ReloadOutlined,
+  SafetyCertificateOutlined, SearchOutlined, ThunderboltOutlined, WarningOutlined,
+} from "@ant-design/icons";
+import { api, type Consumer, type SysCategory, type SysResult, type SysScan } from "../api";
+import { PageHeader, useNav } from "../Shell";
+import { Kpis, PathActions, Section } from "../components/common";
+import { errMsg, fmtBytes, fmtDuration, nf, plural } from "../lib/format";
+import { useBusy, useUi } from "../lib/ui";
+
+const { Text } = Typography;
+
+const KIND_ICON: Record<string, React.ReactNode> = {
+  wsl: <CloudServerOutlined />, docker: <DatabaseOutlined />, hiber: <PoweroffOutlined />, pagefile: <ThunderboltOutlined />,
+};
+
+export function SystemView({ active }: { active: boolean }) {
+  const { toast, showError, confirm, info } = useUi();
+  const busy = useBusy();
+  const nav = useNav();
+  const [scan, setScan] = useState<SysScan | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [sel, setSel] = useState<Set<string>>(new Set());
+
+  const load = useCallback(async (notify = false) => {
+    setLoading(true);
+    try {
+      const s = await api.ScanSystemCleanup();
+      setScan(s);
+      if (s) setSel(new Set((s.categories || []).filter((c) => c.recommended && !(c.sizeKnown && c.size === 0)).map((c) => c.id)));
+      if (notify) toast("Medição atualizada.", "ok");
+    } catch (e) { toast(errMsg(e), "error"); }
+    setLoading(false);
+  }, [toast]);
+
+  const started = useRef(false);
+  useEffect(() => { if (active && !started.current) { started.current = true; load(); } }, [active, load]);
+
+  const cats = useMemo(() => scan?.categories || [], [scan]);
+  const consumers = useMemo(() => scan?.consumers || [], [scan]);
+  const chosen = cats.filter((c) => sel.has(c.id));
+  const estimate = chosen.reduce((s, c) => s + (c.sizeKnown ? c.size : 0), 0);
+  const unknownChosen = chosen.filter((c) => !c.sizeKnown).length;
+  const bigTotal = consumers.filter((c) => c.kind !== "pagefile").reduce((s, c) => s + c.size, 0);
+
+  const toggle = (id: string, on: boolean) => setSel((s) => { const n = new Set(s); if (on) n.add(id); else n.delete(id); return n; });
+
+  const showResult = useCallback(async (title: string, r: SysResult, extraNote?: React.ReactNode) => {
+    await info({
+      title,
+      content: (
+        <>
+          <Kpis card={false} items={[
+            { label: "Espaço livre antes", value: fmtBytes(r.freeBefore) },
+            { label: "Espaço livre agora", value: fmtBytes(r.freeAfter) },
+            { label: "Liberado", value: r.freed > 0 ? fmtBytes(r.freed) : "—", sub: r.freed <= 0 ? "Outros programas também gravam no disco ao mesmo tempo" : undefined },
+            { label: "Duração", value: fmtDuration(r.durationMs) },
+          ]} />
+          <div className="result-list">
+            {(r.steps || []).map((s) => (
+              <div key={s.id}>
+                <Tag color={s.ok ? "success" : "error"}>{s.ok ? "Concluído" : "Falhou"}</Tag> <b>{s.name}</b>
+                {s.before > 0 && <span className="small muted"> — {fmtBytes(s.before)} → {fmtBytes(s.after)}{s.before > s.after ? <b> (−{fmtBytes(s.before - s.after)})</b> : null}</span>}
+                {s.note && <div className={s.ok ? "small muted" : "small warn-text"}>{s.note}</div>}
+              </div>
+            ))}
+          </div>
+          {extraNote}
+        </>
+      ),
+      extra: r.logDir ? <Button onClick={() => api.OpenFolder(r.logDir).catch((e) => toast(errMsg(e), "error"))}>Abrir registro da operação</Button> : undefined,
+    });
+  }, [info, toast]);
+
+  // ---------- Limpeza de Disco ----------
+  const runCleanup = useCallback(async () => {
+    if (!chosen.length) return;
+    const dism = chosen.some((c) => c.id === "dism");
+    const warnings = chosen.filter((c) => c.warning);
+    const ok = await confirm({
+      title: "Limpar com as ferramentas do Windows?",
+      icon: <SafetyCertificateOutlined style={{ color: "#2a78d6" }} />,
+      okText: "Limpar (pede administrador)",
+      width: 640,
+      content: (
+        <>
+          <p>O Raio-X vai entregar {plural(chosen.length, "categoria", "categorias")} à <b>Limpeza de Disco do Windows</b>{dism ? <> e ao <b>DISM</b></> : null}. Quem apaga é o próprio Windows; o Raio-X continua sem administrador.</p>
+          <ul>
+            {chosen.map((c) => <li key={c.id}>{c.name} — {c.sizeKnown ? fmtBytes(c.size) : "o Windows calcula"}</li>)}
+          </ul>
+          {warnings.length > 0 && <Alert type="warning" showIcon title="Atenção" description={<ul style={{ margin: 0, paddingLeft: 18 }}>{warnings.map((c) => <li key={c.id}><b>{c.name}:</b> {c.warning}</li>)}</ul>} />}
+          <p className="small muted" style={{ marginTop: 12 }}>Esses arquivos são apagados de vez pelo Windows (não vão para a Lixeira) — são todos arquivos que o sistema recria ou que só serviam para diagnóstico. O Windows vai mostrar um aviso de administrador e uma janela de progresso da Limpeza de Disco.{dism ? " O DISM pode levar de 5 a 30 minutos." : ""}</p>
+        </>
+      ),
+    });
+    if (!ok) return;
+    busy.open("Limpeza do sistema", <>Aprove o aviso de administrador do Windows. Depois disso, a Limpeza de Disco trabalha sozinha{dism ? " e em seguida o DISM (pode levar bastante tempo)" : ""}. Não desligue o PC.</>);
+    let r: SysResult;
+    try { r = await api.RunSystemCleanup(chosen.map((c) => c.id)); } catch (e) { busy.close(); showError("A limpeza não foi feita", e); return; }
+    busy.close();
+    await showResult("Limpeza do sistema concluída", r);
+    load();
+  }, [chosen, confirm, busy, showError, showResult, load]);
+
+  // ---------- consumidores ----------
+  const compact = useCallback(async (c: Consumer) => {
+    const ok = await confirm({
+      title: "Compactar " + c.name + "?",
+      icon: <CompressOutlined style={{ color: "#2a78d6" }} />,
+      okText: "Compactar (pede administrador)",
+      width: 640,
+      content: (
+        <>
+          <p>O disco virtual tem <b>{fmtBytes(c.size)}</b> no Windows. Ele cresce quando o Linux grava arquivos, mas não encolhe sozinho quando eles são apagados. A compactação devolve ao Windows o espaço que está livre lá dentro.</p>
+          <ol>
+            <li>{c.kind === "wsl" ? "O Linux é avisado de quais blocos estão livres (fstrim)." : "O Docker Desktop precisa estar fechado (ícone da baleia › Quit Docker Desktop)."}</li>
+            <li>O WSL é desligado (<span className="mono">wsl --shutdown</span>): <b>terminais do Linux e o Docker param</b>. Salve o que estiver fazendo.</li>
+            <li>O <b>diskpart</b> do Windows compacta o disco (aviso de administrador). Pode levar vários minutos em discos grandes.</li>
+          </ol>
+          <Alert type="info" showIcon title="Nenhum arquivo do Linux é apagado. Se lá dentro estiver cheio, o disco quase não diminui — apague antes o que não usa (no Docker, use “Limpar Docker”)." />
+        </>
+      ),
+    });
+    if (!ok) return;
+    busy.open("Compactando " + c.name, "Desligando o WSL e aguardando o aviso de administrador do Windows… Em discos grandes, a compactação pode levar de 5 a 30 minutos.");
+    let r: SysResult;
+    try { r = await api.CompactDisks([c.id]); } catch (e) { busy.close(); showError("A compactação não foi feita", e); return; }
+    busy.close();
+    await showResult("Compactação concluída", r, <p className="small muted" style={{ marginTop: 12 }}>O WSL volta a funcionar normalmente ao abrir o terminal do Linux ou o Docker Desktop.</p>);
+    load();
+  }, [confirm, busy, showError, showResult, load]);
+
+  const prune = useCallback(async (c: Consumer) => {
+    let all = false;
+    const ok = await confirm({
+      title: "Limpar o Docker?",
+      icon: <DatabaseOutlined style={{ color: "#2a78d6" }} />,
+      okText: "Limpar Docker",
+      danger: true,
+      width: 640,
+      content: (
+        <>
+          <p>Roda o comando oficial <span className="mono">docker system prune</span>, que apaga:</p>
+          <ul>
+            <li>contêineres <b>parados</b>;</li>
+            <li>redes sem uso e imagens soltas (sem nome);</li>
+            <li>o cache de build.</li>
+          </ul>
+          <label style={{ display: "flex", gap: 8, cursor: "pointer", margin: "8px 0" }}>
+            <input type="checkbox" onChange={(e) => { all = e.target.checked; }} />
+            <span>Também apagar <b>imagens que nenhum contêiner usa</b> (<span className="mono">-a</span>). Elas são baixadas de novo quando precisar.</span>
+          </label>
+          <Alert type="info" showIcon title="Volumes (bancos de dados e arquivos dos contêineres) nunca são apagados. Depois, use “Compactar disco” para o Windows recuperar o espaço." />
+        </>
+      ),
+    });
+    if (!ok) return;
+    busy.open("Limpando o Docker", "O Docker está apagando o que não é usado…");
+    let freed = "";
+    try { freed = await api.DockerPrune(all); } catch (e) { busy.close(); showError("O Docker não foi limpo", e); return; }
+    busy.close();
+    toast("Docker limpo: " + freed + " liberados dentro do disco virtual. Use “Compactar disco” para devolver ao Windows.", "ok");
+    load();
+  }, [confirm, busy, showError, toast, load]);
+
+  const hiber = useCallback(async (mode: "off" | "reduced" | "full") => {
+    const text = {
+      off: { t: "Desligar a hibernação?", b: "O arquivo hiberfil.sys é apagado pelo Windows e o espaço volta na hora. A opção Hibernar e a Inicialização Rápida deixam de funcionar.", ok: "Desligar" },
+      reduced: { t: "Reduzir o arquivo de hibernação?", b: "O arquivo fica menor e a Inicialização Rápida continua funcionando; só a opção Hibernar do menu Iniciar some.", ok: "Reduzir" },
+      full: { t: "Ligar a hibernação completa?", b: "O Windows volta a reservar no disco uma parte do tamanho da memória RAM; Hibernar e a Inicialização Rápida voltam a funcionar.", ok: "Ligar" },
+    }[mode];
+    const ok = await confirm({ title: text.t, okText: text.ok + " (pede administrador)", content: <><p>{text.b}</p><p className="small muted">Usa o <span className="mono">powercfg</span> do Windows. Dá para voltar atrás a qualquer momento por aqui.</p></> });
+    if (!ok) return;
+    busy.open("Hibernação", "Aprove o aviso de administrador do Windows…");
+    try { await api.SetHibernation(mode); } catch (e) { busy.close(); showError("A hibernação não foi alterada", e); return; }
+    busy.close();
+    toast("Hibernação " + { off: "desligada", reduced: "reduzida", full: "ligada" }[mode] + ".", "ok");
+    load();
+  }, [confirm, busy, showError, toast, load]);
+
+  const header = <PageHeader view="system" actions={<Button icon={<ReloadOutlined />} loading={loading} onClick={() => load(true)}>Medir de novo</Button>} />;
+  if (!scan) return <>{header}<Section><Skeleton active paragraph={{ rows: 8 }} /></Section>{busy.node}</>;
+
+  const usedPct = scan.capacity ? ((scan.capacity - scan.free) / scan.capacity) * 100 : 0;
+  return (
+    <>
+      {header}
+      <Kpis items={[
+        { label: "Espaço livre em " + scan.drive, value: fmtBytes(scan.free), sub: <Progress percent={Math.round(usedPct)} size="small" showInfo={false} status={usedPct > 90 ? "exception" : "normal"} style={{ width: 160, margin: 0 }} />, big: true },
+        { label: "Limpeza de Disco (selecionado)", value: fmtBytes(estimate), sub: unknownChosen ? "+ " + plural(unknownChosen, "categoria", "categorias") + " que o Windows mede na hora" : "estimativa medida pelo Raio-X" },
+        { label: "Grandes consumidores", value: fmtBytes(bigTotal), sub: "WSL, Docker e hibernação" },
+        { label: "Medido em", value: fmtDuration(scan.durationMs), sub: "somente leitura" },
+      ]} />
+
+      <Section
+        title="Limpeza de Disco do Windows"
+        sub="O Raio-X mede e explica; quem apaga é a ferramenta oficial do Windows (cleanmgr e DISM), com permissão de administrador pedida só na hora."
+        extra={<Space><Button size="small" onClick={() => setSel(new Set(cats.filter((c) => c.recommended).map((c) => c.id)))}>Recomendados</Button><Button size="small" onClick={() => setSel(new Set())}>Nenhum</Button></Space>}>
+        <div className="sys-list">
+          {cats.map((c) => <CategoryRow key={c.id} c={c} checked={sel.has(c.id)} onToggle={(on) => toggle(c.id, on)} onExplore={c.folder && c.total > 0 ? () => nav.startScan(c.folder) : undefined} />)}
+        </div>
+        <Alert style={{ marginTop: 14 }} type="info" showIcon icon={<InfoCircleOutlined />} title="Ficam de fora de propósito"
+          description={<ul style={{ margin: 0, paddingLeft: 18 }}>{(scan.excluded || []).map((x) => <li key={x}>{x}</li>)}</ul>} />
+        <Flex justify="flex-end" align="center" gap={12} style={{ marginTop: 14 }} wrap>
+          <Text type="secondary">{chosen.length ? <>{plural(chosen.length, "categoria escolhida", "categorias escolhidas")} · cerca de <b>{fmtBytes(estimate)}</b>{unknownChosen ? " + o que o Windows calcular" : ""}</> : "Escolha o que limpar"}</Text>
+          <Button type="primary" icon={<ClearOutlined />} disabled={!chosen.length} onClick={runCleanup}>Limpar selecionados (pede administrador)</Button>
+        </Flex>
+      </Section>
+
+      <Section title="Grandes consumidores" sub="Não são lixo: são discos virtuais e arquivos do sistema que crescem com o tempo. Cada ação mostra o que vai acontecer antes e usa a ferramenta oficial do Windows ou do Docker.">
+        <div className="consumer-grid">
+          {consumers.map((c) => (
+            <div key={c.id} className="consumer">
+              <Flex gap={12} align="flex-start">
+                <span className="consumer-ico">{KIND_ICON[c.kind] || <DatabaseOutlined />}</span>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <Flex justify="space-between" gap={8} align="baseline" wrap>
+                    <b>{c.name}</b>
+                    <span className="kpi-value" style={{ fontSize: 20 }}>{c.size ? fmtBytes(c.size) : "—"}</span>
+                  </Flex>
+                  {c.path && <Flex align="center" gap={4}><span className="mono small muted" style={{ minWidth: 0 }}>{c.path}</span><PathActions path={c.path} kind="file" /></Flex>}
+                  <div className="small" style={{ marginTop: 4 }}>{c.detail}</div>
+                  {c.note && <div className="small muted" style={{ marginTop: 4 }}>{c.note}</div>}
+                  {c.docker && (
+                    c.docker.running ? (
+                      <div className="small" style={{ marginTop: 8 }}>
+                        <b>Dentro do Docker:</b> {fmtBytes(c.docker.reclaimable)} podem ser liberados
+                        <div className="docker-df">{(c.docker.rows || []).map((r) => <span key={r.type}>{r.type}: {fmtBytes(r.size)} <span className="muted">({r.total}, {r.active} em uso)</span></span>)}</div>
+                      </div>
+                    ) : <div className="small warn-text" style={{ marginTop: 6 }}><WarningOutlined /> {c.docker.note}</div>
+                  )}
+                  <Space wrap style={{ marginTop: 10 }}>
+                    {(c.actions || []).includes("compact") && <Button size="small" icon={<CompressOutlined />} onClick={() => compact(c)}>Compactar disco</Button>}
+                    {(c.actions || []).includes("prune") && (
+                      <Tooltip title={c.docker?.running ? undefined : "Abra o Docker Desktop e clique em Medir de novo"}>
+                        <Button size="small" icon={<ClearOutlined />} disabled={!c.docker?.running} onClick={() => prune(c)}>Limpar Docker…</Button>
+                      </Tooltip>
+                    )}
+                    {(c.actions || []).includes("hiber-reduced") && <Button size="small" onClick={() => hiber("reduced")}>Reduzir</Button>}
+                    {(c.actions || []).includes("hiber-off") && <Button size="small" onClick={() => hiber("off")}>Desligar hibernação</Button>}
+                    {(c.actions || []).includes("hiber-full") && <Button size="small" onClick={() => hiber("full")}>{c.state === "off" ? "Ligar hibernação" : "Voltar ao completo"}</Button>}
+                    {c.kind === "pagefile" && <Tag bordered={false}>Apenas informativo</Tag>}
+                  </Space>
+                </div>
+              </Flex>
+            </div>
+          ))}
+        </div>
+        {consumers.length === 0 && <Text type="secondary">Nenhum grande consumidor encontrado.</Text>}
+      </Section>
+      {busy.node}
+    </>
+  );
+}
+
+function CategoryRow({ c, checked, onToggle, onExplore }: { c: SysCategory; checked: boolean; onToggle: (on: boolean) => void; onExplore?: () => void }) {
+  const empty = c.sizeKnown && c.size === 0;
+  return (
+    <label className={"sys-row" + (checked ? " on" : "")}>
+      <Checkbox checked={checked} onChange={(e) => onToggle(e.target.checked)} />
+      <div className="sys-main">
+        <div>
+          <b>{c.name}</b>
+          {c.recommended && <Tag color="success" bordered={false} style={{ marginLeft: 8 }}>Recomendado</Tag>}
+          {c.slow && <Tag bordered={false} style={{ marginLeft: 8 }}>Demorado</Tag>}
+          {c.warning && <Tooltip title={c.warning}><Tag color="warning" icon={<WarningOutlined />} bordered={false} style={{ marginLeft: 8 }}>Atenção</Tag></Tooltip>}
+        </div>
+        <div className="small muted">{c.description}</div>
+        {c.note && <div className="small" style={{ marginTop: 2 }}>{c.note}</div>}
+        {c.warning && checked && <div className="small warn-text" style={{ marginTop: 2 }}><WarningOutlined /> {c.warning}</div>}
+      </div>
+      <div className="sys-size">
+        {c.sizeKnown ? <b className={empty ? "faint" : undefined}>{empty ? "vazio" : fmtBytes(c.size)}</b> : <Tooltip title="Só o Windows consegue medir; ele calcula na hora da limpeza."><span className="faint">Windows calcula</span></Tooltip>}
+        {c.sizeKnown && c.total > c.size && <div className="small muted">de {fmtBytes(c.total)}</div>}
+        {c.files > 0 && <div className="small faint">{nf.format(c.files)} arq.</div>}
+        {onExplore && <Button type="link" size="small" icon={<SearchOutlined />} style={{ padding: 0 }} onClick={(e) => { e.preventDefault(); onExplore(); }}>Ver o que ocupa</Button>}
+      </div>
+    </label>
+  );
+}

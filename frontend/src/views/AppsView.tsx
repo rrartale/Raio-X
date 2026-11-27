@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Alert, Button, Card, Checkbox, Flex, Input, Segmented, Select, Space, Table, Tag, Tooltip, Typography } from "antd";
 import {
-  BarChartOutlined, CheckCircleOutlined, ClockCircleOutlined, CloseOutlined, FileOutlined, FolderOpenOutlined, FolderOutlined,
+  AppstoreOutlined, BarChartOutlined, ClearOutlined, CheckCircleOutlined, ClockCircleOutlined, CloseOutlined, FileOutlined, FolderOpenOutlined, FolderOutlined,
   InfoCircleOutlined, KeyOutlined, ReloadOutlined, SearchOutlined, SettingOutlined, DeleteOutlined, WarningOutlined,
 } from "@ant-design/icons";
 import type { ColDef, GridApi } from "ag-grid-community";
-import { api, type InstalledApp, type Leftover, type LeftoverView, type UninstallRecord } from "../api";
+import { api, type InstalledApp, type Leftover, type LeftoverView, type OrphanPlan, type UninstallRecord } from "../api";
 import { PageHeader } from "../Shell";
 import { EmptyState, Kpis, PathActions, Section } from "../components/common";
 import { Grid } from "../components/Grid";
@@ -29,6 +29,10 @@ function DateCell({ ms, note, estimated, empty }: { ms: number; note?: string; e
 }
 
 const KIND_LABEL: Record<string, [string, React.ReactNode]> = { folder: ["Pasta", <FolderOutlined />], file: ["Atalho/arquivo", <FileOutlined />], regkey: ["Registro", <KeyOutlined />] };
+const ORPHAN_KIND: Record<string, [string, React.ReactNode]> = {
+  uninstall: ["Aplicativos", <AppstoreOutlined />], regkey: ["Registro", <KeyOutlined />], service: ["Serviço", <SettingOutlined />],
+  shortcut: ["Atalho", <FileOutlined />], folder: ["Pasta vazia", <FolderOutlined />],
+};
 
 export function AppsView({ active }: { active: boolean }) {
   const { toast, showError, confirm, info } = useUi();
@@ -46,6 +50,23 @@ export function AppsView({ active }: { active: boolean }) {
   const [period, setPeriod] = useState<string>("");
   const [showSystem, setShowSystem] = useState(false);
   const appsApi = useRef<GridApi<InstalledApp> | null>(null);
+  const icons = useRef<Record<string, string>>({});
+  const iconRun = useRef(0);
+
+  // Ícones em lotes, depois da lista: a grade aparece na hora e os ícones vão chegando.
+  const loadIcons = useCallback(async (apps: InstalledApp[]) => {
+    const run = ++iconRun.current;
+    const ids = apps.filter((x) => !x.system && !(x.id in icons.current)).map((x) => x.id);
+    for (let i = 0; i < ids.length; i += 24) {
+      const chunk = ids.slice(i, i + 24);
+      try {
+        const got = (await api.GetAppIcons(chunk)) || {};
+        for (const id of chunk) icons.current[id] = got[id] || "";
+      } catch { return; }
+      if (run !== iconRun.current) return;
+      appsApi.current?.refreshCells({ columns: ["name"], force: true });
+    }
+  }, []);
 
   const loadUninst = useCallback(async () => {
     try { setUninst((await api.ListUninstalled()) || []); } catch { setUninst([]); }
@@ -62,6 +83,7 @@ export function AppsView({ active }: { active: boolean }) {
     setLoading(false);
     await loadUninst();
   }, [toast, loadUninst]);
+  useEffect(() => { if (list?.length) loadIcons(list); }, [list, loadIcons]);
 
   const started = useRef(false);
   useEffect(() => { if (active && !started.current) { started.current = true; loadApps(); } }, [active, loadApps]);
@@ -113,6 +135,54 @@ export function AppsView({ active }: { active: boolean }) {
     } catch (e) { showError("Não foi possível abrir o desinstalador", e); }
     await loadUninst();
   }, [confirm, toast, showError, loadUninst]);
+
+  const cleanOrphan = useCallback(async (x: InstalledApp) => {
+    let plan: OrphanPlan | null;
+    busy.open("Preparando a limpeza", "Conferindo o registro, os serviços e os atalhos de " + x.name + "…");
+    try { plan = await api.PlanOrphanCleanup(x.id); } catch (e) { busy.close(); showError("Não foi possível preparar a limpeza", e); return; }
+    busy.close();
+    if (!plan) return;
+    const items = plan.items || [];
+    const ok = await confirm({
+      title: "Limpar o registro de " + x.name, width: 780, danger: true, icon: <ClearOutlined />,
+      okText: plan.needsAdmin ? "Limpar (pede administrador)" : "Limpar",
+      content: (
+        <>
+          <p>A pasta {(plan.dirs || []).map((d, i) => <span key={i} className="mono">{i ? ", " : ""}{d}</span>)} não existe mais. O Raio-X vai remover só o que aponta para ela:</p>
+          <div className="result-list">
+            {items.map((it) => {
+              const [label, icon] = ORPHAN_KIND[it.kind] || [it.kind, null];
+              return <div key={it.id}><Tag icon={icon}>{label}</Tag><span className="mono">{it.path}</span><div className="small muted">{it.detail}</div></div>;
+            })}
+          </div>
+          <ul style={{ marginTop: 12 }}>
+            <li>Antes de apagar, cada chave e serviço é salvo em uma cópia <b>.reg</b>; o <b>Histórico</b> permite restaurar.</li>
+            <li>Atalhos vão para a <b>Lixeira</b>.</li>
+            {plan.needsAdmin && <li>Alguns itens são do sistema: o Windows vai pedir <b>permissão de administrador</b> só para esta limpeza. O Raio-X continua sem administrador.</li>}
+          </ul>
+          {(plan.kept || []).length > 0 && <Alert type="info" showIcon title={<>Não são tocados (dados e configurações do programa): {(plan.kept || []).map((k, i) => <span key={i} className="mono">{i ? "; " : ""}{k}</span>)}</>} />}
+        </>
+      ),
+    });
+    if (!ok) return;
+    busy.open("Limpando o registro", plan.needsAdmin ? "Aprove o aviso de administrador do Windows para continuar…" : "Removendo os itens…");
+    let r;
+    try { r = await api.CleanOrphan(x.id, items.map((i) => i.id)); } catch (e) { busy.close(); showError("A limpeza não foi feita", e); await loadApps(); return; }
+    busy.close();
+    const problems = (r.items || []).filter((i) => i.status === "failed" || (i.status !== "removed" && i.note));
+    await info({
+      title: r.failed ? "Limpeza concluída com pendências" : "Registro limpo", width: 720,
+      extra: r.backupDir ? <Button icon={<FolderOpenOutlined />} onClick={() => api.OpenFolder(r.backupDir).catch((e) => toast(errMsg(e), "error"))}>Abrir cópias de segurança</Button> : undefined,
+      content: (
+        <>
+          <Kpis card={false} items={[{ label: "Itens removidos", value: nf.format(r.removed) }, { label: "Com problema", value: nf.format(r.failed) }]} />
+          {problems.length > 0 && <div className="result-list">{problems.map((p) => <div key={p.id}><span className="mono">{p.path}</span><div className={"small " + (p.status === "failed" ? "warn-text" : "muted")}>{p.note}</div></div>)}</div>}
+          <p className="muted" style={{ marginTop: 12 }}>Cópias .reg em <span className="mono">{r.backupDir}</span>. Para desfazer, use <b>Histórico e desfazer</b>.</p>
+        </>
+      ),
+    });
+    await loadApps();
+  }, [busy, confirm, info, showError, toast, loadApps]);
 
   const measure = useCallback(async () => {
     const ids = (list || []).filter((x) => !x.size && x.location && !x.locationMissing && (showSystem || !x.system)).map((x) => x.id);
@@ -187,17 +257,23 @@ export function AppsView({ active }: { active: boolean }) {
   const appCols = useMemo<ColDef<InstalledApp>[]>(() => [
     {
       headerName: "Programa", field: "name", flex: 2.2, minWidth: 200, comparator: (a: string, b: string) => norm(a).localeCompare(norm(b), "pt-BR"),
-      cellRenderer: (p: { data: InstalledApp }) => (
-        <div className="cell-2" title={p.data.source}>
-          <span className="cell-name">{p.data.name}</span>{p.data.system && <Tag style={{ marginLeft: 6 }}>Windows</Tag>}
-          {p.data.orphan && (
-            <Tooltip title="A pasta e o desinstalador deste programa não existem mais: ele foi apagado sem passar pelo desinstalador e só sobrou o registro no Windows (que continua aparecendo em Configurações › Aplicativos).">
-              <Tag color="warning" icon={<WarningOutlined />} style={{ marginLeft: 6 }}>Só o registro</Tag>
-            </Tooltip>
-          )}
-          <div className="sub">{p.data.publisher || "Editor não informado"}</div>
-        </div>
-      ),
+      cellRenderer: (p: { data: InstalledApp }) => {
+        const ic = icons.current[p.data.id];
+        return (
+          <div className="app-cell" title={p.data.source}>
+            <span className="app-icon">{ic ? <img src={ic} alt="" draggable={false} /> : <AppstoreOutlined />}</span>
+            <div className="cell-2">
+              <span className="cell-name">{p.data.name}</span>{p.data.system && <Tag style={{ marginLeft: 6 }}>Windows</Tag>}
+              {p.data.orphan && (
+                <Tooltip title="A pasta e o desinstalador deste programa não existem mais: ele foi apagado sem passar pelo desinstalador e só sobrou o registro no Windows (que continua aparecendo em Configurações › Aplicativos).">
+                  <Tag color="warning" icon={<WarningOutlined />} style={{ marginLeft: 6 }}>Só o registro</Tag>
+                </Tooltip>
+              )}
+              <div className="sub">{p.data.publisher || "Editor não informado"}</div>
+            </div>
+          </div>
+        );
+      },
     },
     { headerName: "Versão", field: "version", width: 120, cellClass: "mono", tooltipField: "version", valueFormatter: (p) => p.value || "—" },
     {
@@ -228,13 +304,19 @@ export function AppsView({ active }: { active: boolean }) {
               <Button type="text" size="small" icon={<FolderOpenOutlined />} disabled={p.data.locationMissing} onClick={() => api.OpenFolder(p.data.location).catch((e) => toast(errMsg(e), "error"))} />
             </Tooltip>
           )}
-          <Tooltip title={p.data.canUninstall ? undefined : p.data.uninstallNote}>
-            <Button size="small" icon={<DeleteOutlined />} disabled={!p.data.canUninstall} onClick={() => uninstallApp(p.data)}>Desinstalar</Button>
-          </Tooltip>
+          {p.data.orphan ? (
+            <Tooltip title="Limpar registro: remove a entrada de Aplicativos e o que ainda aponta para a pasta apagada, com cópia de segurança">
+              <Button size="small" icon={<ClearOutlined />} onClick={() => cleanOrphan(p.data)}>Limpar</Button>
+            </Tooltip>
+          ) : (
+            <Tooltip title={p.data.canUninstall ? undefined : p.data.uninstallNote}>
+              <Button size="small" icon={<DeleteOutlined />} disabled={!p.data.canUninstall} onClick={() => uninstallApp(p.data)}>Desinstalar</Button>
+            </Tooltip>
+          )}
         </Space>
       ),
     },
-  ], [toast, uninstallApp]);
+  ], [toast, uninstallApp, cleanOrphan]);
 
   const leftCols = useMemo<ColDef<Leftover>[]>(() => [
     { headerName: "Tipo", field: "kind", width: 150, cellRenderer: (p: { data: Leftover }) => <span>{KIND_LABEL[p.data.kind]?.[1]} {KIND_LABEL[p.data.kind]?.[0]}</span> },

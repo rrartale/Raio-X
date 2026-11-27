@@ -1,25 +1,27 @@
 import { createContext, useCallback, useContext, useState, type ReactNode } from "react";
-import { Flex, Layout, Menu, Switch, Typography } from "antd";
+import { Flex, Layout, Menu, Segmented, Typography } from "antd";
 import {
-  AppstoreOutlined, BarChartOutlined, CodeOutlined, HddOutlined, HistoryOutlined, MoonOutlined, PartitionOutlined, SettingOutlined, SunOutlined,
+  AppstoreOutlined, BarChartOutlined, ClearOutlined, CodeOutlined, HddOutlined, HistoryOutlined, PartitionOutlined, SettingOutlined,
 } from "@ant-design/icons";
 import { api, isMock } from "./api";
-import { useUi, useViz } from "./lib/ui";
+import { useUi, useViz, type ThemeMode } from "./lib/ui";
 import { errMsg } from "./lib/format";
 import { DrivesView } from "./views/DrivesView";
 import { ScanView } from "./views/ScanView";
 import { AppsView } from "./views/AppsView";
 import { ProjectsView } from "./views/ProjectsView";
+import { SystemView } from "./views/SystemView";
 import { OrganizeView } from "./views/OrganizeView";
 import { HistoryView } from "./views/HistoryView";
 import { SettingsView } from "./views/SettingsView";
 
-export type ViewKey = "drives" | "scan" | "apps" | "projects" | "organize" | "history" | "settings";
+export type ViewKey = "drives" | "scan" | "apps" | "system" | "projects" | "organize" | "history" | "settings";
 
 export const TITLES: Record<ViewKey, [string, string]> = {
   drives: ["Unidades", "Veja o espaço de cada HD e SSD e escolha o que analisar."],
   scan: ["Análise de espaço", "O que ocupa espaço — somente leitura, nada é alterado."],
   apps: ["Programas instalados", "Todos os programas e apps da Store, com data de instalação, atualização e tamanho."],
+  system: ["Limpeza do sistema", "Arquivos que o próprio Windows sabe limpar e os grandes consumidores de espaço — o Raio-X mede, o Windows apaga."],
   projects: ["Pastas de projetos", "Encontre artefatos recriáveis (node_modules, dist, .venv…) e mande para a Lixeira com segurança."],
   organize: ["Organizar pasta", "Proposta de organização em subpastas com prévia completa e desfazer."],
   history: ["Histórico e desfazer", "Operações concluídas, desfazer movimentações e restaurar da Lixeira."],
@@ -56,6 +58,7 @@ const MENU = [
   { key: "drives", icon: <HddOutlined />, label: "Unidades" },
   { key: "scan", icon: <BarChartOutlined />, label: "Análise de espaço" },
   { key: "apps", icon: <AppstoreOutlined />, label: "Programas instalados" },
+  { key: "system", icon: <ClearOutlined />, label: "Limpeza do sistema" },
   { key: "projects", icon: <CodeOutlined />, label: "Pastas de projetos" },
   { key: "organize", icon: <PartitionOutlined />, label: "Organizar pasta" },
   { key: "history", icon: <HistoryOutlined />, label: "Histórico e desfazer" },
@@ -63,7 +66,7 @@ const MENU = [
 ];
 
 export function Shell() {
-  const { dark, setDark } = useViz();
+  const { mode, dark, setMode } = useViz();
   const { showError } = useUi();
   const [view, setView] = useState<ViewKey>("drives");
   const [visited, setVisited] = useState<Set<ViewKey>>(new Set(["drives"]));
@@ -103,10 +106,12 @@ export function Shell() {
           </div>
           <Menu mode="inline" selectedKeys={[view]} items={MENU} onClick={(e) => go(e.key as ViewKey)} style={{ borderInlineEnd: 0, background: "transparent" }} />
           <div className="sider-foot">
-            <Flex align="center" justify="space-between">
-              <span>{dark ? <MoonOutlined /> : <SunOutlined />} Tema {dark ? "escuro" : "claro"}</span>
-              <Switch size="small" checked={dark} onChange={setDark} />
-            </Flex>
+            <div className="theme-label">Tema</div>
+            <Segmented<ThemeMode> block size="small" value={mode} onChange={setMode} options={[
+              { value: "light", label: "Claro" },
+              { value: "gray", label: "Cinza" },
+              { value: "dark", label: "Escuro" },
+            ]} />
           </div>
         </Layout.Sider>
         <Layout.Content className="content">
@@ -114,6 +119,7 @@ export function Shell() {
             {pane("drives", <DrivesView />)}
             {pane("scan", <ScanView active={view === "scan"} />)}
             {pane("apps", <AppsView active={view === "apps"} />)}
+            {pane("system", <SystemView active={view === "system"} />)}
             {pane("projects", <ProjectsView />)}
             {pane("organize", <OrganizeView active={view === "organize"} />)}
             {pane("history", <HistoryView active={view === "history"} />)}

@@ -287,6 +287,53 @@ const OPS: T.OpSummary[] = [
   },
 ];
 export async function ListOperations() { return structuredClone(OPS); }
+
+function orphanPlan(id: string): T.OrphanPlan & { items: T.OrphanItem[]; dirs: string[] } {
+  const a = APPS.find((x) => x.id === id && x.orphan);
+  if (!a) throw new Error("a pasta ou o desinstalador deste programa ainda existem; use o desinstalador dele");
+  const it = (kind: string, path: string, detail: string, admin = true) => ({ id: kind + path.length, kind, path, detail, admin });
+  return {
+    appId: a.id, name: a.name, dirs: [a.location], needsAdmin: true, kept: ["C:\\ProgramData\\" + a.name],
+    items: [
+      it("service", "EditorAntigoSync", "Serviço “Editor Antigo Sync”, cujo executável não existe mais (início automático): " + a.location + "\\sync.exe"),
+      it("regkey", "HKLM\\SOFTWARE\\Editor Antigo", "Chave do instalador com caminhos para a pasta que não existe mais"),
+      it("shortcut", "C:\\ProgramData\\Microsoft\\Windows\\Start Menu\\Programs\\Editor Antigo\\Editor Antigo.lnk", "Atalho para o programa que não existe mais (vai para a Lixeira)"),
+      it("folder", "C:\\ProgramData\\Microsoft\\Windows\\Start Menu\\Programs\\Editor Antigo", "Pasta de atalhos; é removida só se ficar vazia"),
+      it("uninstall", "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Editor Antigo", "Entrada do programa em Configurações › Aplicativos"),
+    ],
+  };
+}
+// Prévia: um quadrado colorido com a inicial (o app real extrai o ícone do executável/da Store).
+export async function GetAppIcons(ids: string[] | null): Promise<Record<string, string>> {
+  await wait(250);
+  const out: Record<string, string> = {};
+  (ids || []).forEach((id, i) => {
+    if (i % 7 === 6) return; // alguns sem ícone, como na vida real
+    const name = id.split("|").pop() || "?";
+    const hue = [...name].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7);
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect x="2" y="2" width="28" height="28" rx="7" fill="hsl(${hue} 60% 48%)"/><text x="16" y="21.5" font-family="Segoe UI,sans-serif" font-size="15" font-weight="700" fill="#fff" text-anchor="middle">${name.replace(/[^A-Za-z0-9]/g, "").charAt(0).toUpperCase() || "?"}</text></svg>`;
+    out[id] = "data:image/svg+xml;utf8," + encodeURIComponent(svg);
+  });
+  return out;
+}
+export async function PlanOrphanCleanup(id: string): Promise<T.OrphanPlan | null> { await wait(400); return orphanPlan(id); }
+export async function CleanOrphan(id: string, _ids: string[] | null): Promise<T.OrphanResult> {
+  const p = orphanPlan(id);
+  await wait(1200);
+  APPS.splice(APPS.findIndex((x) => x.id === id), 1);
+  const backupDir = "C:\\Users\\voce\\AppData\\Roaming\\RaioXDoDisco\\registro\\20261126-210000-" + p.name;
+  const keys = p.items.filter((i) => i.kind !== "shortcut" && i.kind !== "folder");
+  OPS.unshift({
+    id: nid(), type: "orphan", folder: p.dirs[0], created: Date.now(), description: "Limpeza do registro de " + p.name, moves: [],
+    trashed: [{ path: p.items[2].path, kept: "", size: 0, at: Date.now() }],
+    regKeys: keys.map((k, i) => ({ seq: i + 1, key: k.path, backup: backupDir + "\\0" + (i + 1) + ".reg", undone: false, note: "" })),
+    movesPending: 0, movesUndone: 0, regPending: keys.length, trashedBytes: 0,
+  });
+  return {
+    removed: 4, failed: 0, backupDir, opId: OPS[0].id,
+    items: p.items.map((i) => ({ id: i.id, kind: i.kind, path: i.path, status: i.kind === "folder" ? "kept" : "removed", note: i.kind === "folder" ? "Mantida: ainda tem outros itens." : "", backup: "" })),
+  };
+}
 export async function UndoOperation(id: string): Promise<T.UndoResult> {
   const op = OPS.find((o) => o.id === id)!;
   op.moves?.forEach((m) => { m.undone = true; });
@@ -310,3 +357,62 @@ export async function SuggestWithClaude(id: string, edits: T.PlanEdit[], _a: boo
   return structuredClone(refresh(plan!));
 }
 export async function CancelClaude() {}
+
+// ---------- limpeza do sistema (prévia) ----------
+let hiber: "full" | "reduced" | "off" = "full";
+let sysFree = 49.6 * GB;
+export async function ScanSystemCleanup(): Promise<T.SysScan> {
+  await wait(700);
+  const cat = (id: string, name: string, description: string, size: number, total: number, files: number, known: boolean, recommended: boolean, note = "", warning = "", slow = false, folder = ""): T.SysCategory =>
+    ({ id, name, description, size, total, files, sizeKnown: known, recommended, note, warning, slow, folder });
+  const hiberSize = hiber === "full" ? 25.5 * GB : hiber === "reduced" ? 12.7 * GB : 0;
+  return {
+    drive: "C:", free: sysFree, capacity: 951 * GB, durationMs: 2075,
+    excluded: [
+      "Lixeira — o Raio-X usa a Lixeira para você poder desfazer; esvazie você mesmo quando tiver certeza.",
+      "Downloads — são arquivos pessoais; use Organizar pasta para revisar.",
+      "Versões de arquivos do Histórico de Arquivos — são os seus backups.",
+    ],
+    categories: [
+      cat("temp", "Arquivos temporários", "Arquivos que os programas criam para uso passageiro e esquecem de apagar.", 571 * MB, 17.2 * GB, 27310, true, true, "A Limpeza de Disco só apaga o que não é usado há mais de 7 dias (571 MB de 17,2 GB). O resto pode estar em uso agora.", "", false, "C:\\Users\\voce\\AppData\\Local\\Temp"),
+      cat("update", "Limpeza do Windows Update", "Versões antigas de atualizações já substituídas por outras mais novas.", 0, 0, 0, false, true, "O Windows calcula o tamanho na hora. Para referência: a pasta de downloads do Windows Update tem 2,4 GB."),
+      cat("delivery", "Otimização de Entrega", "Cópias de atualizações guardadas para compartilhar com outros PCs da rede.", 0, 0, 0, false, true, "A pasta é do sistema e não pode ser lida sem administrador; o Windows calcula na hora."),
+      cat("shader", "Cache de sombreamento do DirectX", "Gerado pelos jogos e programas gráficos; é recriado quando necessário.", 80 * 1024, 80 * 1024, 4, true, true),
+      cat("wer", "Relatórios de erros do Windows", "Relatórios de programas que travaram.", 0, 0, 0, true, true),
+      cat("internet", "Arquivos temporários de Internet", "Cache de páginas de programas que usam o mecanismo antigo.", 10.7 * MB, 10.7 * MB, 412, true, true),
+      cat("thumbs", "Miniaturas", "Prévias de fotos e vídeos do Explorador de Arquivos.", 1 * MB, 1 * MB, 9, true, false),
+      cat("drivers", "Pacotes de drivers antigos", "Versões anteriores de drivers que já foram atualizados.", 0, 0, 0, false, false, "O Windows calcula na hora.", "Depois de apagar, não dá para voltar um driver para a versão anterior."),
+      cat("dism", "Componentes antigos do Windows (DISM)", "Remove versões antigas de componentes da pasta WinSxS.", 0, 0, 0, false, false, "Só dá para medir com administrador.", "Demora (de 5 a 30 minutos).", true),
+    ],
+    consumers: [
+      { id: "vhd1", kind: "wsl", name: "Linux (WSL) — Ubuntu", path: "C:\\Users\\voce\\AppData\\Local\\Packages\\CanonicalGroupLimited.Ubuntu\\LocalState\\ext4.vhdx", size: 96.9 * GB, detail: "Disco virtual da distribuição Ubuntu. Ele cresce quando você grava arquivos no Linux, mas não encolhe sozinho.", state: "", note: "", actions: ["compact"], docker: null },
+      { id: "vhd2", kind: "docker", name: "Docker Desktop — imagens, contêineres e volumes", path: "C:\\Users\\voce\\AppData\\Local\\Docker\\wsl\\disk\\docker_data.vhdx", size: 63.4 * GB, detail: "Disco virtual onde o Docker guarda tudo.", state: "", note: "", actions: ["compact", "prune"],
+        docker: { running: true, reclaimable: 21.3 * GB, note: "", rows: [{ type: "Imagens", total: "42", active: "6", size: 38.2 * GB, reclaimable: 17.9 * GB }, { type: "Contêineres", total: "9", active: "3", size: 1.1 * GB, reclaimable: 0.4 * GB }, { type: "Volumes", total: "7", active: "4", size: 6.3 * GB, reclaimable: 0 }, { type: "Cache de build", total: "120", active: "0", size: 3 * GB, reclaimable: 3 * GB }] } },
+      { id: "hiber", kind: "hiber", name: "Arquivo de hibernação", path: "C:\\hiberfil.sys", size: hiberSize, state: hiber,
+        detail: hiber === "full" ? "Hibernação completa ligada." : hiber === "reduced" ? "Modo reduzido: só a Inicialização Rápida usa o arquivo." : "Hibernação desligada: nenhum espaço reservado.",
+        note: "Reduzir mantém a Inicialização Rápida. Desligar libera tudo, mas também desliga a Inicialização Rápida.", actions: hiber === "full" ? ["hiber-reduced", "hiber-off"] : hiber === "reduced" ? ["hiber-full", "hiber-off"] : ["hiber-full"], docker: null },
+      { id: "pagefile.sys", kind: "pagefile", name: "Arquivo de paginação", path: "C:\\pagefile.sys", size: 4 * GB, detail: "Memória virtual gerenciada pelo Windows.", state: "", note: "Apenas informativo.", actions: [], docker: null },
+    ],
+  };
+}
+const sysRes = (steps: T.SysStep[], freed: number): T.SysResult => {
+  const before = sysFree; sysFree += freed;
+  return { freeBefore: before, freeAfter: sysFree, freed, steps, logDir: "C:\\Users\\voce\\AppData\\Roaming\\RaioXDoDisco\\sistema\\exemplo", durationMs: 48000 };
+};
+export async function RunSystemCleanup(ids: string[] | null): Promise<T.SysResult> {
+  await wait(1500);
+  const steps: T.SysStep[] = [{ id: "cleanmgr", name: "Limpeza de Disco do Windows", ok: true, note: "", before: 0, after: 0 }];
+  if ((ids || []).includes("dism")) steps.push({ id: "dism", name: "Componentes antigos do Windows (DISM)", ok: true, note: "", before: 0, after: 0 });
+  return sysRes(steps, 1.3 * GB);
+}
+export async function CompactDisks(ids: string[] | null): Promise<T.SysResult> {
+  await wait(1500);
+  return sysRes((ids || []).map((id) => ({ id, name: id === "vhd1" ? "Linux (WSL) — Ubuntu" : "Docker Desktop", ok: true, note: "", before: 96.9 * GB, after: 71.2 * GB })), 25.7 * GB);
+}
+export async function DockerPrune(all: boolean): Promise<string> { await wait(1000); return all ? "21.3GB" : "3.4GB"; }
+export async function SetHibernation(mode: string): Promise<void> {
+  await wait(600);
+  const size = (m: string) => (m === "full" ? 25.5 : m === "reduced" ? 12.7 : 0) * GB;
+  sysFree += size(hiber) - size(mode);
+  hiber = mode as typeof hiber;
+}

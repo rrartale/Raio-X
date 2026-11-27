@@ -16,7 +16,7 @@ export function useUndo() {
       content: reg ? (
         <>
           <p>As chaves do registro apagadas nesta limpeza serão reimportadas das cópias de segurança (.reg).</p>
-          <ul><li>Se uma chave já tiver sido recriada (por exemplo, ao reinstalar o programa), ela não é sobrescrita.</li><li>As pastas e atalhos enviados à Lixeira são restaurados pela própria Lixeira.</li></ul>
+          <ul><li>Se uma chave já tiver sido recriada (por exemplo, ao reinstalar o programa), ela não é sobrescrita.</li><li>Chaves do sistema (HKLM) e serviços pedem permissão de administrador; um serviço restaurado volta a valer depois de reiniciar o Windows.</li><li>As pastas e atalhos enviados à Lixeira são restaurados pela própria Lixeira.</li></ul>
         </>
       ) : (
         <>
@@ -72,7 +72,7 @@ export function HistoryView({ active }: { active: boolean }) {
             description={<>Abra a Lixeira, localize o item pelo nome (a coluna <i>Local original</i> mostra de onde ele saiu), clique com o botão direito e escolha <b>Restaurar</b>. Ele volta exatamente para o caminho original.</>} />
           {ops.map((op) => {
             const isOrg = op.type === "organize";
-            const isLeft = op.type === "leftovers";
+            const isLeft = op.type === "leftovers" || op.type === "orphan";
             const icon = isOrg ? <PartitionOutlined /> : isLeft ? <AppstoreOutlined /> : <ClearOutlined />;
             const sections: { key: string; label: string; children: React.ReactNode }[] = [];
             if (op.regKeys && op.regKeys.length) sections.push({

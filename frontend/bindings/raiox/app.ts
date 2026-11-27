@@ -76,10 +76,32 @@ export function CleanArtifacts(scanID: string, ids: string[] | null): $Cancellab
 }
 
 /**
+ * CleanOrphan executa a limpeza confirmada (itemIDs da prévia). Faz cópia
+ * .reg antes de apagar e pede administrador só se algum item exigir.
+ */
+export function CleanOrphan(id: string, itemIDs: string[] | null): $CancellablePromise<core$0.OrphanResult> {
+    return $Call.ByID(3316086288, id, itemIDs);
+}
+
+/**
+ * CompactDisks compacta os discos virtuais do WSL/Docker escolhidos.
+ */
+export function CompactDisks(ids: string[] | null): $CancellablePromise<core$0.SysResult> {
+    return $Call.ByID(899231464, ids);
+}
+
+/**
  * CopyText copia texto para a área de transferência.
  */
 export function CopyText(text: string): $CancellablePromise<void> {
     return $Call.ByID(2798394763, text);
+}
+
+/**
+ * DockerPrune roda "docker system prune" (nunca apaga volumes).
+ */
+export function DockerPrune(all: boolean): $CancellablePromise<string> {
+    return $Call.ByID(2747837415, all);
 }
 
 /**
@@ -94,6 +116,14 @@ export function ExecutePlan(id: string, edits: core$0.PlanEdit[] | null, expecte
  */
 export function ForgetUninstall(id: string): $CancellablePromise<void> {
     return $Call.ByID(2866442542, id);
+}
+
+/**
+ * GetAppIcons devolve os ícones (data URL PNG) dos programas indicados, da
+ * última lista. Programas sem ícone ficam com "". Somente leitura, com cache.
+ */
+export function GetAppIcons(ids: string[] | null): $CancellablePromise<{ [_ in string]?: string } | null> {
+    return $Call.ByID(401529996, ids);
 }
 
 /**
@@ -203,6 +233,14 @@ export function PickFolder(title: string): $CancellablePromise<string> {
 }
 
 /**
+ * PlanOrphanCleanup monta a prévia da limpeza de um programa que só tem o
+ * registro (pasta e desinstalador apagados). Somente leitura.
+ */
+export function PlanOrphanCleanup(id: string): $CancellablePromise<core$0.OrphanPlan | null> {
+    return $Call.ByID(3128744184, id);
+}
+
+/**
  * RemoveClaudeKey apaga a chave salva.
  */
 export function RemoveClaudeKey(): $CancellablePromise<core$0.ClaudeStatus> {
@@ -233,6 +271,14 @@ export function RevealInExplorer(path: string): $CancellablePromise<void> {
 }
 
 /**
+ * RunSystemCleanup entrega as categorias escolhidas à Limpeza de Disco do
+ * Windows (e ao DISM, se escolhido). Pede administrador só para isso.
+ */
+export function RunSystemCleanup(ids: string[] | null): $CancellablePromise<core$0.SysResult> {
+    return $Call.ByID(632431517, ids);
+}
+
+/**
  * SaveClaudeSettings grava a chave (protegida pela DPAPI) e o modelo.
  */
 export function SaveClaudeSettings(key: string, model: string): $CancellablePromise<core$0.ClaudeStatus> {
@@ -244,6 +290,21 @@ export function SaveClaudeSettings(key: string, model: string): $CancellableProm
  */
 export function ScanLeftovers(recordID: string): $CancellablePromise<core$0.LeftoverView> {
     return $Call.ByID(3121434288, recordID);
+}
+
+/**
+ * ScanSystemCleanup mede as categorias da Limpeza de Disco e os grandes
+ * consumidores (WSL, Docker, hibernação). Somente leitura.
+ */
+export function ScanSystemCleanup(): $CancellablePromise<core$0.SysScan | null> {
+    return $Call.ByID(1215542823);
+}
+
+/**
+ * SetHibernation liga, reduz ou desliga a hibernação (off | reduced | full).
+ */
+export function SetHibernation(mode: string): $CancellablePromise<void> {
+    return $Call.ByID(2837086390, mode);
 }
 
 /**

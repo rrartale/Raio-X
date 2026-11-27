@@ -108,6 +108,42 @@ func TestOrphanUninstallEntry(t *testing.T) {
 	}
 }
 
+func TestAppIcons(t *testing.T) {
+	wd, _ := os.LookupEnv("WINDIR")
+	notepad := InstalledApp{ID: "HKLM64|x", Kind: "win32", iconSrc: `"` + filepath.Join(wd, "notepad.exe") + `",0`}
+	if ic := AppIcon(notepad); !strings.HasPrefix(ic, "data:image/png;base64,") || len(ic) < 200 {
+		t.Fatalf("ícone do Bloco de Notas não extraído: %.60q", ic)
+	}
+	if ic := AppIcon(InstalledApp{ID: "HKLM64|y", Kind: "win32", iconSrc: `C:\nao\existe.exe,0`}); ic != "" {
+		t.Error("arquivo inexistente deveria ficar sem ícone")
+	}
+	// lista real: só informa a cobertura
+	res := ListInstalledApps(context.Background())
+	var win, winOK, store, storeOK int
+	start := time.Now()
+	for _, a := range res.Apps {
+		if a.System {
+			continue
+		}
+		ok := AppIcon(a) != ""
+		if a.Kind == "store" {
+			store++
+			if ok {
+				storeOK++
+			}
+		} else {
+			win++
+			if ok {
+				winOK++
+			}
+		}
+	}
+	t.Logf("ícones: programas %d/%d, Store %d/%d, em %v", winOK, win, storeOK, store, time.Since(start))
+	if win > 10 && winOK*2 < win {
+		t.Errorf("poucos programas com ícone: %d/%d", winOK, win)
+	}
+}
+
 func TestParseAppx(t *testing.T) {
 	js := "\ufeff" + `[{"full":"A_1.0.0.0_x64__abc","name":"Contoso.App","display":"Contoso","publisher":"Contoso Ltda","version":"1.0.0.0","arch":"X64","installed":1700000000000,"location":"C:\\x","sig":"Store"},
 	{"full":"Microsoft.Windows.Shell_1_neutral__x","name":"Microsoft.Windows.Shell","display":"ms-resource:AppName","version":"1.0.0.0","arch":"Neutral","sig":"System"}]`
