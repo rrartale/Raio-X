@@ -318,6 +318,78 @@ export interface InstalledApp {
 }
 
 /**
+ * JunkCleanResult resume o envio à Lixeira.
+ */
+export interface JunkCleanResult {
+    "opId": string;
+    "sent": TrashOutcome[] | null;
+    "preserved": TrashOutcome[] | null;
+    "pending": TrashOutcome[] | null;
+    "sentBytes": number;
+    "bin": RecycleBinInfo;
+}
+
+/**
+ * JunkItem é um arquivo encontrado.
+ */
+export interface JunkItem {
+    "id": string;
+    "path": string;
+
+    /**
+     * rótulo da pasta-raiz (AppData\Local…)
+     */
+    "where": string;
+
+    /**
+     * pasta do programa, para agrupar
+     */
+    "program": string;
+    "kind": string;
+    "kindLabel": string;
+    "size": number;
+    "lastMod": number;
+    "state": string;
+    "reason": string;
+    "selectable": boolean;
+    "sent": boolean;
+}
+
+/**
+ * JunkProgress é o andamento da busca.
+ */
+export interface JunkProgress {
+    "scanId": string;
+    "current": string;
+    "dirs": number;
+    "found": number;
+    "bytes": number;
+    "running": boolean;
+}
+
+/**
+ * JunkResult é o resultado da busca.
+ */
+export interface JunkResult {
+    "scanId": string;
+    "roots": JunkRoot[] | null;
+    "items": JunkItem[] | null;
+    "dirs": number;
+    "denied": number;
+    "bin": RecycleBinInfo;
+    "partial": boolean;
+    "durationMs": number;
+}
+
+/**
+ * JunkRoot é uma pasta onde a busca procura.
+ */
+export interface JunkRoot {
+    "path": string;
+    "label": string;
+}
+
+/**
  * Leftover é um item que ficou para trás depois da desinstalação.
  */
 export interface Leftover {

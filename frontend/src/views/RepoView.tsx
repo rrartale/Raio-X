@@ -45,7 +45,7 @@ function RecTag({ rec }: { rec: RepoRec }) {
   return <Tooltip title={r.hint}><Tag color={r.color}>{r.label}</Tag></Tooltip>;
 }
 
-function BinCard({ bin, extra }: { bin: RecycleBinInfo; extra: number }) {
+export function BinCard({ bin, extra }: { bin: RecycleBinInfo; extra: number }) {
   if (!bin.available) return <Alert type="warning" showIcon title={"Sem Lixeira em " + (bin.volume || "esta unidade")} description={bin.note || "Nada pode ser enviado à Lixeira neste volume."} />;
   const free = bin.max > 0 ? Math.max(0, bin.max - bin.used) : 0;
   const full = bin.max > 0 && bin.used + extra > bin.max * 0.97;

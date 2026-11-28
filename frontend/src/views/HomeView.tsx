@@ -1,5 +1,5 @@
 import {
-  AppstoreOutlined, BarChartOutlined, BranchesOutlined, ClearOutlined, CodeOutlined, DeleteOutlined, EyeOutlined, FileProtectOutlined,
+  AppstoreOutlined, BarChartOutlined, BranchesOutlined, ClearOutlined, CodeOutlined, DeleteOutlined, EyeOutlined, FileExclamationOutlined, FileProtectOutlined,
   HddOutlined, HistoryOutlined, LockOutlined, PartitionOutlined, RightOutlined, RocketOutlined, ToolOutlined, UndoOutlined,
 } from "@ant-design/icons";
 import { PageHeader, useNav, VIEW_KEYS, type ViewKey } from "../Shell";
@@ -10,6 +10,7 @@ const FEATURES: { key: ViewKey; icon: React.ReactNode; title: string; text: stri
   { key: "apps", icon: <AppstoreOutlined />, title: "Programas instalados", text: "Datas, tamanhos, desinstalação e limpeza de sobras.", color: "#d4669a" },
   { key: "startup", icon: <RocketOutlined />, title: "Inicialização", text: "O que abre com o Windows, com desativar e desfazer.", color: "#e0603a" },
   { key: "system", icon: <ClearOutlined />, title: "Limpeza do sistema", text: "A Limpeza de Disco do Windows, explicada e medida.", color: "#d98a1e" },
+  { key: "junk", icon: <FileExclamationOutlined />, title: "Arquivos inúteis", text: "Logs antigos, .tmp esquecidos e relatórios de falha.", color: "#b5532a" },
   { key: "projects", icon: <CodeOutlined />, title: "Pastas de projetos", text: "node_modules, dist, .venv e outros artefatos recriáveis.", color: "#2f9e6e" },
   { key: "repo", icon: <BranchesOutlined />, title: "Sobras de repositório", text: "Worktrees integrados, clones e builds de um projeto Git.", color: "#8a6d3b" },
   { key: "organize", icon: <PartitionOutlined />, title: "Organizar pasta", text: "Proposta de subpastas e duplicados, com prévia.", color: "#1f9bb5" },

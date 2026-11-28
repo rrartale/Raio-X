@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import { Flex, Layout, Menu, Segmented, Typography } from "antd";
 import {
-  AppstoreOutlined, BarChartOutlined, BranchesOutlined, ClearOutlined, CodeOutlined, HddOutlined, HistoryOutlined, HomeOutlined, InfoCircleOutlined, PartitionOutlined, RocketOutlined, SettingOutlined, ToolOutlined,
+  AppstoreOutlined, BarChartOutlined, BranchesOutlined, ClearOutlined, CodeOutlined, FileExclamationOutlined, HddOutlined, HistoryOutlined, HomeOutlined, InfoCircleOutlined, PartitionOutlined, RocketOutlined, SettingOutlined, ToolOutlined,
 } from "@ant-design/icons";
 import { api, isMock } from "./api";
 import { useUi, useViz, type ThemeMode } from "./lib/ui";
@@ -19,8 +19,9 @@ import { HistoryView } from "./views/HistoryView";
 import { SettingsView } from "./views/SettingsView";
 import { AboutView } from "./views/AboutView";
 import { HomeView } from "./views/HomeView";
+import { JunkView } from "./views/JunkView";
 
-export type ViewKey = "home" | "drives" | "scan" | "apps" | "startup" | "system" | "projects" | "repo" | "organize" | "tools" | "history" | "settings" | "about";
+export type ViewKey = "home" | "drives" | "scan" | "apps" | "startup" | "system" | "junk" | "projects" | "repo" | "organize" | "tools" | "history" | "settings" | "about";
 
 export const TITLES: Record<ViewKey, [string, string]> = {
   home: ["Início", "Descubra o que ocupa o seu disco e libere espaço com segurança."],
@@ -29,6 +30,7 @@ export const TITLES: Record<ViewKey, [string, string]> = {
   apps: ["Programas instalados", "Todos os programas e apps da Store, com data de instalação, atualização e tamanho."],
   startup: ["Inicialização", "O que abre sozinho quando o Windows liga: desative o que não precisa, sem desinstalar nada."],
   system: ["Limpeza do sistema", "Arquivos que o próprio Windows sabe limpar e os grandes consumidores de espaço — o Raio-X mede, o Windows apaga."],
+  junk: ["Arquivos inúteis", "Logs antigos, temporários esquecidos e relatórios de falha que os programas deixam para trás — tudo vai para a Lixeira."],
   projects: ["Pastas de projetos", "Encontre artefatos recriáveis (node_modules, dist, .venv…) e mande para a Lixeira com segurança."],
   repo: ["Sobras de repositório", "Worktrees já integrados, clones descartáveis, builds e temporários de um projeto Git — com o motivo de cada recomendação e envio à Lixeira."],
   organize: ["Organizar pasta", "Proposta de organização em subpastas com prévia completa e desfazer."],
@@ -71,6 +73,7 @@ const MENU = [
   { key: "apps", icon: <AppstoreOutlined />, label: "Programas instalados" },
   { key: "startup", icon: <RocketOutlined />, label: "Inicialização" },
   { key: "system", icon: <ClearOutlined />, label: "Limpeza do sistema" },
+  { key: "junk", icon: <FileExclamationOutlined />, label: "Arquivos inúteis" },
   { key: "projects", icon: <CodeOutlined />, label: "Pastas de projetos" },
   { key: "repo", icon: <BranchesOutlined />, label: "Sobras de repositório" },
   { key: "organize", icon: <PartitionOutlined />, label: "Organizar pasta" },
@@ -171,6 +174,7 @@ export function Shell() {
             {pane("apps", <AppsView active={view === "apps"} />)}
             {pane("startup", <StartupView active={view === "startup"} />)}
             {pane("system", <SystemView active={view === "system"} />)}
+            {pane("junk", <JunkView />)}
             {pane("projects", <ProjectsView />)}
             {pane("repo", <RepoView />)}
             {pane("organize", <OrganizeView active={view === "organize"} />)}

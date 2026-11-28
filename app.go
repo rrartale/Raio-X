@@ -29,6 +29,7 @@ type App struct {
 	watching   sync.Map // desinstaladores abertos sendo acompanhados
 	projScan   *core.ProjectScan
 	repoAudit  *core.RepoAudit
+	junkScan   *core.JunkScan
 	plans      map[string]*core.Plan
 	dupCancel  context.CancelFunc
 	aiCancel   context.CancelFunc
@@ -945,6 +946,95 @@ func (a *App) CleanRepoItems(scanID string, ids []string) (core.RepoCleanResult,
 		return core.RepoCleanResult{}, errors.New("a análise de repositório mudou; refaça a análise")
 	}
 	return ra.Clean(context.Background(), ids, a.journal)
+}
+
+// ---------- Arquivos inúteis ----------
+
+// StartJunkScan procura logs antigos, temporários esquecidos e relatórios de
+// falha nas pastas de dados dos programas. Somente leitura. O andamento chega
+// pelo evento junk:progress e o fim pelo junk:done (com o ID da busca).
+func (a *App) StartJunkScan() (core.JunkProgress, error) {
+	a.mu.Lock()
+	if a.junkScan != nil && a.junkScan.Progress().Running {
+		a.mu.Unlock()
+		return core.JunkProgress{}, errors.New("já existe uma busca em andamento")
+	}
+	js := core.NewJunkScan(a.guard, core.DefaultJunkRoots())
+	a.junkScan = js
+	a.mu.Unlock()
+	js.Start(context.Background())
+	go func() {
+		t := time.NewTicker(250 * time.Millisecond)
+		defer t.Stop()
+		done := waitChan(js.Wait)
+		for {
+			select {
+			case <-t.C:
+				emit("junk:progress", js.Progress())
+			case <-done:
+				emit("junk:progress", js.Progress())
+				emit("junk:done", js.ID)
+				return
+			}
+		}
+	}()
+	return js.Progress(), nil
+}
+
+// CancelJunkScan interrompe a busca de arquivos inúteis.
+func (a *App) CancelJunkScan() {
+	a.mu.Lock()
+	js := a.junkScan
+	a.mu.Unlock()
+	if js != nil {
+		js.Cancel()
+	}
+}
+
+// GetJunkResult devolve o resultado da busca de arquivos inúteis.
+func (a *App) GetJunkResult(scanID string) (core.JunkResult, error) {
+	a.mu.Lock()
+	js := a.junkScan
+	a.mu.Unlock()
+	if js == nil || js.ID != scanID {
+		return core.JunkResult{}, errors.New("a busca mudou; busque de novo")
+	}
+	return js.Result(), nil
+}
+
+// CleanJunkFiles envia à Lixeira os arquivos escolhidos, conferindo cada um
+// de novo antes do envio.
+func (a *App) CleanJunkFiles(scanID string, ids []string) (core.JunkCleanResult, error) {
+	if a.journal == nil {
+		return core.JunkCleanResult{}, errors.New(a.initErr)
+	}
+	a.mu.Lock()
+	js := a.junkScan
+	a.mu.Unlock()
+	if js == nil || js.ID != scanID {
+		return core.JunkCleanResult{}, errors.New("a busca mudou; busque de novo")
+	}
+	return js.Clean(ids, a.journal)
+}
+
+// CleanProtectedJunk envia à Lixeira os arquivos inúteis de Arquivos de
+// Programas e ProgramData. Só esta ação pede administrador (aviso do Windows).
+func (a *App) CleanProtectedJunk(scanID string, ids []string) (core.JunkCleanResult, error) {
+	if a.journal == nil {
+		return core.JunkCleanResult{}, errors.New(a.initErr)
+	}
+	a.mu.Lock()
+	js := a.junkScan
+	a.mu.Unlock()
+	if js == nil || js.ID != scanID {
+		return core.JunkCleanResult{}, errors.New("a busca mudou; busque de novo")
+	}
+	unlock, err := a.sysLock()
+	if err != nil {
+		return core.JunkCleanResult{}, err
+	}
+	defer unlock()
+	return js.CleanProtected(ids, a.journal, filepath.Join(a.dataDir, "sistema"))
 }
 
 // GetRecycleBinStatus informa o uso e o limite da Lixeira da unidade de path.

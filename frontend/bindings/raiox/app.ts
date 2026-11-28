@@ -48,6 +48,13 @@ export function CancelDuplicates(): $CancellablePromise<void> {
 }
 
 /**
+ * CancelJunkScan interrompe a busca de arquivos inúteis.
+ */
+export function CancelJunkScan(): $CancellablePromise<void> {
+    return $Call.ByID(489738360);
+}
+
+/**
  * CancelProjectScan interrompe a busca.
  */
 export function CancelProjectScan(): $CancellablePromise<void> {
@@ -83,11 +90,27 @@ export function CleanArtifacts(scanID: string, ids: string[] | null): $Cancellab
 }
 
 /**
+ * CleanJunkFiles envia à Lixeira os arquivos escolhidos, conferindo cada um
+ * de novo antes do envio.
+ */
+export function CleanJunkFiles(scanID: string, ids: string[] | null): $CancellablePromise<core$0.JunkCleanResult> {
+    return $Call.ByID(15545235, scanID, ids);
+}
+
+/**
  * CleanOrphan executa a limpeza confirmada (itemIDs da prévia). Faz cópia
  * .reg antes de apagar e pede administrador só se algum item exigir.
  */
 export function CleanOrphan(id: string, itemIDs: string[] | null): $CancellablePromise<core$0.OrphanResult> {
     return $Call.ByID(3316086288, id, itemIDs);
+}
+
+/**
+ * CleanProtectedJunk envia à Lixeira os arquivos inúteis de Arquivos de
+ * Programas e ProgramData. Só esta ação pede administrador (aviso do Windows).
+ */
+export function CleanProtectedJunk(scanID: string, ids: string[] | null): $CancellablePromise<core$0.JunkCleanResult> {
+    return $Call.ByID(2683211590, scanID, ids);
 }
 
 /**
@@ -190,6 +213,13 @@ export function GetClaudeStatus(): $CancellablePromise<core$0.ClaudeStatus> {
  */
 export function GetDrives(): $CancellablePromise<core$0.Drive[] | null> {
     return $Call.ByID(2374385394);
+}
+
+/**
+ * GetJunkResult devolve o resultado da busca de arquivos inúteis.
+ */
+export function GetJunkResult(scanID: string): $CancellablePromise<core$0.JunkResult> {
+    return $Call.ByID(255489424, scanID);
 }
 
 /**
@@ -454,6 +484,15 @@ export function SetHibernation(mode: string): $CancellablePromise<void> {
  */
 export function SetStartupEnabled(id: string, enable: boolean): $CancellablePromise<void> {
     return $Call.ByID(775018541, id, enable);
+}
+
+/**
+ * StartJunkScan procura logs antigos, temporários esquecidos e relatórios de
+ * falha nas pastas de dados dos programas. Somente leitura. O andamento chega
+ * pelo evento junk:progress e o fim pelo junk:done (com o ID da busca).
+ */
+export function StartJunkScan(): $CancellablePromise<core$0.JunkProgress> {
+    return $Call.ByID(340104148);
 }
 
 /**

@@ -661,3 +661,59 @@ export async function ListWindowsTools(): Promise<T.WindowsTool[]> {
   ];
 }
 export async function RunWindowsTool(_id: string) {}
+
+// ---------- Arquivos inúteis ----------
+let junkScan: T.JunkResult | null = null;
+function makeJunkItems(): T.JunkItem[] {
+  const L = "C:\\Users\\voce\\AppData\\Local", R = "C:\\Users\\voce\\AppData\\Roaming";
+  const rows: [string, string, string, string, number, number, string][] = [
+    [L + "\\CrashDumps\\explorer.exe.3340.dmp", "AppData\\Local", "CrashDumps", "dmp", 12.9 * MB, 9, "ok"],
+    [L + "\\Google\\DriveFS\\Crashpad\\reports\\08590a71-e4af.dmp", "AppData\\Local", "Google\\DriveFS", "dmp", 2.3 * MB, 40, "ok"],
+    [L + "\\Google\\DriveFS\\Crashpad\\reports\\fa3ac1d7-a1b8.dmp", "AppData\\Local", "Google\\DriveFS", "dmp", 2 * MB, 61, "ok"],
+    [L + "\\Google\\GoogleUpdater\\updater.log.old", "AppData\\Local", "Google\\GoogleUpdater", "oldlog", 1 * MB, 0.3, "ok"],
+    [L + "\\Google\\GoogleUpdater\\updater_history.jsonl.old", "AppData\\Local", "Google\\GoogleUpdater", "oldlog", 1 * MB, 1, "ok"],
+    ["C:\\Program Files (x86)\\Google\\GoogleUpdater\\updater.log.old", "Arquivos de Programas (x86)", "Google\\GoogleUpdater", "oldlog", 1 * MB, 0.5, "protected"],
+    [L + "\\Packages\\5319275A.WhatsAppDesktop_cv1g1gvanyjgm\\LocalCache\\EBWebView\\Default\\IndexedDB\\https_web.whatsapp.com_0.indexeddb.leveldb\\LOG.old", "AppData\\Local", "WhatsAppDesktop", "leveldb", 238 * 1024, 0.4, "ok"],
+    [L + "\\Microsoft\\OneAuth\\accounts\\d6e65d42f8a0e263~RF96cc22.TMP", "AppData\\Local", "Microsoft\\OneAuth", "tmp", 2.8 * 1024, 30, "ok"],
+    [L + "\\Microsoft\\OneAuth\\accounts\\d6e65d42f8a0e263~RF97ab10.TMP", "AppData\\Local", "Microsoft\\OneAuth", "tmp", 2.8 * 1024, 28, "ok"],
+    [L + "\\Temp\\cv_debug.log.old", "AppData\\Local", "Pasta Temp", "oldlog", 48 * 1024, 2, "inuse"],
+    [L + "\\Google\\Chrome\\User Data\\Default\\Local Storage\\leveldb\\LOG.old", "AppData\\Local", "Google\\Chrome", "leveldb", 310, 0.2, "ok"],
+    [L + "\\Packages\\MSTeams_8wekyb3d8bbwe\\LocalCache\\Microsoft\\MSTeams\\EBWebView\\WV2Profile_tfl\\Local Storage\\leveldb\\LOG.old", "AppData\\Local", "MSTeams", "leveldb", 12.6 * 1024, 0.3, "ok"],
+    [R + "\\Code\\Local Storage\\leveldb\\LOG.old", "AppData\\Roaming", "Code\\Local Storage", "leveldb", 420, 3, "ok"],
+    ["C:\\ProgramData\\Kaspersky Lab\\AVP21.27\\dummy_1284097878.tmp", "ProgramData", "Kaspersky Lab\\AVP21.27", "tmp", 0, 90, "protected"],
+  ];
+  const label: Record<string, string> = { dmp: "Relatório de falha (.dmp)", oldlog: "Log antigo (.old)", leveldb: "Diário antigo (LOG.old)", tmp: "Temporário antigo (.tmp)" };
+  const reason: Record<string, string> = { ok: "Pode ir para a Lixeira.", inuse: "Está aberto por um programa agora. Feche o programa e busque de novo.", protected: "Fica numa pasta protegida do sistema (Arquivos de Programas ou ProgramData). Apagar ali exige administrador, e o Raio-X não usa administrador." };
+  return rows.map(([path, where, program, kind, size, days, state]) => ({
+    id: nid(), path, where, program, kind, kindLabel: label[kind], size: Math.round(size), lastMod: now - days * DAY, state, reason: reason[state], selectable: state === "ok", sent: false,
+  }));
+}
+export async function StartJunkScan(): Promise<T.JunkProgress> {
+  const id = nid();
+  (async () => {
+    const dirs = ["C:\\Users\\voce\\AppData\\Local\\Google\\Chrome\\User Data", "C:\\Users\\voce\\AppData\\Local\\Packages", "C:\\Program Files\\Common Files"];
+    for (let i = 0; i < dirs.length; i++) { await wait(500); emit("junk:progress", { scanId: id, current: dirs[i], dirs: (i + 1) * 61000, found: (i + 1) * 480, bytes: (i + 1) * 8 * MB, running: true }); }
+    junkScan = { scanId: id, roots: [], items: makeJunkItems(), dirs: 290880, denied: 149, bin: { ...repoBin }, partial: false, durationMs: 57600 };
+    emit("junk:done", id);
+  })();
+  return { scanId: id, current: "", dirs: 0, found: 0, bytes: 0, running: true };
+}
+export async function CancelJunkScan() {}
+export async function GetJunkResult(_id: string): Promise<T.JunkResult> { return structuredClone(junkScan!); }
+export async function CleanJunkFiles(_id: string, ids: string[]): Promise<T.JunkCleanResult> {
+  await wait(600);
+  const list = (junkScan?.items || []).filter((i) => ids.includes(i.id));
+  const sent = list.slice(1).map((i) => ({ path: i.path, size: i.size, reason: "" }));
+  const preserved = list.slice(0, 1).map((i) => ({ path: i.path, size: i.size, reason: "O arquivo mudou depois da busca (o programa voltou a usá-lo). Busque de novo." }));
+  const sentBytes = sent.reduce((s, x) => s + x.size, 0);
+  repoBin = { ...repoBin, used: repoBin.used + sentBytes, items: repoBin.items + sent.length };
+  return { opId: nid(), sent, preserved, pending: [], sentBytes, bin: { ...repoBin } };
+}
+export async function CleanProtectedJunk(_id: string, ids: string[]): Promise<T.JunkCleanResult> {
+  await wait(1500);
+  const list = (junkScan?.items || []).filter((i) => ids.includes(i.id));
+  const sent = list.filter((i) => !i.path.includes("Kaspersky")).map((i) => ({ path: i.path, size: i.size, reason: "" }));
+  const preserved = list.filter((i) => i.path.includes("Kaspersky")).map((i) => ({ path: i.path, size: i.size, reason: "Acesso negado ao caminho. (o antivírus protege os próprios arquivos)" }));
+  const sentBytes = sent.reduce((s, x) => s + x.size, 0);
+  return { opId: nid(), sent, preserved, pending: [], sentBytes, bin: { ...repoBin } };
+}

@@ -26,8 +26,17 @@ export function fmtDuration(ms: number): string {
   return m + " min " + (s % 60) + " s";
 }
 
+/** Dias de calendário (no fuso do computador) entre a data e hoje: o que foi
+ *  ontem às 23h é "ontem", mesmo que tenham passado só algumas horas. */
+export function calendarDays(ms: number, now = Date.now()): number {
+  const a = new Date(ms), b = new Date(now);
+  const da = new Date(a.getFullYear(), a.getMonth(), a.getDate()).getTime();
+  const db = new Date(b.getFullYear(), b.getMonth(), b.getDate()).getTime();
+  return Math.round((db - da) / 86400000); // arredonda: dias de 23 ou 25 h no horário de verão
+}
+
 export function relDays(ms: number): string {
-  const days = Math.floor((Date.now() - ms) / 86400000);
+  const days = calendarDays(ms);
   if (days <= 0) return "hoje";
   if (days === 1) return "ontem";
   if (days < 60) return "há " + days + " dias";
