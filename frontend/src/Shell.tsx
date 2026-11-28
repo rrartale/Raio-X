@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import { Flex, Layout, Menu, Segmented, Typography } from "antd";
 import {
-  AppstoreOutlined, BarChartOutlined, BranchesOutlined, ClearOutlined, CodeOutlined, HddOutlined, HistoryOutlined, InfoCircleOutlined, PartitionOutlined, RocketOutlined, SettingOutlined, ToolOutlined,
+  AppstoreOutlined, BarChartOutlined, BranchesOutlined, ClearOutlined, CodeOutlined, HddOutlined, HistoryOutlined, HomeOutlined, InfoCircleOutlined, PartitionOutlined, RocketOutlined, SettingOutlined, ToolOutlined,
 } from "@ant-design/icons";
 import { api, isMock } from "./api";
 import { useUi, useViz, type ThemeMode } from "./lib/ui";
@@ -18,10 +18,12 @@ import { OrganizeView } from "./views/OrganizeView";
 import { HistoryView } from "./views/HistoryView";
 import { SettingsView } from "./views/SettingsView";
 import { AboutView } from "./views/AboutView";
+import { HomeView } from "./views/HomeView";
 
-export type ViewKey = "drives" | "scan" | "apps" | "startup" | "system" | "projects" | "repo" | "organize" | "tools" | "history" | "settings" | "about";
+export type ViewKey = "home" | "drives" | "scan" | "apps" | "startup" | "system" | "projects" | "repo" | "organize" | "tools" | "history" | "settings" | "about";
 
 export const TITLES: Record<ViewKey, [string, string]> = {
+  home: ["Início", "Descubra o que ocupa o seu disco e libere espaço com segurança."],
   drives: ["Unidades", "Veja o espaço de cada HD e SSD e escolha o que analisar."],
   scan: ["Análise de espaço", "O que ocupa espaço — somente leitura, nada é alterado."],
   apps: ["Programas instalados", "Todos os programas e apps da Store, com data de instalação, atualização e tamanho."],
@@ -33,7 +35,7 @@ export const TITLES: Record<ViewKey, [string, string]> = {
   tools: ["Ferramentas do Windows", "As ferramentas oficiais do Windows para sistema, disco, diagnóstico e reparo, num lugar só."],
   history: ["Histórico e desfazer", "Operações concluídas, desfazer movimentações e restaurar da Lixeira."],
   settings: ["Configurações", "Integração opcional com o Claude e regras de proteção."],
-  about: ["Sobre", "Versão, promessas de segurança e informações do computador."],
+  about: ["Sobre", "Versão, informações do computador e onde ficam os seus dados."],
 };
 
 export interface ScanRequest { id: string; root: string; seq: number }
@@ -63,6 +65,7 @@ export function PageHeader({ view, actions }: { view: ViewKey; actions?: ReactNo
 }
 
 const MENU = [
+  { key: "home", icon: <HomeOutlined />, label: "Início" },
   { key: "drives", icon: <HddOutlined />, label: "Unidades" },
   { key: "scan", icon: <BarChartOutlined />, label: "Análise de espaço" },
   { key: "apps", icon: <AppstoreOutlined />, label: "Programas instalados" },
@@ -77,16 +80,16 @@ const MENU = [
   { key: "about", icon: <InfoCircleOutlined />, label: "Sobre" },
 ];
 
-/** Atalhos: Alt+1…9 e Alt+0 trocam de tela (na ordem do menu). */
-export const VIEW_KEYS = MENU.slice(0, 10).map((m, i) => ({ view: m.key as ViewKey, label: m.label, key: "Alt+" + ((i + 1) % 10) }));
+/** Atalhos: Alt+1…9 e Alt+0 trocam de tela (na ordem do menu, sem contar o Início). */
+export const VIEW_KEYS = MENU.filter((m) => m.key !== "home").slice(0, 10).map((m, i) => ({ view: m.key as ViewKey, label: m.label, key: "Alt+" + ((i + 1) % 10) }));
 
 const modalOpen = () => [...document.querySelectorAll<HTMLElement>(".ant-modal-wrap")].some((w) => getComputedStyle(w).display !== "none");
 
 export function Shell() {
   const { mode, dark, setMode } = useViz();
   const { showError } = useUi();
-  const [view, setView] = useState<ViewKey>("drives");
-  const [visited, setVisited] = useState<Set<ViewKey>>(new Set(["drives"]));
+  const [view, setView] = useState<ViewKey>("home");
+  const [visited, setVisited] = useState<Set<ViewKey>>(new Set(["home"]));
   const [scanReq, setScanReq] = useState<ScanRequest | null>(null);
   const [scanPath, setScanPath] = useState("");
 
@@ -162,6 +165,7 @@ export function Shell() {
         </Layout.Sider>
         <Layout.Content className="content">
           <div className="content-inner">
+            {pane("home", <HomeView />)}
             {pane("drives", <DrivesView />)}
             {pane("scan", <ScanView active={view === "scan"} />)}
             {pane("apps", <AppsView active={view === "apps"} />)}

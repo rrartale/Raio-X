@@ -605,10 +605,6 @@ export function AppsView({ active }: { active: boolean }) {
         </Typography.Paragraph>
       </Modal>
 
-      <Section title="Instalações e atualizações por mês" sub="Últimos 12 meses, pela data de instalação e pela última atualização registrada. Nos apps da Store, o Windows só informa a data da versão atual, que conta como atualização.">
-        <MonthColumns data={months} />
-      </Section>
-
       <Section title="Programas e apps instalados" sub="Somente leitura. A lista vem do registro do Windows (a mesma de Configurações › Aplicativos) e do gerenciador de pacotes da Microsoft Store.">
         <Flex gap={8} wrap align="center" style={{ marginBottom: 12 }}>
           <Input data-hotkey="search" prefix={<SearchOutlined />} placeholder="Pesquisar por nome, editor ou versão" allowClear value={q} onChange={(e) => setQ(e.target.value)} style={{ width: 300 }} />
@@ -629,6 +625,10 @@ export function AppsView({ active }: { active: boolean }) {
           “Atualizado em” é a última vez que o programa regravou seus dados no registro do Windows. Se uma atualização do Windows regravou vários programas no mesmo dia, essa data é ignorada. Nos apps da Store, o Windows informa a data da versão instalada atualmente.
           {ms ? " Lista lida em " + fmtDuration(ms) + "." : ""}
         </Typography.Paragraph>
+      </Section>
+
+      <Section title="Instalações e atualizações por mês" sub="Últimos 12 meses, pela data de instalação e pela última atualização registrada. Nos apps da Store, o Windows só informa a data da versão atual, que conta como atualização.">
+        <MonthColumns data={months} />
       </Section>
       {busy.node}
     </>
