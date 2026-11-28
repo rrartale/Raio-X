@@ -5,6 +5,7 @@ import {
   SafetyCertificateOutlined, SearchOutlined, ThunderboltOutlined, WarningOutlined,
 } from "@ant-design/icons";
 import type { ColDef } from "ag-grid-community";
+import { RestorePointsSection } from "./RestorePointsSection";
 import { api, type Consumer, type SysCategory, type SysEntry, type SysExplore, type SysResult, type SysScan } from "../api";
 import { PageHeader } from "../Shell";
 import { Kpis, PathActions, Section } from "../components/common";
@@ -263,6 +264,7 @@ export function SystemView({ active }: { active: boolean }) {
         </div>
         {consumers.length === 0 && <Text type="secondary">Nenhum grande consumidor encontrado.</Text>}
       </Section>
+      <RestorePointsSection />
       <Modal open={!!explore} width={1100} footer={null} onCancel={() => setExplore(null)} destroyOnHidden
         title={<>O que ocupa: {explore?.cat.name} <Text type="secondary" style={{ fontSize: 13, fontWeight: 400 }}>· somente leitura</Text></>}>
         {explore && <ExplorePanel {...explore} />}

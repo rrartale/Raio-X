@@ -237,6 +237,14 @@ export function GetRecycleBinStatus(path: string): $CancellablePromise<core$0.Re
 }
 
 /**
+ * GetRestoreSpace devolve a última medição do espaço dos pontos de
+ * restauração (nil se nunca mediu). Não pede administrador.
+ */
+export function GetRestoreSpace(): $CancellablePromise<core$0.RestoreSpace | null> {
+    return $Call.ByID(3394771315);
+}
+
+/**
  * GetRestoreStatus informa se a Proteção do Sistema está ligada.
  */
 export function GetRestoreStatus(): $CancellablePromise<core$0.RestoreStatus> {
@@ -314,6 +322,14 @@ export function ListWindowsTools(): $CancellablePromise<core$0.WindowsTool[] | n
  */
 export function MeasureAppSizes(ids: string[] | null): $CancellablePromise<core$0.AppSize[] | null> {
     return $Call.ByID(4279638824, ids);
+}
+
+/**
+ * MeasureRestoreSpace mede o espaço dos pontos de restauração. O Windows só
+ * informa isso a administradores, então pede a permissão (só leitura).
+ */
+export function MeasureRestoreSpace(): $CancellablePromise<core$0.RestoreSpace> {
+    return $Call.ByID(2557781307);
 }
 
 /**

@@ -743,6 +743,20 @@ export interface RepoCleanResult {
 }
 
 /**
+ * RestorePoint é um ponto de restauração do sistema.
+ */
+export interface RestorePoint {
+    "seq": number;
+    "description": string;
+
+    /**
+     * ms
+     */
+    "created": number;
+    "kind": string;
+}
+
+/**
  * RestorePointResult é o resultado de pedir um ponto de restauração.
  */
 export interface RestorePointResult {
@@ -761,6 +775,24 @@ export interface RestorePointResult {
      * descrição do ponto
      */
     "name": string;
+}
+
+/**
+ * RestoreSpace é o resultado da última medição.
+ */
+export interface RestoreSpace {
+    /**
+     * ms; 0 = nunca medido
+     */
+    "measured": number;
+    "volumes": ShadowVolume[] | null;
+    "points": RestorePoint[] | null;
+
+    /**
+     * soma das unidades
+     */
+    "used": number;
+    "note": string;
 }
 
 /**
@@ -807,6 +839,38 @@ export interface ScanSummary {
     "categories": CategoryStat[] | null;
     "durationMs": number;
     "finishedAt": number;
+}
+
+/**
+ * ShadowVolume é o espaço das cópias de sombra numa unidade.
+ */
+export interface ShadowVolume {
+    /**
+     * "C:"
+     */
+    "volume": string;
+    "label": string;
+
+    /**
+     * ocupado pelas cópias
+     */
+    "used": number;
+
+    /**
+     * reservado pelo Windows
+     */
+    "allocated": number;
+
+    /**
+     * limite (-1 = sem limite)
+     */
+    "max": number;
+
+    /**
+     * tamanho da unidade
+     */
+    "capacity": number;
+    "copies": number;
 }
 
 /**

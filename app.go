@@ -468,6 +468,28 @@ func (a *App) sysLock() (func(), error) {
 	return func() { a.mu.Lock(); a.sysBusy = false; a.mu.Unlock() }, nil
 }
 
+// restoreSpaceFile guarda a última medição dos pontos de restauração.
+func (a *App) restoreSpaceFile() string {
+	return filepath.Join(a.dataDir, "pontos-de-restauracao.json")
+}
+
+// GetRestoreSpace devolve a última medição do espaço dos pontos de
+// restauração (nil se nunca mediu). Não pede administrador.
+func (a *App) GetRestoreSpace() *core.RestoreSpace {
+	return core.LoadRestoreSpace(a.restoreSpaceFile())
+}
+
+// MeasureRestoreSpace mede o espaço dos pontos de restauração. O Windows só
+// informa isso a administradores, então pede a permissão (só leitura).
+func (a *App) MeasureRestoreSpace() (core.RestoreSpace, error) {
+	unlock, err := a.sysLock()
+	if err != nil {
+		return core.RestoreSpace{}, err
+	}
+	defer unlock()
+	return core.MeasureRestoreSpace(filepath.Join(a.dataDir, "sistema"), a.restoreSpaceFile())
+}
+
 // RunSystemCleanup entrega as categorias escolhidas à Limpeza de Disco do
 // Windows (e ao DISM, se escolhido). Pede administrador só para isso.
 func (a *App) RunSystemCleanup(ids []string) (core.SysResult, error) {

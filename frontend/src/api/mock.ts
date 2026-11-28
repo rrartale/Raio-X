@@ -717,3 +717,22 @@ export async function CleanProtectedJunk(_id: string, ids: string[]): Promise<T.
   const sentBytes = sent.reduce((s, x) => s + x.size, 0);
   return { opId: nid(), sent, preserved, pending: [], sentBytes, bin: { ...repoBin } };
 }
+
+// ---------- Pontos de restauração ----------
+let restoreSpace: T.RestoreSpace | null = null;
+export async function GetRestoreSpace(): Promise<T.RestoreSpace | null> { return restoreSpace ? structuredClone(restoreSpace) : null; }
+export async function MeasureRestoreSpace(): Promise<T.RestoreSpace> {
+  await wait(1500);
+  restoreSpace = {
+    measured: Date.now(), used: 12.4 * GB, note: "",
+    volumes: [{ volume: "C:", label: "Windows", used: 12.4 * GB, allocated: 13 * GB, max: 23.8 * GB, capacity: 476 * GB, copies: 5 }],
+    points: [
+      { seq: 52, description: "Antes de desinstalar Zoom Workplace (Raio-X)", created: now - 2 * DAY, kind: "Alteração de configuração" },
+      { seq: 51, description: "Windows Update", created: now - 9 * DAY, kind: "Instalação de programa" },
+      { seq: 50, description: "Ponto de verificação automático", created: now - 16 * DAY, kind: "Ponto de verificação" },
+      { seq: 49, description: "Instalou NVIDIA Graphics Driver", created: now - 30 * DAY, kind: "Instalação de driver" },
+    ],
+  };
+  return structuredClone(restoreSpace);
+}
+
