@@ -57,7 +57,7 @@ export function HomeView() {
 
       <h2 className="about-h">Atalhos de teclado</h2>
       <div className="about-keys">
-        {[["Ctrl+F", "Pesquisar na lista da tela"], ["F5", "Atualizar a tela (ou analisar de novo)"], ...VIEW_KEYS.map((v) => [v.key, v.label])].map(([k, t]) => (
+        {[["F1", "Ajuda da tela aberta"], ["Ctrl+F", "Pesquisar na lista da tela"], ["F5", "Atualizar a tela (ou analisar de novo)"], ...VIEW_KEYS.map((v) => [v.key, v.label])].map(([k, t]) => (
           <div key={k} className="about-key"><kbd>{k}</kbd><span>{t}</span></div>
         ))}
       </div>

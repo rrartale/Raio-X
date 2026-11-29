@@ -1,0 +1,12 @@
+/* Painel de ajuda (botão "Ajuda" do cabeçalho e F1). */
+.help-drawer .help-intro { font-size: 15px; line-height: 1.6; margin-bottom: 8px; }
+.help-drawer .help-block { margin-top: 20px; }
+.help-drawer .help-title { margin: 0 0 8px; display: flex; gap: 8px; align-items: center; }
+.help-drawer .help-title .anticon { color: var(--ant-color-primary, #2a78d6); }
+.help-drawer .help-list { margin: 0; padding-left: 22px; line-height: 1.6; }
+.help-drawer .help-list li { margin-bottom: 6px; }
+.help-drawer .help-terms { margin: 0; }
+.help-drawer .help-terms > div { padding: 8px 0; border-bottom: 1px solid var(--ant-color-split, rgba(128, 128, 128, .2)); }
+.help-drawer .help-terms > div:last-child { border-bottom: 0; }
+.help-drawer .help-terms dt { font-weight: 600; margin-bottom: 2px; }
+.help-drawer .help-terms dd { margin: 0; line-height: 1.55; opacity: .85; }

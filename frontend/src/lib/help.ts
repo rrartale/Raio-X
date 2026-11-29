@@ -1,0 +1,374 @@
+import type { ViewKey } from "../Shell";
+
+/** Ajuda de uma tela: aberta pelo botão "Ajuda" do cabeçalho (ou F1). */
+export interface HelpDoc {
+  /** Para que serve a tela, em poucas frases. */
+  intro: string;
+  /** Passo a passo do uso mais comum. */
+  steps: string[];
+  /** O que significa cada coisa que aparece na tela. */
+  terms?: [string, string][];
+  /** O que a tela altera (ou não) no computador. */
+  safety: string[];
+  /** Dicas e perguntas comuns. */
+  tips?: string[];
+}
+
+export const HELP: Record<ViewKey, HelpDoc> = {
+  home: {
+    intro: "É a porta de entrada do Raio-X. Mostra, num lugar só, o que cada área do aplicativo faz, as regras de segurança que ele segue e os atalhos de teclado.",
+    steps: [
+      "Leia os cartões de “O que ele faz”: cada um resume uma área do menu.",
+      "Clique num cartão para ir direto para aquela tela.",
+      "Se não souber por onde começar, vá em Unidades para ver qual disco está mais cheio e depois em Análise de espaço para descobrir o que ocupa esse disco.",
+    ],
+    terms: [
+      ["Promessas de segurança", "As regras que o Raio-X sempre segue: nada é apagado sem você confirmar, o que sai vai para a Lixeira e tudo fica registrado no Histórico."],
+      ["Atalhos de teclado", "Alt+1 até Alt+0 trocam de tela na ordem do menu. Ctrl+F vai para a pesquisa da tela aberta. F5 atualiza a tela. F1 abre esta ajuda."],
+    ],
+    safety: ["Esta tela só mostra informações. Nada é lido do disco nem alterado aqui."],
+    tips: ["Toda tela tem um botão “Ajuda” no canto de cima, à direita, como este. Use quando tiver dúvida sobre o que um botão faz."],
+  },
+
+  drives: {
+    intro: "Mostra todos os discos e unidades do computador (HD, SSD, pen drive, unidade de rede, Google Drive…) com o tamanho total, quanto está usado e quanto está livre. É o primeiro lugar para descobrir qual disco está ficando cheio.",
+    steps: [
+      "Olhe a barra de cada unidade: azul está tudo bem; vermelha com “Quase cheia” quer dizer que passou de 90% de uso.",
+      "Para descobrir o que ocupa uma unidade, clique em “Analisar (somente leitura)” no cartão dela. O Raio-X abre a Análise de espaço já lendo esse disco.",
+      "Para analisar só uma pasta, digite o caminho no campo “Analisar uma pasta específica” (por exemplo D:\\Projetos) ou clique em “Escolher pasta…”, e depois em “Analisar”.",
+      "“Explorador” abre a unidade no Explorador de Arquivos do Windows.",
+      "Ligou um pen drive ou HD externo agora? Clique em “Atualizar” (ou F5) para ele aparecer.",
+    ],
+    terms: [
+      ["C: — OS", "A letra da unidade e o nome que ela tem no Windows."],
+      ["SSD · NVMe / HD · SATA", "O tipo do disco e como ele está ligado ao computador. SSD é rápido e sem partes móveis; HD é o disco mecânico tradicional. NVMe e SATA são os tipos de conexão."],
+      ["Tipo não identificado", "O Windows não informou se é HD ou SSD. Acontece com unidades de rede, Google Drive, OneDrive e alguns discos externos. Não é um problema."],
+      ["Disco local / Unidade de rede", "Disco local está dentro (ou ligado direto) no computador. Unidade de rede é uma pasta de outro computador ou serviço que aparece como uma letra."],
+      ["NTFS, FAT32, exFAT…", "O formato da unidade. O Windows usa NTFS no disco principal. FAT32 e exFAT são comuns em pen drives e unidades virtuais."],
+      ["Capacidade / Usado / Livre", "O tamanho total da unidade, quanto já está ocupado (com a porcentagem) e quanto ainda cabe."],
+    ],
+    safety: [
+      "Esta tela só lê informações das unidades. Nada é apagado ou alterado.",
+      "A análise que ela abre também é somente leitura.",
+    ],
+    tips: [
+      "Deixar o disco do Windows (C:) acima de 90% pode deixar o computador lento e impedir atualizações. Tente manter pelo menos 10% livre.",
+      "Analisar uma unidade de rede ou o Google Drive pode demorar bem mais, porque os arquivos vêm pela internet ou pela rede.",
+    ],
+  },
+
+  scan: {
+    intro: "Lê uma unidade ou pasta inteira e mostra o que ocupa mais espaço: as maiores pastas, os maiores arquivos e o espaço por tipo de arquivo (vídeos, fotos, programas…). É só leitura: serve para você descobrir onde está o espaço, não apaga nada.",
+    steps: [
+      "Comece a análise pela tela Unidades (botão “Analisar” de uma unidade) ou digitando o caminho de uma pasta.",
+      "Enquanto lê, a tela mostra a pasta atual, quantos arquivos já foram vistos e o volume encontrado. Pode clicar em “Cancelar análise”: o que já foi lido aparece marcado como parcial.",
+      "No gráfico das 10 maiores pastas, clique numa barra para entrar na pasta e ver as maiores dentro dela. Use o caminho no topo para voltar.",
+      "Na tabela dos maiores arquivos, pesquise pelo nome (Ctrl+F), filtre por extensão e ordene por tamanho ou data.",
+      "Achou algo grande? Os botões ao lado do nome copiam o caminho ou abrem o local no Explorador, para você decidir o que fazer com o arquivo.",
+      "Para ler tudo de novo depois de mudar algo, clique em “Analisar novamente” (ou F5).",
+    ],
+    terms: [
+      ["Maiores pastas", "As 10 pastas que mais ocupam no nível que você está vendo, já somando tudo o que está dentro delas."],
+      ["Maiores arquivos", "Os 5.000 maiores arquivos encontrados na análise inteira."],
+      ["Por categoria", "Quanto ocupa cada tipo de arquivo: vídeos, imagens, documentos, compactados, programas e outros."],
+      ["Resultado parcial", "A análise foi cancelada ou interrompida. Os números mostram só o que foi lido até ali."],
+      ["Pastas sem permissão", "Pastas que o Windows não deixou ler (normalmente do sistema ou de outro usuário). O tamanho delas não entra na soma."],
+    ],
+    safety: [
+      "Nada é apagado, movido ou alterado. A análise só lê nomes, tamanhos e datas.",
+      "Atalhos especiais de pasta (links e junctions) não são seguidos, para não contar o mesmo espaço duas vezes.",
+    ],
+    tips: [
+      "A soma pode ser menor que o “Usado” da unidade: arquivos do sistema, pontos de restauração e pastas sem permissão não entram.",
+      "Para limpar com segurança, use as telas específicas: Arquivos inúteis, Pastas de projetos, Limpeza do sistema e Organizar pasta.",
+    ],
+  },
+
+  apps: {
+    intro: "Lista todos os programas instalados (os tradicionais e os apps da Microsoft Store) com editor, versão, data de instalação, data da última atualização e tamanho. Daqui dá para desinstalar pelo desinstalador oficial e, depois, procurar as sobras que o programa deixou.",
+    steps: [
+      "Use a pesquisa (Ctrl+F) para achar um programa pelo nome ou editor.",
+      "Filtre por tipo (programa ou app da Store) ou por período, por exemplo “instalados ou atualizados nos últimos 7 dias”, para descobrir o que entrou no computador recentemente.",
+      "Clique no título de uma coluna para ordenar: por tamanho mostra os maiores; por data mostra os mais recentes.",
+      "Alguns programas não informam o tamanho. “Medir tamanhos que faltam” soma a pasta de instalação deles (só leitura).",
+      "Para desinstalar, clique em “Desinstalar” e confirme. Abre o desinstalador do próprio programa, que pode pedir permissão de administrador. Para apps da Store, abre Configurações › Aplicativos.",
+      "Depois de desinstalar, vá em “Desinstalações recentes” e clique em “Procurar sobras” para ver pastas, atalhos e chaves do registro que ficaram para trás.",
+      "Escolha as sobras que quer remover (nada vem marcado) e confirme.",
+    ],
+    terms: [
+      ["Instalado em", "A data gravada pelo instalador. Quando ela falta, aparece uma estimativa com o selo “estimada”."],
+      ["Atualizado em", "A última vez que o programa mudou o próprio registro no Windows (normalmente numa atualização)."],
+      ["Escopo", "“Todos os usuários” vale para o computador inteiro; “Só você” vale só para a sua conta."],
+      ["Arquitetura", "64 ou 32 bits. Os dois funcionam normalmente no Windows 11 de 64 bits."],
+      ["Componentes do Windows", "Peças instaladas pelo próprio Windows e por drivers. Ficam escondidas por padrão para a lista não poluir."],
+      ["Sobras", "Pastas, atalhos e entradas do registro que o desinstalador esqueceu."],
+    ],
+    safety: [
+      "Desinstalar sempre usa o desinstalador oficial do programa, depois da sua confirmação. O Raio-X nunca apaga a pasta de um programa instalado.",
+      "Sobras: pastas e atalhos vão para a Lixeira. Chaves do registro da sua conta ganham uma cópia de segurança (.reg) antes de serem apagadas, e o Histórico consegue devolver.",
+      "Sobras do sistema (Arquivos de Programas, ProgramData, chaves do computador inteiro) só são listadas, com o botão para abrir no Explorador.",
+      "Se o programa ainda estiver instalado, nenhuma sobra pode ser removida.",
+      "Itens alterados depois da desinstalação são preservados, porque provavelmente estão em uso.",
+    ],
+    tips: [
+      "Não reconhece um programa? Pesquise o nome dele na internet antes de desinstalar: alguns são drivers ou peças de outros programas.",
+      "“Desinstalações recentes” continua disponível mesmo depois de fechar e abrir o Raio-X.",
+    ],
+  },
+
+  startup: {
+    intro: "Mostra tudo o que abre sozinho quando o Windows liga ou quando você entra na sua conta: programas, tarefas agendadas e serviços. Desativar o que você não usa deixa o computador ligar mais rápido, sem desinstalar nada.",
+    steps: [
+      "Veja nos números do topo quantos itens abrem com o Windows, quantos estão desativados e quantos estão abertos agora.",
+      "Na lista, use a chave liga/desliga de um item para desativar ou reativar. Ele continua instalado e você pode ligar de novo quando quiser.",
+      "Itens que valem para todos os usuários do computador fazem o Windows pedir permissão de administrador.",
+      "Se aparecerem “Inválidos”, são entradas que tentam abrir arquivos que não existem mais (sobras de programas apagados). Use “Remover” para limpá-las.",
+      "“Mostrar itens da Microsoft” inclui os itens do próprio Windows, que ficam escondidos por padrão.",
+      "Clique em “Atualizar lista” (ou F5) depois de instalar ou desinstalar algo.",
+    ],
+    terms: [
+      ["Abrem com o Windows", "Programas e tarefas ligados, que abrem toda vez que você liga o computador ou entra na conta."],
+      ["Desativados", "Itens que você (ou outro programa) desligou. Não abrem sozinhos, mas continuam instalados."],
+      ["Aberto agora", "O programa está rodando neste momento."],
+      ["Inválidos", "Entradas que apontam para arquivos que foram apagados. Não fazem nada, só ocupam a lista."],
+      ["Tarefa agendada", "Algo que o Agendador de Tarefas do Windows roda ao ligar ou ao entrar na conta (atualizadores, por exemplo)."],
+      ["Serviços de outros fabricantes", "Programas que rodam em segundo plano sem janela, como antivírus, VPN e drivers. Aqui só aparecem para consulta."],
+    ],
+    safety: [
+      "Desativar é o mesmo que o Gerenciador de Tarefas do Windows faz: totalmente reversível.",
+      "Remover inválidos guarda uma cópia de segurança antes (registro em .reg, tarefa em .xml, atalho na Lixeira). Dá para desfazer em Histórico e desfazer.",
+      "Antes de remover, cada item é conferido de novo: se o arquivo voltou a existir, ele é mantido.",
+      "Serviços não são alterados por aqui, porque alguns são essenciais para drivers, antivírus e VPN. Para mexer neles, use Ferramentas do Windows › Serviços.",
+    ],
+    tips: [
+      "Na dúvida, desative em vez de desinstalar: se algo parar de funcionar, é só ligar de novo.",
+      "Antivírus, drivers de som e vídeo e programas de sincronização (OneDrive, Google Drive) normalmente devem continuar ligados.",
+    ],
+  },
+
+  system: {
+    intro: "Mede o espaço que o próprio Windows sabe limpar (arquivos temporários, restos de atualizações, caches, relatórios de erro…) e os grandes consumidores, como discos do WSL e do Docker e o arquivo de hibernação. O Raio-X mede e explica; quem apaga são as ferramentas oficiais do Windows.",
+    steps: [
+      "A tela mede tudo sozinha ao abrir (só leitura). Use “Medir de novo” (ou F5) para atualizar.",
+      "Na Limpeza de Disco do Windows, cada categoria mostra quanto ocupa e se é recomendada. “Ver o que ocupa” mostra as pastas por dentro, sem apagar.",
+      "Marque as categorias que quer limpar e clique em “Limpar selecionados”. Algumas pedem permissão de administrador (aviso do Windows).",
+      "Ao terminar, aparece o resumo: espaço livre antes, depois e quanto foi liberado.",
+      "Em Grandes consumidores: “Compactar disco” devolve ao Windows o espaço vazio de dentro dos discos do WSL e do Docker; “Limpar Docker…” remove imagens e restos de build sem uso; “Desligar hibernação” apaga o arquivo hiberfil.sys.",
+      "Em Pontos de restauração, “Medir (pede administrador)” mostra quanto as cópias de segurança do Windows ocupam, e “Abrir Proteção do Sistema” leva ao lugar onde você diminui esse limite.",
+    ],
+    terms: [
+      ["Recomendado", "Categoria segura de limpar: o Windows recria o que precisar."],
+      ["Atenção", "Pode ter algo que você ainda quer, por exemplo os arquivos da instalação anterior do Windows (sem eles, não dá mais para voltar a versão)."],
+      ["Windows calcula", "Só o próprio Windows consegue medir essa categoria; o tamanho aparece na hora da limpeza."],
+      ["Sem uso há mais de N dias", "A parte que a Limpeza de Disco realmente apaga. O que foi usado há pouco fica, porque pode estar aberto."],
+      ["WSL", "O Linux dentro do Windows. O disco virtual dele cresce sozinho e não diminui sem ser compactado."],
+      ["Hibernação", "O arquivo hiberfil.sys guarda a memória quando o computador hiberna. Desligar libera vários GB, mas o computador deixa de hibernar e de usar a inicialização rápida."],
+      ["Pontos de restauração", "Cópias que o Windows guarda para voltar o sistema a um momento anterior. Não são lixo."],
+    ],
+    safety: [
+      "Medir é só leitura. A permissão de administrador só é pedida na hora de limpar, e é o próprio Windows que pergunta.",
+      "Quem apaga são as ferramentas oficiais: Limpeza de Disco (cleanmgr), DISM e os comandos do WSL e do Docker. Tudo fica registrado.",
+      "Compactar um disco do WSL ou do Docker não apaga nenhum arquivo do Linux. Volumes do Docker (bancos de dados e dados dos contêineres) nunca são apagados.",
+      "O Raio-X não apaga pontos de restauração: ele só mostra o tamanho e abre a tela do Windows onde você ajusta.",
+      "Algumas pastas ficam de fora de propósito (como Downloads e a Lixeira), porque são seus arquivos.",
+    ],
+    tips: [
+      "O espaço liberado pode parecer menor que o estimado: outros programas gravam no disco ao mesmo tempo.",
+      "Antes de compactar o disco do WSL ou do Docker, apague o que não usa lá dentro; senão ele quase não diminui.",
+    ],
+  },
+
+  junk: {
+    intro: "Procura arquivos que os programas deixam para trás e recriam sozinhos quando precisam: relatórios de falha, logs antigos, temporários esquecidos e diários antigos de banco de dados (Chrome, Edge, WhatsApp, Teams…). Tudo o que você escolher vai para a Lixeira.",
+    steps: [
+      "Clique em “Buscar arquivos inúteis”. A busca só lê as pastas de dados dos programas.",
+      "Veja os totais por tipo no topo e a lista de arquivos com o programa que criou cada um.",
+      "Use os filtros por tipo, situação e programa, ou pesquise no caminho (Ctrl+F).",
+      "Clique em “Selecionar o que pode ir” para marcar só os arquivos liberados, ou marque um por um.",
+      "Clique no botão de limpar e confirme. Os arquivos vão para a Lixeira e o resumo mostra o que foi e o que ficou (com o motivo).",
+      "Arquivos marcados como Protegido ficam em pastas do sistema. Para eles, use “Limpar os protegidos”, que pede permissão de administrador só para essa limpeza.",
+    ],
+    terms: [
+      ["Relatório de falha (.dmp)", "Cópia da memória gravada quando um programa travou. Só serve para o fabricante investigar o erro."],
+      ["Log antigo (.log.old…)", "Registro de atividades já substituído por um novo."],
+      ["Temporário esquecido (.tmp)", "Arquivo temporário sem alteração há mais de 7 dias."],
+      ["Diário antigo (LOG.old)", "Cópia antiga do diário de banco de dados de apps feitos com navegador. O app recria quando precisa."],
+      ["Pode ir", "Arquivo livre para ir para a Lixeira."],
+      ["Em uso", "Um programa está com o arquivo aberto. Feche o programa e busque de novo."],
+      ["Protegido", "Está em Arquivos de Programas ou ProgramData, onde só administrador mexe."],
+      ["Lixeira", "O cartão mostra quanto a Lixeira já usa e o limite dela."],
+    ],
+    safety: [
+      "Nada é apagado de vez: tudo vai para a Lixeira e dá para restaurar de lá.",
+      "Antes de enviar, cada arquivo é conferido de novo (mesmo arquivo, mesmo tamanho e data, e não aberto por outro programa). O que mudou fica onde está.",
+      "O envio para antes de a Lixeira estourar o limite, porque senão o Windows apagaria de vez os itens mais antigos dela.",
+      "Atalhos especiais de pasta (links e junctions) não são seguidos.",
+      "Tudo fica registrado em Histórico e desfazer.",
+    ],
+    tips: [
+      "O ganho costuma ser pequeno (dezenas de MB), porque os programas recriam esses arquivos. Para ganhar muito espaço, veja Limpeza do sistema e Pastas de projetos.",
+      "Se muitos arquivos aparecerem como Em uso, feche o navegador e os apps de conversa e busque de novo.",
+    ],
+  },
+
+  projects: {
+    intro: "Para quem programa: encontra pastas que as ferramentas recriam sozinhas, como node_modules, dist, build, .venv, target e caches, e que costumam ocupar muitos GB em projetos parados. Você escolhe quais vão para a Lixeira.",
+    steps: [
+      "Escolha a pasta onde ficam seus projetos (por exemplo D:\\Projetos) e clique em analisar.",
+      "Ligue ou desligue os grupos que quer procurar: dependências e builds, configurações de IDE, caches de ferramentas e temporários. A escolha fica salva.",
+      "Veja o total recuperável e o gráfico dos 10 projetos que mais ocupam.",
+      "Clique em “Selecionar projetos parados há mais de 90 dias” para marcar só o que você não mexe há tempo, ou marque pasta por pasta.",
+      "Clique em “Mandar N pastas para a Lixeira” e confirme.",
+      "Na próxima vez que abrir o projeto, rode a instalação de novo (npm install, pip install, dotnet build…) para recriar o que precisar.",
+    ],
+    terms: [
+      ["Recuperável", "O espaço que você ganha se mandar as pastas marcadas para a Lixeira."],
+      ["Idade do projeto", "Há quanto tempo o código do projeto não muda, sem contar as pastas recriáveis."],
+      ["Em uso recente", "O projeto foi mexido há pouco. Fica fora da seleção automática."],
+      ["Idade indeterminada", "Não deu para saber quando o projeto foi alterado."],
+      ["Diagnóstico", "Pastas com nome parecido, mas que o Raio-X não teve certeza de que são recriáveis. Aparecem só para consulta, com o motivo."],
+    ],
+    safety: [
+      "Só procura os nomes marcados na tela, e só aceita a pasta se ela tiver o contexto certo (arquivo de projeto ao lado, sem código-fonte, sem arquivos versionados no Git).",
+      "Tudo vai para a Lixeira, e cada pasta é conferida de novo antes do envio.",
+      "Pastas do sistema, Arquivos de Programas e a pasta de perfil inteira nunca são alteradas. Se você analisar uma delas, o Raio-X sugere as subpastas permitidas.",
+      "Pastas duvidosas nunca são marcadas; ficam no diagnóstico.",
+    ],
+    tips: [
+      "A pasta .idea (JetBrains) guarda configurações locais, como execuções e layout. Por isso ela fica fora da seleção automática.",
+      "Se o projeto tem um arquivo de trava (package-lock.json, poetry.lock…), a reinstalação recria exatamente as mesmas versões.",
+    ],
+  },
+
+  repo: {
+    intro: "Para quem usa Git: analisa a pasta de um projeto e lista o que sobrou em volta dele, como worktrees já integrados, clones temporários, builds, arquivos ignorados e temporários com o nome do projeto. Cada item vem com uma recomendação e o motivo.",
+    steps: [
+      "Escolha a pasta principal do projeto Git e clique em analisar.",
+      "Veja os totais por recomendação: Pode apagar, Recriável, Você decide e Manter.",
+      "Leia o motivo de cada item na lista. Use os filtros para ver uma recomendação por vez.",
+      "Clique em “Selecionar o que é seguro” (marca só Pode apagar e Recriável) ou marque item por item.",
+      "Clique em “Mandar N itens para a Lixeira” e confirme.",
+    ],
+    terms: [
+      ["Worktree", "Uma segunda cópia de trabalho do mesmo repositório, criada com git worktree."],
+      ["Pode apagar", "Já está salvo em outro lugar: por exemplo, um worktree sem alterações cujo commit já está na main."],
+      ["Recriável", "Dependências, caches e builds que as ferramentas recriam."],
+      ["Você decide", "Pode ter valor: dados locais, backups, itens mexidos nas últimas 24 horas ou citados na documentação."],
+      ["Manter", "Tem trabalho que não está salvo em nenhum outro lugar (alterações sem commit, segredos como .env). Não pode ser selecionado."],
+    ],
+    safety: [
+      "O Git é usado só com comandos de leitura.",
+      "Tudo vai para a Lixeira, e cada item é conferido de novo antes: um worktree que ganhou alterações é preservado.",
+      "O envio para antes de a Lixeira estourar o limite.",
+      "Depois de enviar worktrees, o registro deles é limpo com git worktree prune. As branches continuam no repositório.",
+      "Sem o Git instalado, a tela só mede: worktrees e clones ficam como Manter.",
+    ],
+    tips: ["Na dúvida sobre um item “Você decide”, abra a pasta no Explorador e confira o conteúdo antes de marcar."],
+  },
+
+  organize: {
+    intro: "Arruma uma pasta bagunçada (Downloads, Documentos, Área de Trabalho…) separando os arquivos em subpastas como Boletos, Notas fiscais, Comprovantes, Prints, Planilhas, Instaladores, Fotos e Vídeos. Você vê e edita a proposta inteira antes de qualquer coisa mudar.",
+    steps: [
+      "Escolha a pasta que quer organizar. São considerados só os arquivos que estão direto nela (não os de subpastas).",
+      "O Raio-X monta uma proposta: para cada arquivo, a origem e a subpasta de destino.",
+      "Revise a prévia. Dá para trocar o destino de qualquer arquivo ou marcar para não mover.",
+      "Se já existir um arquivo com o mesmo nome no destino, escolha: renomear o que chega ou não mover.",
+      "Para achar duplicados, peça a confirmação (o Raio-X compara o conteúdo). A cópia que fica é indicada, e o envio da outra à Lixeira vem desmarcado.",
+      "Confirme na janela que mostra a contagem, por exemplo “Mover 26 arquivos e enviar 3 duplicados à Lixeira”.",
+      "Opcional: com uma chave do Claude configurada, peça sugestões de organização mais inteligentes.",
+    ],
+    terms: [
+      ["Prévia", "A lista completa do que vai acontecer com cada arquivo. Nada muda até você confirmar."],
+      ["Conflito", "Já existe um arquivo com o mesmo nome no destino. O arquivo que já está lá nunca é substituído."],
+      ["Duplicado", "Arquivos com o mesmo conteúdo. Primeiro são comparados por nome e tamanho e depois confirmados pelo conteúdo (SHA-256)."],
+    ],
+    safety: [
+      "Nada é movido antes da sua confirmação.",
+      "Os arquivos só são movidos para dentro da própria pasta escolhida. Nenhum vai para outro lugar.",
+      "Antes de mover, cada arquivo é conferido de novo. Se mudou depois da prévia, fica onde está.",
+      "Tudo pode ser desfeito em Histórico e desfazer, mesmo depois de fechar o Raio-X.",
+      "A proposta é feita no seu computador, sem internet. As sugestões do Claude são opcionais e só enviam nomes e tipos de arquivo, depois da sua autorização.",
+    ],
+    tips: ["Comece pela pasta Downloads: é onde a bagunça costuma ser maior."],
+  },
+
+  tools: {
+    intro: "Reúne num lugar só as ferramentas oficiais do Windows para sistema, disco, diagnóstico e reparo, que normalmente ficam espalhadas e escondidas. Um clique abre a ferramenta.",
+    steps: [
+      "Escolha o grupo: Sistema, Disco, Diagnóstico ou Reparo.",
+      "Clique na ferramenta para abrir. Algumas pedem permissão de administrador (o ícone de escudo 🛡 avisa).",
+      "Em Pontos de restauração, dá para ligar a Proteção do Sistema, criar um ponto agora ou voltar a um ponto anterior.",
+      "Os comandos de Reparo (SFC, DISM, CHKDSK) abrem uma janela do Prompt de Comando como administrador. Acompanhe por ela; ao terminar, a janela continua aberta para você ler o resultado.",
+    ],
+    terms: [
+      ["Proteção do Sistema / Ponto de restauração", "Uma “foto” do sistema para voltar se algo der errado depois de instalar um programa ou driver."],
+      ["Serviços / Agendador de Tarefas", "Onde o Windows controla o que roda em segundo plano e o que roda em horários marcados."],
+      ["Monitor de Confiabilidade", "Linha do tempo de travamentos e erros. Ajuda a descobrir quando um problema começou."],
+      ["SFC", "Verifica e conserta arquivos do Windows corrompidos."],
+      ["DISM", "Conserta a reserva de onde o SFC tira as cópias boas. Ordem recomendada: DISM, depois SFC."],
+      ["CHKDSK", "Verifica erros no disco do sistema. Normalmente agenda a verificação para o próximo reinício."],
+      ["Limpar o cache de DNS", "Resolve alguns problemas de site que não abre depois de mudar de rede."],
+    ],
+    safety: [
+      "O Raio-X só abre as ferramentas, de uma lista fixa. Quem faz qualquer mudança é a ferramenta do Windows, e só quando você mandar.",
+      "SFC e DISM não mexem nos seus arquivos pessoais.",
+      "O Windows cria no máximo um ponto de restauração a cada 24 horas por programa. Se já houver um recente, ele é mantido.",
+    ],
+    tips: ["Vai mexer em driver ou instalar algo arriscado? Crie um ponto de restauração antes."],
+  },
+
+  history: {
+    intro: "Guarda tudo o que o Raio-X fez: arquivos movidos, itens enviados à Lixeira, chaves do registro e tarefas removidas. Daqui você desfaz o que precisar, mesmo depois de fechar e abrir o aplicativo.",
+    steps: [
+      "Cada operação aparece com a data, o tipo e quantos itens envolveu. Abra uma para ver os detalhes, item por item.",
+      "Para desfazer uma organização de pasta, clique em “Desfazer”: os arquivos voltam aos lugares originais.",
+      "Para chaves do registro e tarefas agendadas removidas, “Restaurar” reimporta as cópias de segurança.",
+      "Itens enviados à Lixeira voltam pela própria Lixeira: clique em “Abrir Lixeira”, ache o item pelo nome (a coluna Local original ajuda) e escolha Restaurar.",
+      "Clique em “Atualizar” para ver operações feitas agora há pouco.",
+    ],
+    terms: [
+      ["Movimentação", "Arquivo mudado de pasta pelo Organizar pasta."],
+      ["Lixeira", "Arquivo ou pasta enviado para a Lixeira do Windows. Se a Lixeira for esvaziada, não dá mais para restaurar."],
+      ["Cópia de segurança (.reg / .xml)", "Cópia de uma chave do registro ou de uma tarefa, guardada antes de apagar."],
+      ["(restaurado)", "Aparece no nome do arquivo quando o lugar original já estava ocupado. Os dois arquivos são preservados."],
+    ],
+    safety: [
+      "Cada passo é gravado na hora, então o histórico sobrevive mesmo se o computador desligar no meio.",
+      "Desfazer nunca sobrescreve: arquivos alterados depois da organização ficam onde estão, e itens que já foram recriados não são substituídos.",
+      "Chaves do sistema e serviços pedem permissão de administrador para voltar. Um serviço restaurado só volta a valer depois de reiniciar o Windows.",
+    ],
+    tips: ["Os registros ficam em %APPDATA%\\RaioXDoDisco\\operacoes. A tela Sobre mostra onde."],
+  },
+
+  settings: {
+    intro: "Aqui você liga a integração opcional com o Claude (inteligência artificial da Anthropic), que dá sugestões melhores para o Organizar pasta, e vê as regras de proteção que o Raio-X segue.",
+    steps: [
+      "Crie uma chave de API em console.anthropic.com, em API Keys, com a sua própria conta.",
+      "Cole a chave no campo e salve.",
+      "Para tirar a integração, clique em “Remover chave”.",
+    ],
+    terms: [
+      ["Chave de API", "Uma senha que permite ao Raio-X usar o Claude pela sua conta. O uso pode ser cobrado pela Anthropic."],
+      ["DPAPI", "Proteção do Windows que deixa só o seu usuário, neste computador, ler a chave guardada."],
+    ],
+    safety: [
+      "A chave fica só neste computador, protegida pelo Windows.",
+      "A cada pedido, o Raio-X mostra exatamente o que vai enviar (só nomes e tipos de arquivo, nunca o conteúdo) e só envia depois da sua autorização.",
+      "Sem a chave, tudo continua funcionando, inclusive a organização de pastas, sem internet.",
+    ],
+  },
+
+  about: {
+    intro: "Mostra a versão do Raio-X, informações do computador (Windows, processador, memória) e as pastas onde o aplicativo guarda os dados dele, como histórico, configurações e registros.",
+    steps: [
+      "“Copiar informações” copia tudo para você colar numa mensagem quando for pedir ajuda ou relatar um problema.",
+      "Em “Seus dados”, veja onde ficam as configurações, o histórico, as cópias do registro e os registros da limpeza; os botões ao lado copiam o caminho ou abrem a pasta no Explorador.",
+      "“Abrir a Lixeira” leva direto à Lixeira do Windows.",
+      "“Versões no GitHub” abre a página com as versões publicadas.",
+    ],
+    safety: [
+      "As informações são lidas no seu computador e nada é enviado para lugar nenhum.",
+      "O Raio-X roda sem administrador. A permissão só é pedida, pelo aviso do próprio Windows, nas poucas ações que precisam dela.",
+    ],
+  },
+};

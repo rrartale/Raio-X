@@ -3,6 +3,7 @@ import { Flex, Layout, Menu, Segmented, Typography } from "antd";
 import {
   AppstoreOutlined, BarChartOutlined, BranchesOutlined, ClearOutlined, CodeOutlined, FileExclamationOutlined, HddOutlined, HistoryOutlined, HomeOutlined, InfoCircleOutlined, PartitionOutlined, RocketOutlined, SettingOutlined, ToolOutlined,
 } from "@ant-design/icons";
+import { HelpButton } from "./components/HelpDrawer";
 import { api, isMock } from "./api";
 import { useUi, useViz, type ThemeMode } from "./lib/ui";
 import { errMsg } from "./lib/format";
@@ -61,7 +62,10 @@ export function PageHeader({ view, actions }: { view: ViewKey; actions?: ReactNo
         <Typography.Title level={3} style={{ margin: 0 }}>{TITLES[view][0]}</Typography.Title>
         <Typography.Text type="secondary">{TITLES[view][1]}</Typography.Text>
       </div>
-      {actions && <Flex gap={8} wrap>{actions}</Flex>}
+      <Flex gap={8} wrap>
+        {actions}
+        <HelpButton view={view} title={TITLES[view][0]} />
+      </Flex>
     </Flex>
   );
 }
@@ -122,6 +126,11 @@ export function Shell() {
         const d = Number(e.code.slice(5));
         const target = VIEW_KEYS[(d + 9) % 10];
         if (target && !modalOpen()) { e.preventDefault(); go(target.view); }
+        return;
+      }
+      if (e.key === "F1") {
+        e.preventDefault();
+        if (!modalOpen()) pane()?.querySelector<HTMLButtonElement>('button[data-hotkey="help"]')?.click();
         return;
       }
       if (e.key === "F5" || (e.ctrlKey && !e.altKey && k === "r")) {

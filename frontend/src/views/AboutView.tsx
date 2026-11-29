@@ -5,6 +5,7 @@ import {
 } from "@ant-design/icons";
 import { api, type AboutInfo } from "../api";
 import { PathActions } from "../components/common";
+import { HelpButton } from "../components/HelpDrawer";
 import { errMsg, fmtBytes, fmtDate, nf } from "../lib/format";
 import { useUi } from "../lib/ui";
 import pkg from "../../package.json";
@@ -76,6 +77,7 @@ export function AboutView({ active }: { active: boolean }) {
         <Flex vertical gap={8} className="about-hero-actions">
           <Button icon={<GithubOutlined />} onClick={() => open(REPO + "/releases")}>Versões no GitHub</Button>
           <Button icon={<CopyOutlined />} onClick={copy}>Copiar informações</Button>
+          <HelpButton view="about" title="Sobre" />
         </Flex>
       </section>
 
