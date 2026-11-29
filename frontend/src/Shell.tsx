@@ -165,7 +165,10 @@ export function Shell() {
               <div className="brand-sub">{isMock ? "Prévia com dados simulados" : "Espaço, programas e limpeza"}</div>
             </div>
           </div>
-          <Menu mode="inline" selectedKeys={[view]} items={MENU} onClick={(e) => go(e.key as ViewKey)} style={{ borderInlineEnd: 0, background: "transparent" }} />
+          {/* Em janelas baixas só o menu rola; logo e Tema ficam no lugar. */}
+          <div style={{ flex: 1, minHeight: 0, overflowY: "auto", scrollbarWidth: "thin" }}>
+            <Menu mode="inline" selectedKeys={[view]} items={MENU} onClick={(e) => go(e.key as ViewKey)} style={{ borderInlineEnd: 0, background: "transparent" }} />
+          </div>
           <div className="sider-foot">
             <div className="theme-label">Tema</div>
             <Segmented<ThemeMode> block size="small" value={mode} onChange={setMode} options={[
