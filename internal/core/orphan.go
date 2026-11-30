@@ -749,8 +749,7 @@ func runPowerShellFileFor(script string, elevate bool, timeout time.Duration, wh
 	if err != nil {
 		return err
 	}
-	params := "-NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -EncodedCommand " + loader
-	code, err := shellExecuteWait("runas", powershellExe(), params, timeout)
+	code, err := shellExecuteWait("runas", powershellExe(), elevatedParams(loader), timeout)
 	if err != nil {
 		if errors.Is(err, windows.ERROR_CANCELLED) {
 			return errors.New(what + " foi cancelada no aviso de administrador do Windows; nada foi alterado")
@@ -785,7 +784,27 @@ type shellExecuteInfo struct {
 	hProcess     windows.Handle
 }
 
-var procShellExecuteExW = windows.NewLazySystemDLL("shell32.dll").NewProc("ShellExecuteExW")
+var (
+	procShellExecuteExW          = windows.NewLazySystemDLL("shell32.dll").NewProc("ShellExecuteExW")
+	procGetForegroundWindow      = windows.NewLazySystemDLL("user32.dll").NewProc("GetForegroundWindow")
+	procGetWindowThreadProcessId = windows.NewLazySystemDLL("user32.dll").NewProc("GetWindowThreadProcessId")
+)
+
+// ownerWindow devolve a janela do Raio-X que está na frente (ou 0). Sem uma
+// janela dona, o Windows costuma deixar o aviso de administrador só piscando
+// na barra de tarefas, e ele parece não ter aparecido.
+func ownerWindow() uintptr {
+	h, _, _ := procGetForegroundWindow.Call()
+	if h == 0 {
+		return 0
+	}
+	var pid uint32
+	procGetWindowThreadProcessId.Call(h, uintptr(unsafe.Pointer(&pid)))
+	if pid != uint32(os.Getpid()) {
+		return 0
+	}
+	return h
+}
 
 // shellExecuteProc abre um programa pelo Windows e devolve o processo (que
 // o chamador fecha). O processo pode vir vazio quando o Windows não o informa.
@@ -793,7 +812,7 @@ func shellExecuteProc(verb, file, params string, show int32) (windows.Handle, er
 	const seeMaskNoCloseProcess, seeMaskNoAsync = 0x40, 0x100
 	v, _ := windows.UTF16PtrFromString(verb)
 	f, _ := windows.UTF16PtrFromString(file)
-	info := shellExecuteInfo{fMask: seeMaskNoCloseProcess | seeMaskNoAsync, lpVerb: v, lpFile: f, nShow: show}
+	info := shellExecuteInfo{fMask: seeMaskNoCloseProcess | seeMaskNoAsync, hwnd: ownerWindow(), lpVerb: v, lpFile: f, nShow: show}
 	if params != "" {
 		info.lpParameters, _ = windows.UTF16PtrFromString(params)
 	}
@@ -813,7 +832,7 @@ func shellExecuteWait(verb, file, params string, timeout time.Duration) (uint32,
 	v, _ := windows.UTF16PtrFromString(verb)
 	f, _ := windows.UTF16PtrFromString(file)
 	pa, _ := windows.UTF16PtrFromString(params)
-	info := shellExecuteInfo{fMask: seeMaskNoCloseProcess | seeMaskNoAsync, lpVerb: v, lpFile: f, lpParameters: pa, nShow: windows.SW_HIDE}
+	info := shellExecuteInfo{fMask: seeMaskNoCloseProcess | seeMaskNoAsync, hwnd: ownerWindow(), lpVerb: v, lpFile: f, lpParameters: pa, nShow: windows.SW_HIDE}
 	info.cbSize = uint32(unsafe.Sizeof(info))
 	r, _, e := procShellExecuteExW.Call(uintptr(unsafe.Pointer(&info)))
 	if r == 0 {

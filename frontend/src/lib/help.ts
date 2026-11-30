@@ -24,7 +24,7 @@ export const HELP: Record<ViewKey, HelpDoc> = {
     ],
     terms: [
       ["Promessas de segurança", "As regras que o Raio-X sempre segue: nada é apagado sem você confirmar, o que sai vai para a Lixeira e tudo fica registrado no Histórico."],
-      ["Atalhos de teclado", "Alt+1 até Alt+0 trocam de tela na ordem do menu. Ctrl+F vai para a pesquisa da tela aberta. F5 atualiza a tela. F1 abre esta ajuda."],
+      ["Atalhos de teclado", "Alt+1 até Alt+0 trocam entre as telas principais (a lista completa fica no Início). Ctrl+F vai para a pesquisa da tela aberta. F5 atualiza a tela. F1 abre esta ajuda."],
     ],
     safety: ["Esta tela só mostra informações. Nada é lido do disco nem alterado aqui."],
     tips: ["Toda tela tem um botão “Ajuda” no canto de cima, à direita, como este. Use quando tiver dúvida sobre o que um botão faz."],
@@ -370,8 +370,9 @@ export const HELP: Record<ViewKey, HelpDoc> = {
   },
 
   settings: {
-    intro: "Aqui você liga a integração opcional com o Claude (inteligência artificial da Anthropic), que dá sugestões melhores para o Organizar pasta, e vê as regras de proteção que o Raio-X segue.",
+    intro: "Aqui você liga a integração opcional com o Claude (inteligência artificial da Anthropic), que dá sugestões melhores para o Organizar pasta, escolhe se as telas carregam ao abrir o app e vê as regras de proteção que o Raio-X segue.",
     steps: [
+      "Em “Abertura do app”, deixe ligado para as telas já abrirem prontas, ou desligue para cada tela carregar só quando você entrar nela (vale na próxima abertura).",
       "Crie uma chave de API em console.anthropic.com, em API Keys, com a sua própria conta.",
       "Cole a chave no campo e salve.",
       "Para tirar a integração, clique em “Remover chave”.",
@@ -379,6 +380,7 @@ export const HELP: Record<ViewKey, HelpDoc> = {
     terms: [
       ["Chave de API", "Uma senha que permite ao Raio-X usar o Claude pela sua conta. O uso pode ser cobrado pela Anthropic."],
       ["DPAPI", "Proteção do Windows que deixa só o seu usuário, neste computador, ler a chave guardada."],
+      ["Carregar as telas ao abrir", "Logo depois do Início, o Raio-X busca em segundo plano os dados das telas que se carregam sozinhas (Programas, Inicialização, Limpeza do sistema, Ferramentas, Histórico). Só lê: nada é alterado."],
     ],
     safety: [
       "A chave fica só neste computador, protegida pelo Windows.",

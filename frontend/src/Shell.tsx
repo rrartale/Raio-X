@@ -8,6 +8,7 @@ import { ErrorBoundary } from "./components/ErrorBoundary";
 import { api, isMock } from "./api";
 import { useUi, useViz, type ThemeMode } from "./lib/ui";
 import { errMsg } from "./lib/format";
+import { getPreload } from "./lib/prefs";
 import { HomeView } from "./views/HomeView";
 
 // As outras telas carregam só quando são abertas pela primeira vez: o app
@@ -95,8 +96,10 @@ const MENU = [
   { key: "about", icon: <InfoCircleOutlined />, label: "Sobre" },
 ];
 
-/** Atalhos: Alt+1…9 e Alt+0 trocam de tela (na ordem do menu, sem contar o Início). */
-export const VIEW_KEYS = MENU.filter((m) => m.key !== "home").slice(0, 10).map((m, i) => ({ view: m.key as ViewKey, label: m.label, key: "Alt+" + ((i + 1) % 10) }));
+/** Atalhos: Alt+1…9 e Alt+0 trocam entre as telas principais, na ordem do menu.
+ *  Telas que entraram depois ficam sem número, para os atalhos antigos não mudarem. */
+const NO_ALT = new Set(["home", "empty"]);
+export const VIEW_KEYS = MENU.filter((m) => !NO_ALT.has(m.key)).slice(0, 10).map((m, i) => ({ view: m.key as ViewKey, label: m.label, key: "Alt+" + ((i + 1) % 10) }));
 
 /** Telas que buscam os próprios dados ao serem abertas: entram na pré-carga. */
 const PRELOAD: ViewKey[] = ["apps", "startup", "system", "tools", "history", "settings", "about"];
@@ -116,7 +119,9 @@ export function Shell() {
   // escondidas e as que buscam dados sozinhas são "acordadas" uma de cada vez,
   // para já estarem prontas quando forem abertas. As buscas que você dispara
   // (análise, arquivos inúteis, projetos…) continuam esperando o seu clique.
+  // Dá para desligar em Configurações.
   useEffect(() => {
+    if (!getPreload()) return;
     let alive = true;
     const timers: number[] = [];
     timers.push(window.setTimeout(() => {

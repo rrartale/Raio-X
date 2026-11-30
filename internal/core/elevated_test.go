@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"testing"
 	"time"
@@ -20,8 +21,9 @@ func runLoader(t *testing.T, script string) int {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cmd := exec.Command(powershellExe(), "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-EncodedCommand", loader)
-	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: windows.CREATE_NO_WINDOW}
+	// A mesma linha de comando que vai para a janela de administrador.
+	cmd := exec.Command(powershellExe())
+	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: windows.CREATE_NO_WINDOW, CmdLine: `"` + powershellExe() + `" ` + elevatedParams(loader)}
 	err = cmd.Run()
 	var ee *exec.ExitError
 	if errors.As(err, &ee) {
@@ -85,6 +87,33 @@ func TestElevatedLoaderRealScript(t *testing.T) {
 	}
 	if _, err := parseRestoreJSON(b, time.Now()); err != nil {
 		t.Fatalf("%v: %s", err, b)
+	}
+}
+
+// Enquanto roda, o script fica travado: nem ele mesmo consegue ser alterado.
+func TestElevatedLoaderLocksScript(t *testing.T) {
+	dir := t.TempDir()
+	out := filepath.Join(dir, "r.txt")
+	script := filepath.Join(dir, "trava.ps1")
+	src := "$self = " + psq(script) + "\n$out = " + psq(out) + "\n" +
+		"try { [IO.File]::AppendAllText($self, '#x'); $r = 'alterou' } catch { $r = 'travado' }\n" +
+		"[IO.File]::WriteAllText($out, $r)\n"
+	if err := writeScript(script, src); err != nil {
+		t.Fatal(err)
+	}
+	if code := runLoader(t, script); code != 0 {
+		t.Fatalf("código de saída %d", code)
+	}
+	if b, err := os.ReadFile(out); err != nil || string(b) != "travado" {
+		t.Fatalf("o script deveria estar travado durante a execução: %q %v", b, err)
+	}
+}
+
+// O carregador vai em texto simples (sem -EncodedCommand nem código montado na memória).
+func TestElevatedParamsPlain(t *testing.T) {
+	p := elevatedParams("'x'")
+	if strings.Contains(p, "EncodedCommand") || strings.Contains(p, "scriptblock") || !strings.Contains(p, `-Command "'x'"`) {
+		t.Fatalf("parâmetros inesperados: %s", p)
 	}
 }
 

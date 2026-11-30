@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState } from "react";
-import { Alert, Button, Card, Flex, Input, Select, Tag, Typography } from "antd";
-import { CheckCircleOutlined, DeleteOutlined, KeyOutlined, SafetyOutlined, StarOutlined } from "@ant-design/icons";
+import { Alert, Button, Card, Flex, Input, Select, Switch, Tag, Typography } from "antd";
+import { CheckCircleOutlined, DeleteOutlined, KeyOutlined, RocketOutlined, SafetyOutlined, StarOutlined } from "@ant-design/icons";
 import { api, type AppInfo, type ClaudeStatus } from "../api";
 import { PageHeader } from "../Shell";
 import { PathActions, Section } from "../components/common";
 import { errMsg } from "../lib/format";
+import { getPreload, setPreload } from "../lib/prefs";
 import { useUi } from "../lib/ui";
 
 const MODELS = ["claude-haiku-5-5", "claude-sonnet-5-5", "claude-opus-5-5"];
@@ -27,6 +28,7 @@ export function SettingsView({ active }: { active: boolean }) {
   const [info, setInfo] = useState<AppInfo | null>(null);
   const [key, setKey] = useState("");
   const [model, setModel] = useState(MODELS[0]);
+  const [preload, setPre] = useState(getPreload);
 
   const load = useCallback(async () => {
     try { const c = await api.GetClaudeStatus(); setClaude(c); if (c.model) setModel(c.model); } catch { setClaude(null); }
@@ -61,6 +63,15 @@ export function SettingsView({ active }: { active: boolean }) {
           <Select value={model} onChange={setModel} style={{ width: 220 }} options={models.map((m) => ({ value: m, label: m }))} />
           <Button type="primary" icon={<KeyOutlined />} onClick={save}>Salvar</Button>
           {claude?.configured && <Button icon={<DeleteOutlined />} onClick={remove}>Remover chave</Button>}
+        </Flex>
+      </Section>
+      <Section title={<span><RocketOutlined /> Abertura do app</span>}>
+        <Flex gap={12} align="center">
+          <Switch checked={preload} aria-label="Carregar as telas ao abrir" onChange={(v) => { setPreload(v); setPre(v); toast(v ? "As telas serão carregadas ao abrir o app." : "Cada tela carrega só quando for aberta.", "ok"); }} />
+          <div>
+            <div><b>Carregar as telas ao abrir</b></div>
+            <Typography.Text type="secondary">Logo depois do Início, carrega em segundo plano Programas, Inicialização, Limpeza do sistema, Ferramentas e Histórico, para já abrirem prontas. Desligue se o computador ficar lento nos primeiros segundos. Vale a partir da próxima abertura.</Typography.Text>
+          </div>
         </Flex>
       </Section>
       <Section title={<span><SafetyOutlined /> Proteções sempre ativas</span>}>
