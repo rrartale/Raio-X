@@ -192,7 +192,7 @@ export function StartupView({ active }: { active: boolean }) {
       cellRenderer: (p: { data: StartupItem }) => (
         <Flex gap={2} align="center" style={{ height: "100%" }}>
           {p.data.path && p.data.fileState === "ok" && <PathActions path={p.data.path} kind="file" />}
-          {p.data.source === "run" && <Tooltip title="Abrir esta chave no Editor do Registro (ele pede administrador; só abre, não altera)"><Button type="text" size="small" icon={<KeyOutlined />} onClick={() => api.OpenRegistryKey(p.data.location).catch((e) => toast(errMsg(e), "error"))} /></Tooltip>}
+          {p.data.source === "run" && <Tooltip title="Abrir esta chave no Editor do Registro (ele pede administrador; só abre, não altera)"><Button type="text" size="small" aria-label="Abrir esta chave no Editor do Registro" icon={<KeyOutlined />} onClick={() => api.OpenRegistryKey(p.data.location).catch((e) => toast(errMsg(e), "error"))} /></Tooltip>}
           {p.data.canRemove && <Tooltip title="Remover esta entrada inválida (com cópia de segurança)"><Button size="small" icon={<ClearOutlined />} onClick={() => removeInvalid([p.data])}>Remover</Button></Tooltip>}
         </Flex>
       ),
