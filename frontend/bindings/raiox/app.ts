@@ -48,6 +48,13 @@ export function CancelDuplicates(): $CancellablePromise<void> {
 }
 
 /**
+ * CancelEmptyFolders interrompe a busca de pastas vazias.
+ */
+export function CancelEmptyFolders(): $CancellablePromise<void> {
+    return $Call.ByID(2258132869);
+}
+
+/**
  * CancelJunkScan interrompe a busca de arquivos inúteis.
  */
 export function CancelJunkScan(): $CancellablePromise<void> {
@@ -163,6 +170,14 @@ export function ExecutePlan(id: string, edits: core$0.PlanEdit[] | null, expecte
  */
 export function ExploreSysCategory(id: string): $CancellablePromise<core$0.SysExplore | null> {
     return $Call.ByID(2123490881, id);
+}
+
+/**
+ * FindEmptyFolders procura pastas vazias dentro de uma pasta de trabalho
+ * (somente leitura). O andamento chega pelo evento "empty:progress".
+ */
+export function FindEmptyFolders(path: string): $CancellablePromise<core$0.EmptyScanResult> {
+    return $Call.ByID(963216064, path);
 }
 
 /**
@@ -548,6 +563,14 @@ export function StoreAppAction(id: string, action: string): $CancellablePromise<
  */
 export function SuggestWithClaude(id: string, edits: core$0.PlanEdit[] | null, authorized: boolean): $CancellablePromise<core$0.PlanView> {
     return $Call.ByID(4102580435, id, edits, authorized);
+}
+
+/**
+ * TrashEmptyFolders manda as pastas vazias escolhidas para a Lixeira,
+ * conferindo cada uma de novo (continua vazia, mesma pasta, sem link).
+ */
+export function TrashEmptyFolders(scanID: string, ids: string[] | null): $CancellablePromise<core$0.EmptyCleanResult> {
+    return $Call.ByID(2768927263, scanID, ids);
 }
 
 /**

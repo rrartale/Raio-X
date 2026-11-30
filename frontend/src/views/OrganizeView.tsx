@@ -241,7 +241,7 @@ export function OrganizeView({ active }: { active: boolean }) {
         <Card style={{ marginBottom: 16 }} title={<span><CheckCircleOutlined style={{ color: "#0ca30c" }} /> Organização concluída <span className="small muted" style={{ fontWeight: 400 }}>· registro {result.opId}</span></span>}
           extra={<Flex gap={8}>
             {result.moved > 0 && <Button icon={<UndoOutlined />} onClick={async () => { if (await undo(result.opId)) setResult(null); }}>Desfazer movimentações</Button>}
-            <Button type="text" icon={<CloseOutlined />} onClick={() => setResult(null)} />
+            <Button type="text" aria-label="Fechar o resumo" title="Fechar o resumo" icon={<CloseOutlined />} onClick={() => setResult(null)} />
           </Flex>}>
           <Kpis card={false} items={[
             { label: "Arquivos movidos", value: nf.format(result.moved), sub: fmtBytes(result.movedBytes) },

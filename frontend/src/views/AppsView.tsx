@@ -432,7 +432,7 @@ export function AppsView({ active }: { active: boolean }) {
         <Space size={4}>
           {p.data.location && (
             <Tooltip title={p.data.locationMissing ? `A pasta de instalação não existe mais: ${p.data.location}` : "Abrir a pasta de instalação"}>
-              <Button type="text" size="small" icon={<FolderOpenOutlined />} disabled={p.data.locationMissing} onClick={() => api.OpenFolder(p.data.location).catch((e) => toast(errMsg(e), "error"))} />
+              <Button type="text" size="small" aria-label="Abrir a pasta de instalação" icon={<FolderOpenOutlined />} disabled={p.data.locationMissing} onClick={() => api.OpenFolder(p.data.location).catch((e) => toast(errMsg(e), "error"))} />
             </Tooltip>
           )}
           {p.data.orphan ? (
@@ -597,7 +597,7 @@ export function AppsView({ active }: { active: boolean }) {
         <div style={{ margin: "14px 0 6px", fontWeight: 500 }}>Pasta do programa <span className="muted" style={{ fontWeight: 400 }}>(opcional)</span></div>
         <Space.Compact style={{ width: "100%" }}>
           <Input readOnly placeholder="Se a pasta de instalação ficou para trás, escolha-a aqui" value={manual?.folder || ""} />
-          {manual?.folder && <Button icon={<CloseOutlined />} onClick={() => setManual((m) => ({ name: m?.name || "", folder: "" }))} />}
+          {manual?.folder && <Button aria-label="Limpar a pasta escolhida" title="Limpar a pasta escolhida" icon={<CloseOutlined />} onClick={() => setManual((m) => ({ name: m?.name || "", folder: "" }))} />}
           <Button icon={<FolderOpenOutlined />} onClick={pickManualFolder}>Escolher…</Button>
         </Space.Compact>
         <Typography.Paragraph type="secondary" style={{ fontSize: 12, marginTop: 12, marginBottom: 0 }}>

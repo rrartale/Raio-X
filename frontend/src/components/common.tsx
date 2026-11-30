@@ -56,16 +56,16 @@ export function PathActions({ path, kind = "dir" }: { path: string; kind?: "dir"
   return (
     <Space size={2}>
       <Tooltip title={kind === "reg" ? "Copiar caminho da chave" : kind === "copy" ? "Copiar caminho da pasta" : "Copiar caminho"}>
-        <Button type="text" size="small" icon={<CopyOutlined />} onClick={() => run(async () => { await api.CopyText(path); toast("Caminho copiado: " + path, "ok"); })} />
+        <Button type="text" size="small" aria-label={kind === "reg" ? "Copiar caminho da chave" : kind === "copy" ? "Copiar caminho da pasta" : "Copiar caminho"} icon={<CopyOutlined />} onClick={() => run(async () => { await api.CopyText(path); toast("Caminho copiado: " + path, "ok"); })} />
       </Tooltip>
       {kind === "reg" && (
         <Tooltip title="Abrir no Editor do Registro (ele pede administrador; só abre, não altera)">
-          <Button type="text" size="small" icon={<KeyOutlined />} onClick={() => run(() => api.OpenRegistryKey(path))} />
+          <Button type="text" size="small" aria-label="Abrir no Editor do Registro" icon={<KeyOutlined />} onClick={() => run(() => api.OpenRegistryKey(path))} />
         </Tooltip>
       )}
       {kind !== "reg" && kind !== "copy" && (
         <Tooltip title={kind === "file" ? "Abrir local no Explorador" : "Abrir no Explorador"}>
-          <Button type="text" size="small" icon={<ExportOutlined />} onClick={() => run(() => (kind === "file" ? api.RevealInExplorer(path) : api.OpenFolder(path)))} />
+          <Button type="text" size="small" aria-label={kind === "file" ? "Abrir local no Explorador" : "Abrir no Explorador"} icon={<ExportOutlined />} onClick={() => run(() => (kind === "file" ? api.RevealInExplorer(path) : api.OpenFolder(path)))} />
         </Tooltip>
       )}
     </Space>

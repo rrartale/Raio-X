@@ -1,10 +1,46 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { AgGridReact, type AgGridReactProps } from "ag-grid-react";
 import { AG_GRID_LOCALE_BR } from "@ag-grid-community/locale";
-import type { ColumnState, GridApi } from "ag-grid-community";
-import { Button, Checkbox, Popover, Tooltip } from "antd";
+import {
+  ClientSideRowModelApiModule, ClientSideRowModelModule, CellStyleModule, ColumnApiModule, ExternalFilterModule, LocaleModule, ModuleRegistry,
+  RenderApiModule, RowApiModule, RowAutoHeightModule, RowSelectionModule, RowStyleModule, TextEditorModule, TooltipModule, ValidationModule,
+  colorSchemeDark, colorSchemeLight, themeQuartz, type ColumnState, type GridApi,
+} from "ag-grid-community";
+import { Button, Checkbox, Popover, theme as antTheme, Tooltip } from "antd";
 import { InsertRowRightOutlined, UndoOutlined } from "@ant-design/icons";
-import { useViz } from "../lib/ui";
+import { FONT, useViz } from "../lib/ui";
+
+// Só os módulos usados (o pacote "AllCommunityModule" quase dobra o tamanho da interface).
+// Registrados aqui, e não no main.tsx, para o AG Grid só carregar com as telas
+// que têm tabela. Na prévia (npm run mock) o ValidationModule avisa no console
+// se faltar algum.
+ModuleRegistry.registerModules([
+  ClientSideRowModelModule, ClientSideRowModelApiModule, RowSelectionModule, RowApiModule, RenderApiModule, ColumnApiModule,
+  TooltipModule, CellStyleModule, RowStyleModule, RowAutoHeightModule, TextEditorModule, ExternalFilterModule, LocaleModule,
+  ...(import.meta.env.MODE === "mock" ? [ValidationModule] : []),
+]);
+
+/** Tema das tabelas a partir dos tokens do Ant Design. */
+function useGridTheme() {
+  const { dark } = useViz();
+  const { token } = antTheme.useToken();
+  return useMemo(() => themeQuartz.withPart(dark ? colorSchemeDark : colorSchemeLight).withParams({
+    fontFamily: FONT,
+    fontSize: 13,
+    backgroundColor: token.colorBgContainer,
+    foregroundColor: token.colorText,
+    headerBackgroundColor: token.colorFillQuaternary,
+    headerFontWeight: 600,
+    accentColor: token.colorPrimary,
+    borderColor: token.colorBorderSecondary,
+    rowHoverColor: token.colorFillTertiary,
+    selectedRowBackgroundColor: token.colorPrimaryBg,
+    wrapperBorderRadius: token.borderRadiusLG,
+    rowHeight: 44,
+    headerHeight: 40,
+    spacing: 6,
+  }), [dark, token]);
+}
 
 const colsKey = (k: string) => "raiox.cols." + k;
 
@@ -25,7 +61,7 @@ function loadCols(key: string): ColumnState[] | null {
 /** Tabela AG Grid com tema do app, textos em pt-BR e altura fixa (rolagem virtual).
  *  Com stateKey, lembra a ordem, a largura e as colunas escolhidas. */
 export function Grid<T>({ height = 520, onApi, stateKey, ...props }: AgGridReactProps<T> & { height?: number | string; onApi?: (api: GridApi<T>) => void; stateKey?: string }) {
-  const { gridTheme } = useViz();
+  const gridTheme = useGridTheme();
   return (
     <div style={{ height, width: "100%" }}>
       <AgGridReact<T>

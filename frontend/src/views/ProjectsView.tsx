@@ -172,7 +172,7 @@ export function ProjectsView() {
     {
       headerName: "", colId: "act", width: 90, sortable: false, cellRenderer: (p: { data: Artifact }) => (
         <Flex gap={2}>
-          <Tooltip title="Abrir o projeto no Explorador"><Button type="text" size="small" icon={<ExportOutlined />} onClick={() => api.OpenFolder(p.data.projectPath).catch((e) => toast(errMsg(e), "error"))} /></Tooltip>
+          <Tooltip title="Abrir o projeto no Explorador"><Button type="text" size="small" aria-label="Abrir o projeto no Explorador" icon={<ExportOutlined />} onClick={() => api.OpenFolder(p.data.projectPath).catch((e) => toast(errMsg(e), "error"))} /></Tooltip>
           <PathActions path={p.data.path} kind="copy" />
         </Flex>
       ),

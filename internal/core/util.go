@@ -22,9 +22,7 @@ func FormatBytes(n int64) string {
 		i++
 	}
 	s := fmt.Sprintf("%.1f", v)
-	if strings.HasSuffix(s, ".0") {
-		s = s[:len(s)-2]
-	}
+	s = strings.TrimSuffix(s, ".0")
 	return strings.Replace(s, ".", ",", 1) + " " + units[i]
 }
 

@@ -1,14 +1,15 @@
 {
   "name": "raio-x-do-disco",
   "private": true,
-  "version": "2.3.5",
+  "version": "2.4.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "mock": "vite --mode mock --port 9246",
     "build": "tsc && vite build --mode production",
     "build:mock": "tsc && vite build --mode mock --outDir ../tools/ui-mock/dist",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test": "vitest run"
   },
   "dependencies": {
     "@ag-grid-community/locale": "^36.3.0",
@@ -28,6 +29,7 @@
     "@types/react-dom": "^19.0.0",
     "@vitejs/plugin-react": "^6.0.0",
     "typescript": "^5.9.0",
-    "vite": "^8.4.0"
+    "vite": "^8.4.0",
+    "vitest": "^5.1.2"
   }
 }

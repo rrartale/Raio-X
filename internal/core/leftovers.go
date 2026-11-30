@@ -333,7 +333,6 @@ var (
 	reParens  = regexp.MustCompile(`\([^)]*\)|\[[^\]]*\]`)
 	reVersion = regexp.MustCompile(`(?i)\bv?\d+(\.\d+)+[a-z0-9.-]*\b`)
 	reArch    = regexp.MustCompile(`(?i)\b(x64|x86|amd64|arm64|64[- ]?bits?|32[- ]?bits?|win64|win32)\b`)
-	reGUID    = regexp.MustCompile(`^\{?[0-9a-fA-F]{8}-([0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}\}?(_is1)?$`)
 	reCorp    = regexp.MustCompile(`(?i)[,.]?\s*\b(inc|ltd|ltda|llc|corp|corporation|co|company|gmbh|ag|s\.?a|s\.?a\.?s|limited|plc|pty|bv|oy|ab|srl|eireli|me)\b\.?`)
 )
 

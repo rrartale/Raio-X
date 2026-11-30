@@ -1,29 +1,34 @@
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
-import { Flex, Layout, Menu, Segmented, Typography } from "antd";
+import { createContext, lazy, Suspense, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
+import { Flex, Layout, Menu, Segmented, Spin, Typography } from "antd";
 import {
-  AppstoreOutlined, BarChartOutlined, BranchesOutlined, ClearOutlined, CodeOutlined, FileExclamationOutlined, HddOutlined, HistoryOutlined, HomeOutlined, InfoCircleOutlined, PartitionOutlined, RocketOutlined, SettingOutlined, ToolOutlined,
+  AppstoreOutlined, BarChartOutlined, BranchesOutlined, ClearOutlined, CodeOutlined, FileExclamationOutlined, FolderOpenOutlined, HddOutlined, HistoryOutlined, HomeOutlined, InfoCircleOutlined, PartitionOutlined, RocketOutlined, SettingOutlined, ToolOutlined,
 } from "@ant-design/icons";
 import { HelpButton } from "./components/HelpDrawer";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { api, isMock } from "./api";
 import { useUi, useViz, type ThemeMode } from "./lib/ui";
 import { errMsg } from "./lib/format";
-import { DrivesView } from "./views/DrivesView";
-import { ScanView } from "./views/ScanView";
-import { AppsView } from "./views/AppsView";
-import { ProjectsView } from "./views/ProjectsView";
-import { RepoView } from "./views/RepoView";
-import { SystemView } from "./views/SystemView";
-import { StartupView } from "./views/StartupView";
-import { ToolsView } from "./views/ToolsView";
-import { OrganizeView } from "./views/OrganizeView";
-import { HistoryView } from "./views/HistoryView";
-import { SettingsView } from "./views/SettingsView";
-import { AboutView } from "./views/AboutView";
 import { HomeView } from "./views/HomeView";
-import { JunkView } from "./views/JunkView";
 
-export type ViewKey = "home" | "drives" | "scan" | "apps" | "startup" | "system" | "junk" | "projects" | "repo" | "organize" | "tools" | "history" | "settings" | "about";
+// As outras telas carregam só quando são abertas pela primeira vez: o app
+// abre mais rápido, e tabelas e gráficos (os pacotes mais pesados) só vêm
+// com as telas que os usam.
+const DrivesView = lazy(() => import("./views/DrivesView").then((m) => ({ default: m.DrivesView })));
+const ScanView = lazy(() => import("./views/ScanView").then((m) => ({ default: m.ScanView })));
+const AppsView = lazy(() => import("./views/AppsView").then((m) => ({ default: m.AppsView })));
+const ProjectsView = lazy(() => import("./views/ProjectsView").then((m) => ({ default: m.ProjectsView })));
+const RepoView = lazy(() => import("./views/RepoView").then((m) => ({ default: m.RepoView })));
+const SystemView = lazy(() => import("./views/SystemView").then((m) => ({ default: m.SystemView })));
+const StartupView = lazy(() => import("./views/StartupView").then((m) => ({ default: m.StartupView })));
+const ToolsView = lazy(() => import("./views/ToolsView").then((m) => ({ default: m.ToolsView })));
+const OrganizeView = lazy(() => import("./views/OrganizeView").then((m) => ({ default: m.OrganizeView })));
+const HistoryView = lazy(() => import("./views/HistoryView").then((m) => ({ default: m.HistoryView })));
+const SettingsView = lazy(() => import("./views/SettingsView").then((m) => ({ default: m.SettingsView })));
+const AboutView = lazy(() => import("./views/AboutView").then((m) => ({ default: m.AboutView })));
+const JunkView = lazy(() => import("./views/JunkView").then((m) => ({ default: m.JunkView })));
+const EmptyView = lazy(() => import("./views/EmptyView").then((m) => ({ default: m.EmptyView })));
+
+export type ViewKey = "home" | "drives" | "scan" | "apps" | "startup" | "system" | "junk" | "empty" | "projects" | "repo" | "organize" | "tools" | "history" | "settings" | "about";
 
 export const TITLES: Record<ViewKey, [string, string]> = {
   home: ["Início", "Descubra o que ocupa o seu disco e libere espaço com segurança."],
@@ -33,6 +38,7 @@ export const TITLES: Record<ViewKey, [string, string]> = {
   startup: ["Inicialização", "O que abre sozinho quando o Windows liga: desative o que não precisa, sem desinstalar nada."],
   system: ["Limpeza do sistema", "Arquivos que o próprio Windows sabe limpar e os grandes consumidores de espaço — o Raio-X mede, o Windows apaga."],
   junk: ["Arquivos inúteis", "Logs antigos, temporários esquecidos e relatórios de falha que os programas deixam para trás — tudo vai para a Lixeira."],
+  empty: ["Pastas vazias", "Pastas sem nenhum arquivo dentro, que sobram de instalações e cópias. As escolhidas vão para a Lixeira."],
   projects: ["Pastas de projetos", "Encontre artefatos recriáveis (node_modules, dist, .venv…) e mande para a Lixeira com segurança."],
   repo: ["Sobras de repositório", "Worktrees já integrados, clones descartáveis, builds e temporários de um projeto Git — com o motivo de cada recomendação e envio à Lixeira."],
   organize: ["Organizar pasta", "Proposta de organização em subpastas com prévia completa e desfazer."],
@@ -79,6 +85,7 @@ const MENU = [
   { key: "startup", icon: <RocketOutlined />, label: "Inicialização" },
   { key: "system", icon: <ClearOutlined />, label: "Limpeza do sistema" },
   { key: "junk", icon: <FileExclamationOutlined />, label: "Arquivos inúteis" },
+  { key: "empty", icon: <FolderOpenOutlined />, label: "Pastas vazias" },
   { key: "projects", icon: <CodeOutlined />, label: "Pastas de projetos" },
   { key: "repo", icon: <BranchesOutlined />, label: "Sobras de repositório" },
   { key: "organize", icon: <PartitionOutlined />, label: "Organizar pasta" },
@@ -91,6 +98,9 @@ const MENU = [
 /** Atalhos: Alt+1…9 e Alt+0 trocam de tela (na ordem do menu, sem contar o Início). */
 export const VIEW_KEYS = MENU.filter((m) => m.key !== "home").slice(0, 10).map((m, i) => ({ view: m.key as ViewKey, label: m.label, key: "Alt+" + ((i + 1) % 10) }));
 
+/** Telas que buscam os próprios dados ao serem abertas: entram na pré-carga. */
+const PRELOAD: ViewKey[] = ["apps", "startup", "system", "tools", "history", "settings", "about"];
+
 const modalOpen = () => [...document.querySelectorAll<HTMLElement>(".ant-modal-wrap")].some((w) => getComputedStyle(w).display !== "none");
 
 export function Shell() {
@@ -100,6 +110,24 @@ export function Shell() {
   const [visited, setVisited] = useState<Set<ViewKey>>(new Set(["home"]));
   const [scanReq, setScanReq] = useState<ScanRequest | null>(null);
   const [scanPath, setScanPath] = useState("");
+  const [warm, setWarm] = useState<ViewKey | null>(null);
+
+  // Pré-carga: logo depois de o Início aparecer, todas as telas são montadas
+  // escondidas e as que buscam dados sozinhas são "acordadas" uma de cada vez,
+  // para já estarem prontas quando forem abertas. As buscas que você dispara
+  // (análise, arquivos inúteis, projetos…) continuam esperando o seu clique.
+  useEffect(() => {
+    let alive = true;
+    const timers: number[] = [];
+    timers.push(window.setTimeout(() => {
+      if (!alive) return;
+      setVisited(new Set(MENU.map((m) => m.key as ViewKey)));
+      PRELOAD.forEach((k, i) => timers.push(window.setTimeout(() => alive && setWarm(k), 400 + i * 700)));
+      timers.push(window.setTimeout(() => alive && setWarm(null), 400 + PRELOAD.length * 700));
+    }, 800));
+    return () => { alive = false; timers.forEach(clearTimeout); };
+  }, []);
+  const on = (k: ViewKey) => view === k || warm === k;
 
   const go = useCallback((v: ViewKey) => {
     setView(v);
@@ -154,7 +182,7 @@ export function Shell() {
   const nav: Nav = { view, go, startScan, scanReq, scanPath, setScanPath };
   // As telas ficam montadas depois da primeira visita (mantêm filtros, seleção e rolagem).
   // Cada tela tem a própria proteção: um erro numa delas não apaga a janela inteira.
-  const pane = (k: ViewKey, node: ReactNode) => (visited.has(k) || k === "scan" ? <div key={k} data-pane={k} style={{ display: view === k ? "block" : "none" }}><ErrorBoundary name={TITLES[k][0]}>{node}</ErrorBoundary></div> : null);
+  const pane = (k: ViewKey, node: ReactNode) => (visited.has(k) || k === "scan" ? <div key={k} data-pane={k} style={{ display: view === k ? "block" : "none" }}><ErrorBoundary name={TITLES[k][0]}><Suspense fallback={<Flex justify="center" style={{ padding: 64 }}><Spin size="large" /></Flex>}>{node}</Suspense></ErrorBoundary></div> : null);
 
   return (
     <NavCtx.Provider value={nav}>
@@ -185,17 +213,18 @@ export function Shell() {
             {pane("home", <HomeView />)}
             {pane("drives", <DrivesView />)}
             {pane("scan", <ScanView active={view === "scan"} />)}
-            {pane("apps", <AppsView active={view === "apps"} />)}
-            {pane("startup", <StartupView active={view === "startup"} />)}
-            {pane("system", <SystemView active={view === "system"} />)}
+            {pane("apps", <AppsView active={on("apps")} />)}
+            {pane("startup", <StartupView active={on("startup")} />)}
+            {pane("system", <SystemView active={on("system")} />)}
             {pane("junk", <JunkView />)}
+            {pane("empty", <EmptyView />)}
             {pane("projects", <ProjectsView />)}
             {pane("repo", <RepoView />)}
-            {pane("organize", <OrganizeView active={view === "organize"} />)}
-            {pane("tools", <ToolsView active={view === "tools"} />)}
-            {pane("history", <HistoryView active={view === "history"} />)}
-            {pane("settings", <SettingsView active={view === "settings"} />)}
-            {pane("about", <AboutView active={view === "about"} />)}
+            {pane("organize", <OrganizeView active={on("organize")} />)}
+            {pane("tools", <ToolsView active={on("tools")} />)}
+            {pane("history", <HistoryView active={on("history")} />)}
+            {pane("settings", <SettingsView active={on("settings")} />)}
+            {pane("about", <AboutView active={on("about")} />)}
           </div>
         </Layout.Content>
       </Layout>

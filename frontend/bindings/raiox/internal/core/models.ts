@@ -198,6 +198,72 @@ export interface Drive {
 }
 
 /**
+ * EmptyCleanResult resume o envio à Lixeira.
+ */
+export interface EmptyCleanResult {
+    "opId": string;
+    "sent": TrashOutcome[] | null;
+    "preserved": TrashOutcome[] | null;
+
+    /**
+     * pastas enviadas, contando as de dentro
+     */
+    "folders": number;
+    "bin": RecycleBinInfo;
+}
+
+/**
+ * EmptyDir é uma pasta vazia (ou uma árvore de pastas vazias).
+ */
+export interface EmptyDir {
+    "id": string;
+    "path": string;
+    "rel": string;
+
+    /**
+     * subpastas vazias dentro dela
+     */
+    "nested": number;
+
+    /**
+     * ms: a alteração mais recente da árvore
+     */
+    "mod": number;
+    "recent": boolean;
+    "selectable": boolean;
+    "reason": string;
+    "sent": boolean;
+}
+
+/**
+ * EmptyScanResult é o resultado da busca.
+ */
+export interface EmptyScanResult {
+    "id": string;
+    "root": string;
+    "items": EmptyDir[] | null;
+
+    /**
+     * pastas lidas
+     */
+    "dirs": number;
+
+    /**
+     * links, pastas de controle e do sistema
+     */
+    "skipped": number;
+
+    /**
+     * sem permissão de leitura
+     */
+    "denied": number;
+    "truncated": boolean;
+    "cancelled": boolean;
+    "durationMs": number;
+    "bin": RecycleBinInfo;
+}
+
+/**
  * ExecOutcome descreve um item executado ou preservado.
  */
 export interface ExecOutcome {

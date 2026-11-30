@@ -42,6 +42,11 @@ Write-Host '> Compilando a interface (React + Vite)...'
 Push-Location frontend
 try {
     if (-not (Test-Path 'node_modules')) { npm install --no-audit --no-fund; Check 'npm install' }
+    if (-not $SkipTests) {
+        Write-Host '> Executando os testes da interface...'
+        npm test
+        Check 'testes da interface'
+    }
     npm run build
     Check 'build da interface'
 } finally { Pop-Location }

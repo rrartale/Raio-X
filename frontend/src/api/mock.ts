@@ -21,7 +21,7 @@ let seq = 1;
 const nid = () => "m" + seq++;
 
 export async function GetAppInfo(): Promise<T.AppInfo> {
-  return { version: "2.3.5 (prévia)", journalDir: "C:\\Users\\voce\\AppData\\Roaming\\RaioXDoDisco\\operacoes", initError: "" };
+  return { version: "2.4.0 (prévia)", journalDir: "C:\\Users\\voce\\AppData\\Roaming\\RaioXDoDisco\\operacoes", initError: "" };
 }
 export async function GetDrives(): Promise<T.Drive[]> {
   await wait(300);
@@ -595,9 +595,9 @@ export async function SetHibernation(mode: string): Promise<void> {
 export async function GetAboutInfo(): Promise<T.AboutInfo> {
   await wait(200);
   const base = "C:\\Users\\voce\\AppData\\Roaming\\RaioXDoDisco";
-  const text = "Raio-X do Disco 2.3.5 (prévia)\nWindows 11 Pro 26H2 (build 26300.9818)\n";
+  const text = "Raio-X do Disco 2.4.0 (prévia)\nWindows 11 Pro 26H2 (build 26300.9818)\n";
   return {
-    version: "2.3.5 (prévia)", text, operations: OPS.length,
+    version: "2.4.0 (prévia)", text, operations: OPS.length,
     build: { goVersion: "1.27.4", wailsVersion: "3.1.0", commit: "c7bccae", commitTime: now - 2 * 3600e3, modified: false, arch: "amd64" },
     system: { windows: "Windows 11 Pro", displayVer: "26H2", build: "26300.9818", cpu: "13th Gen Intel(R) Core(TM) i9-13900H", cores: 20, ram: 64 * GB, webView2: "158.0.4370.45", elevated: false, bootTime: now - 5 * 3600e3, installDate: now - 400 * DAY },
     dataDir: base, journalDir: base + "\\operacoes", backupDir: base + "\\registro", systemDir: base + "\\sistema",
@@ -736,3 +736,34 @@ export async function MeasureRestoreSpace(): Promise<T.RestoreSpace> {
   return structuredClone(restoreSpace);
 }
 
+// ---------- Pastas vazias ----------
+let emptyScan: T.EmptyScanResult | null = null;
+let emptyStop = false;
+export async function FindEmptyFolders(path: string): Promise<T.EmptyScanResult> {
+  emptyStop = false;
+  for (let i = 1; i <= 4 && !emptyStop; i++) { await wait(350); emit("empty:progress", i * 3100); }
+  const root = path.replace(/[\\/]+$/, "");
+  const rows: [string, number, number][] = [
+    ["Instaladores\\setup_temp", 0, 210],
+    ["Fotos 2019\\Viagem\\editadas", 2, 1500],
+    ["projeto-antigo\\build\\obj", 5, 640],
+    ["Nova pasta", 0, 33],
+    ["Nova pasta (2)", 0, 33],
+    ["jogos\\mods\\desativados", 1, 95],
+    ["exportacoes\\2026-11", 0, 2],
+  ];
+  const items = rows.map(([rel, nested, days]) => ({ id: nid(), path: root + "\\" + rel, rel, nested, mod: now - days * DAY, recent: days < 7, selectable: true, reason: "", sent: false }));
+  emptyScan = { id: nid(), root, items, dirs: 12400, skipped: 37, denied: 2, truncated: false, cancelled: emptyStop, durationMs: 1400, bin: { ...repoBin } };
+  return structuredClone(emptyScan);
+}
+export async function CancelEmptyFolders() { emptyStop = true; }
+export async function TrashEmptyFolders(_id: string, ids: string[]): Promise<T.EmptyCleanResult> {
+  await wait(500);
+  const list = (emptyScan?.items || []).filter((i) => ids.includes(i.id));
+  const keep = list.find((i) => i.recent);
+  const sent = list.filter((i) => i !== keep).map((i) => ({ path: i.path, size: 0, reason: "" }));
+  const preserved = keep ? [{ path: keep.path, size: 0, reason: "Apareceu um arquivo dentro depois da busca. A pasta ficou onde estava." }] : [];
+  const folders = list.filter((i) => i !== keep).reduce((s, i) => s + i.nested + 1, 0);
+  repoBin = { ...repoBin, items: repoBin.items + sent.length };
+  return { opId: nid(), sent, preserved, folders, bin: { ...repoBin } };
+}

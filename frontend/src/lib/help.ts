@@ -211,6 +211,35 @@ export const HELP: Record<ViewKey, HelpDoc> = {
     ],
   },
 
+  empty: {
+    intro: "Procura pastas que não têm nenhum arquivo dentro, nem nas subpastas. Elas sobram de instalações, descompactações e cópias e só atrapalham na hora de navegar. Você escolhe quais vão para a Lixeira.",
+    steps: [
+      "Escolha uma pasta (por exemplo Downloads, Documentos ou uma pasta de projetos) e clique em “Procurar pastas vazias”. A busca só lê.",
+      "Veja os totais no topo e a lista. Uma pasta vazia que só tem outras pastas vazias dentro aparece como um item só, com o número de subpastas.",
+      "Pesquise no caminho (Ctrl+F) se a lista for grande.",
+      "Clique em “Selecionar as antigas” para marcar as que não mudam há 7 dias ou mais, ou marque uma por uma.",
+      "Clique no botão de mandar para a Lixeira e confirme. O resumo mostra o que foi e o que ficou (com o motivo).",
+    ],
+    terms: [
+      ["Pasta vazia", "Pasta sem nenhum arquivo dentro, em nenhum nível. Pode ter outras pastas, desde que todas também estejam vazias."],
+      ["Subpastas vazias", "Quantas pastas vazias existem dentro do item. Elas vão junto para a Lixeira."],
+      ["Alterada há pouco", "Mudou nos últimos 7 dias. Um programa pode estar usando; por isso fica fora de “Selecionar as antigas”."],
+      ["Protegida", "Pasta que o Raio-X não deixa enviar (por exemplo, fora da pasta escolhida)."],
+      ["Lixeira", "O cartão mostra se esta unidade tem Lixeira. Sem Lixeira, nada é enviado."],
+    ],
+    safety: [
+      "Nada é apagado de vez: tudo vai para a Lixeira e dá para restaurar de lá.",
+      "A própria pasta escolhida nunca é oferecida, só o que está dentro dela.",
+      "Pastas de controle (.git, .svn, .hg), pastas do Windows (Documentos, Imagens, Área de Trabalho…), pastas ocultas do sistema e links nunca entram, nem contam como vazias.",
+      "Antes de enviar, cada pasta é conferida de novo: se apareceu um arquivo dentro ou ela mudou de lugar, fica onde está.",
+      "Tudo fica registrado em Histórico e desfazer.",
+    ],
+    tips: [
+      "Pastas vazias não ocupam espaço em disco: a limpeza serve para organizar, não para liberar GB.",
+      "Alguns programas criam pastas vazias de propósito e recriam se elas sumirem. Se uma pasta voltar sempre, deixe-a.",
+    ],
+  },
+
   projects: {
     intro: "Para quem programa: encontra pastas que as ferramentas recriam sozinhas, como node_modules, dist, build, .venv, target e caches, e que costumam ocupar muitos GB em projetos parados. Você escolhe quais vão para a Lixeira.",
     steps: [

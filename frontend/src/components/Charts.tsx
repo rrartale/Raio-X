@@ -1,8 +1,11 @@
 import { AgCharts } from "ag-charts-react";
-import type { AgChartOptions } from "ag-charts-community";
+import { BarSeriesModule, CategoryAxisModule, LegendModule, ModuleRegistry, NumberAxisModule, type AgChartOptions } from "ag-charts-community";
 import { useMemo } from "react";
 import { useViz } from "../lib/ui";
 import { fmtBytes } from "../lib/format";
+
+// Registrado aqui, e não no main.tsx, para o AG Charts só carregar com as telas que têm gráfico.
+ModuleRegistry.registerModules([BarSeriesModule, CategoryAxisModule, NumberAxisModule, LegendModule]);
 
 export interface BarDatum { label: string; value: number; value2?: number; title?: string; sub?: string; key?: string }
 

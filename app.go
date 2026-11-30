@@ -30,7 +30,9 @@ type App struct {
 	projScan   *core.ProjectScan
 	repoAudit  *core.RepoAudit
 	junkScan   *core.JunkScan
-	plans      map[string]*core.Plan
+	emptyScan  *core.EmptyScan
+	emptyStop  context.CancelFunc
+	plans     map[string]*core.Plan
 	dupCancel  context.CancelFunc
 	aiCancel   context.CancelFunc
 	sizeCancel context.CancelFunc
@@ -1039,6 +1041,63 @@ func (a *App) CleanJunkFiles(scanID string, ids []string) (core.JunkCleanResult,
 		return core.JunkCleanResult{}, errors.New("a busca mudou; busque de novo")
 	}
 	return js.Clean(ids, a.journal)
+}
+
+// FindEmptyFolders procura pastas vazias dentro de uma pasta de trabalho
+// (somente leitura). O andamento chega pelo evento "empty:progress".
+func (a *App) FindEmptyFolders(path string) (core.EmptyScanResult, error) {
+	n, err := a.guard.ValidateWorkFolder(path)
+	if err != nil {
+		return core.EmptyScanResult{}, err
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	a.mu.Lock()
+	if a.emptyStop != nil {
+		a.mu.Unlock()
+		cancel()
+		return core.EmptyScanResult{}, errors.New("já existe uma busca de pastas vazias em andamento")
+	}
+	a.emptyStop = cancel
+	a.mu.Unlock()
+	defer func() {
+		cancel()
+		a.mu.Lock()
+		a.emptyStop = nil
+		a.mu.Unlock()
+	}()
+	es, err := core.FindEmptyDirs(ctx, a.guard, n, func(dirs int) { emit("empty:progress", dirs) })
+	if err != nil {
+		return core.EmptyScanResult{}, err
+	}
+	a.mu.Lock()
+	a.emptyScan = es
+	a.mu.Unlock()
+	return es.Result(), nil
+}
+
+// CancelEmptyFolders interrompe a busca de pastas vazias.
+func (a *App) CancelEmptyFolders() {
+	a.mu.Lock()
+	stop := a.emptyStop
+	a.mu.Unlock()
+	if stop != nil {
+		stop()
+	}
+}
+
+// TrashEmptyFolders manda as pastas vazias escolhidas para a Lixeira,
+// conferindo cada uma de novo (continua vazia, mesma pasta, sem link).
+func (a *App) TrashEmptyFolders(scanID string, ids []string) (core.EmptyCleanResult, error) {
+	if a.journal == nil {
+		return core.EmptyCleanResult{}, errors.New(a.initErr)
+	}
+	a.mu.Lock()
+	es := a.emptyScan
+	a.mu.Unlock()
+	if es == nil || es.ID != scanID {
+		return core.EmptyCleanResult{}, errors.New("a busca mudou; procure de novo")
+	}
+	return es.Clean(ids, a.journal)
 }
 
 // CleanProtectedJunk envia à Lixeira os arquivos inúteis de Arquivos de

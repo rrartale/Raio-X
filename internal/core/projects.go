@@ -92,14 +92,13 @@ type Artifact struct {
 	Sized       bool   `json:"sized"`
 	Sent        bool   `json:"sent"`
 
-	fid      FileID
-	dirMod   int64
-	incompl  bool
-	nonPyc   string
-	srcLike  string
-	docLike  string
-	gitRoot  string
-	sizedErr string
+	fid     FileID
+	dirMod  int64
+	incompl bool
+	nonPyc  string
+	srcLike string
+	docLike string
+	gitRoot string
 }
 
 // ProjectTotal agrega artefatos por projeto (para o gráfico).
