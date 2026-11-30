@@ -16,6 +16,15 @@ type Guard struct {
 	windowsDir   string
 	profile      string
 	forbiddenSub []string // a pasta e tudo abaixo dela
+	appData      string   // pasta de dados do próprio Raio-X (e tudo abaixo dela)
+}
+
+// ProtectAppData bloqueia a pasta de dados do Raio-X: organizar ou limpar
+// ali estragaria o histórico, o Desfazer e as cópias de segurança.
+func (g *Guard) ProtectAppData(dir string) {
+	if dir != "" {
+		g.appData = filepath.Clean(dir)
+	}
 }
 
 // NewGuard monta as regras a partir da sessão atual do Windows.
@@ -179,6 +188,9 @@ func (g *Guard) checkForbidden(n string) error {
 			return fmt.Errorf("a pasta do sistema \"%s\" e suas subpastas são protegidas contra modificações.", f)
 		}
 	}
+	if g.appData != "" && IsWithin(g.appData, n, true) {
+		return fmt.Errorf("a pasta de dados do Raio-X (%s) guarda o histórico, o Desfazer e as cópias de segurança; nada pode ser movido ou enviado à Lixeira nela.", g.appData)
+	}
 	return nil
 }
 
@@ -214,9 +226,17 @@ func EnsureInside(root, target string) error {
 	return nil
 }
 
-var reservedNames = map[string]bool{"CON": true, "PRN": true, "AUX": true, "NUL": true,
-	"COM1": true, "COM2": true, "COM3": true, "COM4": true, "COM5": true, "COM6": true, "COM7": true, "COM8": true, "COM9": true,
-	"LPT1": true, "LPT2": true, "LPT3": true, "LPT4": true, "LPT5": true, "LPT6": true, "LPT7": true, "LPT8": true, "LPT9": true}
+// reservedNames são os nomes de dispositivo do Windows (com ou sem extensão):
+// CON, PRN, AUX, NUL, CONIN$, CONOUT$ e COM/LPT com 0-9 ou ¹ ² ³.
+var reservedNames = func() map[string]bool {
+	m := map[string]bool{"CON": true, "PRN": true, "AUX": true, "NUL": true, "CONIN$": true, "CONOUT$": true}
+	for _, p := range []string{"COM", "LPT"} {
+		for _, d := range []string{"0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "¹", "²", "³"} {
+			m[p+d] = true
+		}
+	}
+	return m
+}()
 
 // ValidateRelative confere um destino relativo digitado pelo usuário.
 func ValidateRelative(rel string) (string, error) {

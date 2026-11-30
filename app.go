@@ -61,6 +61,7 @@ func (a *App) ServiceStartup(ctx context.Context, _ application.ServiceOptions) 
 	}
 	dir := filepath.Join(base, "RaioXDoDisco")
 	a.dataDir = dir
+	a.guard.ProtectAppData(dir) // histórico, cópias do registro e configurações
 	a.uninst = core.NewUninstallLog(filepath.Join(dir, "desinstalacoes.json"))
 	a.config = core.NewConfigStore(filepath.Join(dir, "config.json"))
 	j, err := core.NewJournal(filepath.Join(dir, "operacoes"))
@@ -182,11 +183,12 @@ func (a *App) StartScan(path string) (string, error) {
 	go func() {
 		t := time.NewTicker(200 * time.Millisecond)
 		defer t.Stop()
+		done := waitChan(s.Wait) // uma vez só: dentro do laço criaria uma espera nova a cada volta
 		for {
 			select {
 			case <-t.C:
 				emit("scan:progress", s.Progress())
-			case <-waitChan(s.Wait):
+			case <-done:
 				emit("scan:progress", s.Progress())
 				if a.dataDir != "" {
 					g := s.CompareWithPrevious(filepath.Join(a.dataDir, "analises"))

@@ -610,7 +610,12 @@ func buildOrphanScript(p *OrphanPlan, sid, backupDir, resultFile string) string 
 
 // writeScript grava em UTF-8 com BOM (o PowerShell 5.1 precisa dele para acentos).
 func writeScript(path, content string) error {
-	return os.WriteFile(path, append([]byte{0xEF, 0xBB, 0xBF}, []byte(strings.ReplaceAll(content, "\n", "\r\n"))...), 0o600)
+	b := append([]byte{0xEF, 0xBB, 0xBF}, []byte(strings.ReplaceAll(content, "\n", "\r\n"))...)
+	if err := os.WriteFile(path, b, 0o600); err != nil {
+		return err
+	}
+	rememberScript(path, b) // conferido de novo na janela de administrador
+	return nil
 }
 
 func runOrphanPlan(p *OrphanPlan, j *Journal, backupRoot string, elevate bool) (OrphanResult, error) {
@@ -715,6 +720,10 @@ func readScriptResults(file string) (map[string]scriptResult, error) {
 	return out, nil
 }
 
+// errElevatedTimeout: a janela de administrador passou do tempo-limite. Ela
+// não é encerrada, para não interromper uma limpeza ou compactação no meio.
+var errElevatedTimeout = errors.New("a operação demorou demais e o Raio-X parou de esperar; ela pode continuar rodando em segundo plano")
+
 // runPowerShellFile roda o script oculto; com elevate, pede administrador
 // pelo UAC (o próprio Windows mostra o aviso) e espera terminar.
 func runPowerShellFile(script string, elevate bool) error {
@@ -734,21 +743,26 @@ func runPowerShellFileFor(script string, elevate bool, timeout time.Duration, wh
 		}
 		return nil
 	}
-	params := make([]string, len(args))
-	for i, a := range args {
-		if strings.ContainsAny(a, " \t") {
-			a = `"` + a + `"`
-		}
-		params[i] = a
+	// Com administrador, o script não roda direto do arquivo: o carregador
+	// confere a impressão digital e roda os bytes conferidos (elevated.go).
+	loader, err := elevatedLoader(script, scriptHash(script))
+	if err != nil {
+		return err
 	}
-	code, err := shellExecuteWait("runas", powershellExe(), strings.Join(params, " "), timeout)
+	params := "-NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -EncodedCommand " + loader
+	code, err := shellExecuteWait("runas", powershellExe(), params, timeout)
 	if err != nil {
 		if errors.Is(err, windows.ERROR_CANCELLED) {
 			return errors.New(what + " foi cancelada no aviso de administrador do Windows; nada foi alterado")
 		}
+		if errors.Is(err, errElevatedTimeout) {
+			return fmt.Errorf("%s passou do tempo-limite (%d min). Ela pode continuar rodando em segundo plano; confira o resultado daqui a pouco", what, int(timeout.Minutes()))
+		}
 		return fmt.Errorf("não foi possível pedir permissão de administrador: %v", err)
 	}
-	_ = code
+	if code == exitScriptChanged {
+		return errors.New("o script foi alterado por outro programa antes de rodar como administrador; por segurança, nada foi executado")
+	}
 	return nil
 }
 
@@ -817,7 +831,7 @@ func shellExecuteWait(verb, file, params string, timeout time.Duration) (uint32,
 		return 0, err
 	}
 	if ev == uint32(windows.WAIT_TIMEOUT) {
-		return 0, errors.New("a limpeza demorou demais e foi abandonada; confira o resultado na pasta das cópias")
+		return 0, errElevatedTimeout
 	}
 	var code uint32
 	_ = windows.GetExitCodeProcess(info.hProcess, &code)

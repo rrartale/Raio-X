@@ -4,6 +4,7 @@ import {
   AppstoreOutlined, BarChartOutlined, BranchesOutlined, ClearOutlined, CodeOutlined, FileExclamationOutlined, HddOutlined, HistoryOutlined, HomeOutlined, InfoCircleOutlined, PartitionOutlined, RocketOutlined, SettingOutlined, ToolOutlined,
 } from "@ant-design/icons";
 import { HelpButton } from "./components/HelpDrawer";
+import { ErrorBoundary } from "./components/ErrorBoundary";
 import { api, isMock } from "./api";
 import { useUi, useViz, type ThemeMode } from "./lib/ui";
 import { errMsg } from "./lib/format";
@@ -152,7 +153,8 @@ export function Shell() {
 
   const nav: Nav = { view, go, startScan, scanReq, scanPath, setScanPath };
   // As telas ficam montadas depois da primeira visita (mantêm filtros, seleção e rolagem).
-  const pane = (k: ViewKey, node: ReactNode) => (visited.has(k) || k === "scan" ? <div key={k} data-pane={k} style={{ display: view === k ? "block" : "none" }}>{node}</div> : null);
+  // Cada tela tem a própria proteção: um erro numa delas não apaga a janela inteira.
+  const pane = (k: ViewKey, node: ReactNode) => (visited.has(k) || k === "scan" ? <div key={k} data-pane={k} style={{ display: view === k ? "block" : "none" }}><ErrorBoundary name={TITLES[k][0]}>{node}</ErrorBoundary></div> : null);
 
   return (
     <NavCtx.Provider value={nav}>

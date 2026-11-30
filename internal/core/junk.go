@@ -456,10 +456,20 @@ func (js *JunkScan) Clean(ids []string, j *Journal) (JunkCleanResult, error) {
 	const batch = 200
 	for i := 0; i < len(ready); i += batch {
 		end := min(i+batch, len(ready))
-		group := ready[i:end]
-		paths := make([]string, len(group))
-		for k, it := range group {
-			paths[k] = it.Path
+		// Confere logo antes do envio: o que sumiu sozinho (o próprio programa
+		// apagou) não pode depois ser contado como "enviado à Lixeira".
+		var group []*JunkItem
+		var paths []string
+		for _, it := range ready[i:end] {
+			if _, err := os.Lstat(it.Path); errors.Is(err, fs.ErrNotExist) {
+				res.Preserved = append(res.Preserved, TrashOutcome{Path: it.Path, Size: it.Size, Reason: "O arquivo sumiu antes do envio (o próprio programa o apagou); não passou pela Lixeira."})
+				js.mu.Lock()
+				it.Selectable, it.Reason = false, "O arquivo não existe mais."
+				js.mu.Unlock()
+				continue
+			}
+			group = append(group, it)
+			paths = append(paths, it.Path)
 		}
 		_ = shellRecycleMany(paths)
 		for _, it := range group {
