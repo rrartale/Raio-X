@@ -32,7 +32,9 @@ type App struct {
 	junkScan   *core.JunkScan
 	emptyScan  *core.EmptyScan
 	emptyStop  context.CancelFunc
-	plans     map[string]*core.Plan
+	dupScan    *core.DupScan
+	dupStop    context.CancelFunc
+	plans      map[string]*core.Plan
 	dupCancel  context.CancelFunc
 	aiCancel   context.CancelFunc
 	sizeCancel context.CancelFunc
@@ -95,6 +97,11 @@ func (a *App) GetAppInfo() AppInfo {
 		info.JournalDir = a.journal.Dir()
 	}
 	return info
+}
+
+// CheckUpdate consulta no GitHub se há uma versão mais nova (só leitura).
+func (a *App) CheckUpdate() (core.UpdateInfo, error) {
+	return core.CheckUpdate(a.ctx, version)
 }
 
 // AboutInfo reúne tudo o que a tela Sobre mostra.
@@ -1098,6 +1105,70 @@ func (a *App) TrashEmptyFolders(scanID string, ids []string) (core.EmptyCleanRes
 		return core.EmptyCleanResult{}, errors.New("a busca mudou; procure de novo")
 	}
 	return es.Clean(ids, a.journal)
+}
+
+// FindDuplicateFiles procura arquivos repetidos (mesmo conteúdo) dentro de
+// uma pasta ou unidade, ignorando os menores que minSize (somente leitura).
+// O andamento chega pelo evento "dupfind:progress".
+func (a *App) FindDuplicateFiles(path string, minSize int64) (core.DupScanResult, error) {
+	n, err := a.guard.ValidateReadFolder(path)
+	if err != nil {
+		return core.DupScanResult{}, err
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	a.mu.Lock()
+	if a.dupStop != nil {
+		a.mu.Unlock()
+		cancel()
+		return core.DupScanResult{}, errors.New("já existe uma busca de arquivos repetidos em andamento")
+	}
+	a.dupStop = cancel
+	a.mu.Unlock()
+	defer func() {
+		cancel()
+		a.mu.Lock()
+		a.dupStop = nil
+		a.mu.Unlock()
+	}()
+	var last time.Time
+	ds, err := core.FindDuplicates(ctx, a.guard, n, minSize, func(p core.DupFindProgress) {
+		if time.Since(last) >= 150*time.Millisecond {
+			last = time.Now()
+			emit("dupfind:progress", p)
+		}
+	})
+	if err != nil {
+		return core.DupScanResult{}, err
+	}
+	a.mu.Lock()
+	a.dupScan = ds
+	a.mu.Unlock()
+	return ds.Result(), nil
+}
+
+// CancelDuplicateFiles interrompe a busca de arquivos repetidos.
+func (a *App) CancelDuplicateFiles() {
+	a.mu.Lock()
+	stop := a.dupStop
+	a.mu.Unlock()
+	if stop != nil {
+		stop()
+	}
+}
+
+// TrashDuplicateFiles manda as cópias escolhidas para a Lixeira, conferindo
+// cada uma de novo e garantindo que uma cópia de cada conteúdo fique.
+func (a *App) TrashDuplicateFiles(scanID string, ids []string) (core.DupCleanResult, error) {
+	if a.journal == nil {
+		return core.DupCleanResult{}, errors.New(a.initErr)
+	}
+	a.mu.Lock()
+	ds := a.dupScan
+	a.mu.Unlock()
+	if ds == nil || ds.ID != scanID {
+		return core.DupCleanResult{}, errors.New("a busca mudou; procure de novo")
+	}
+	return ds.Clean(context.Background(), ids, a.journal)
 }
 
 // CleanProtectedJunk envia à Lixeira os arquivos inúteis de Arquivos de

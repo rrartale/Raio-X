@@ -4,7 +4,7 @@ import { HELP } from "./help";
 // Mesmas telas do menu (Shell.tsx). Se uma tela nova entrar no menu sem
 // ajuda, o TypeScript já reclama (HELP é Record<ViewKey, …>); aqui o teste
 // confere que nenhuma ajuda ficou vazia ou pela metade.
-const VIEWS = ["home", "drives", "scan", "apps", "startup", "system", "junk", "empty", "projects", "repo", "organize", "tools", "history", "settings", "about"];
+const VIEWS = ["home", "drives", "scan", "apps", "startup", "system", "junk", "empty", "dups", "projects", "repo", "organize", "tools", "history", "settings", "about"];
 
 describe("ajuda das telas", () => {
   it("existe para todas as telas do menu, e só para elas", () => {

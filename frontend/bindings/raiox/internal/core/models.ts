@@ -198,6 +198,92 @@ export interface Drive {
 }
 
 /**
+ * DupCleanResult resume o envio à Lixeira.
+ */
+export interface DupCleanResult {
+    "opId": string;
+    "sent": TrashOutcome[] | null;
+    "preserved": TrashOutcome[] | null;
+    "freed": number;
+    "bin": RecycleBinInfo;
+
+    /**
+     * a lista inteira, já atualizada
+     */
+    "groups": DupGroup[] | null;
+}
+
+/**
+ * DupFile é um arquivo de um grupo de repetidos.
+ */
+export interface DupFile {
+    "id": string;
+    "path": string;
+    "rel": string;
+
+    /**
+     * ms
+     */
+    "mod": number;
+    "keep": boolean;
+    "selectable": boolean;
+    "reason": string;
+    "sent": boolean;
+}
+
+/**
+ * DupGroup reúne arquivos com o mesmo conteúdo.
+ */
+export interface DupGroup {
+    "id": string;
+    "size": number;
+    "hash": string;
+    "ext": string;
+    "files": DupFile[] | null;
+}
+
+/**
+ * DupScanResult é o resultado da busca.
+ */
+export interface DupScanResult {
+    "id": string;
+    "root": string;
+    "minSize": number;
+    "groups": DupGroup[] | null;
+
+    /**
+     * arquivos lidos na listagem
+     */
+    "files": number;
+
+    /**
+     * arquivos com o conteúdo comparado
+     */
+    "compared": number;
+
+    /**
+     * quanto foi lido para comparar
+     */
+    "readBytes": number;
+
+    /**
+     * links, pastas de controle e dependências
+     */
+    "skipped": number;
+
+    /**
+     * só na nuvem: não foram lidos
+     */
+    "cloudOnly": number;
+    "hardLinks": number;
+    "denied": number;
+    "truncated": boolean;
+    "cancelled": boolean;
+    "durationMs": number;
+    "bin": RecycleBinInfo;
+}
+
+/**
  * EmptyCleanResult resume o envio à Lixeira.
  */
 export interface EmptyCleanResult {
@@ -1348,6 +1434,28 @@ export interface UninstallRecord {
      * preenchidos na consulta
      */
     "stillInstalled": boolean;
+}
+
+/**
+ * UpdateInfo diz se há uma versão mais nova que a deste executável.
+ */
+export interface UpdateInfo {
+    "current": string;
+    "latest": string;
+    "newer": boolean;
+    "name": string;
+    "url": string;
+    "notes": string;
+
+    /**
+     * ms
+     */
+    "published": number;
+
+    /**
+     * "web" ou "gh"
+     */
+    "source": string;
 }
 
 /**

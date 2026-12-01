@@ -41,6 +41,13 @@ export function CancelClaude(): $CancellablePromise<void> {
 }
 
 /**
+ * CancelDuplicateFiles interrompe a busca de arquivos repetidos.
+ */
+export function CancelDuplicateFiles(): $CancellablePromise<void> {
+    return $Call.ByID(2843819539);
+}
+
+/**
  * CancelDuplicates interrompe a verificação de duplicados.
  */
 export function CancelDuplicates(): $CancellablePromise<void> {
@@ -80,6 +87,13 @@ export function CancelRepoAudit(): $CancellablePromise<void> {
  */
 export function CancelScan(): $CancellablePromise<void> {
     return $Call.ByID(3382920418);
+}
+
+/**
+ * CheckUpdate consulta no GitHub se há uma versão mais nova (só leitura).
+ */
+export function CheckUpdate(): $CancellablePromise<core$0.UpdateInfo> {
+    return $Call.ByID(586574094);
 }
 
 /**
@@ -170,6 +184,15 @@ export function ExecutePlan(id: string, edits: core$0.PlanEdit[] | null, expecte
  */
 export function ExploreSysCategory(id: string): $CancellablePromise<core$0.SysExplore | null> {
     return $Call.ByID(2123490881, id);
+}
+
+/**
+ * FindDuplicateFiles procura arquivos repetidos (mesmo conteúdo) dentro de
+ * uma pasta ou unidade, ignorando os menores que minSize (somente leitura).
+ * O andamento chega pelo evento "dupfind:progress".
+ */
+export function FindDuplicateFiles(path: string, minSize: number): $CancellablePromise<core$0.DupScanResult> {
+    return $Call.ByID(2826205946, path, minSize);
 }
 
 /**
@@ -563,6 +586,14 @@ export function StoreAppAction(id: string, action: string): $CancellablePromise<
  */
 export function SuggestWithClaude(id: string, edits: core$0.PlanEdit[] | null, authorized: boolean): $CancellablePromise<core$0.PlanView> {
     return $Call.ByID(4102580435, id, edits, authorized);
+}
+
+/**
+ * TrashDuplicateFiles manda as cópias escolhidas para a Lixeira, conferindo
+ * cada uma de novo e garantindo que uma cópia de cada conteúdo fique.
+ */
+export function TrashDuplicateFiles(scanID: string, ids: string[] | null): $CancellablePromise<core$0.DupCleanResult> {
+    return $Call.ByID(2736163937, scanID, ids);
 }
 
 /**

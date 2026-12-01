@@ -15,6 +15,10 @@ export type {
     DockerDF,
     DockerDFRow,
     Drive,
+    DupCleanResult,
+    DupFile,
+    DupGroup,
+    DupScanResult,
     EmptyCleanResult,
     EmptyDir,
     EmptyScanResult,
@@ -75,6 +79,7 @@ export type {
     UndoOutcome,
     UndoResult,
     UninstallRecord,
+    UpdateInfo,
     WindowsTool,
     WorkSuggestion
 } from "./models.js";

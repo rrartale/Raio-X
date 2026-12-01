@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useState, version as reactVersion } from "react";
-import { Button, Flex, Skeleton, Tag, Tooltip, Typography, version as antdVersion } from "antd";
+import { Alert, Button, Flex, Skeleton, Tag, Tooltip, Typography, version as antdVersion } from "antd";
 import {
-  CheckCircleFilled, CloudServerOutlined, CopyOutlined, DeleteOutlined, FileProtectOutlined, GithubOutlined, SafetyCertificateOutlined, WarningFilled,
+  CheckCircleFilled, CloudDownloadOutlined, CloudServerOutlined, CopyOutlined, DeleteOutlined, FileProtectOutlined, GithubOutlined, SafetyCertificateOutlined, WarningFilled,
 } from "@ant-design/icons";
-import { api, type AboutInfo } from "../api";
+import { api, type AboutInfo, type UpdateInfo } from "../api";
 import { PathActions } from "../components/common";
 import { HelpButton } from "../components/HelpDrawer";
 import { errMsg, fmtBytes, fmtDate, nf } from "../lib/format";
 import { useUi } from "../lib/ui";
+import { markUpdateChecked } from "../lib/prefs";
 import pkg from "../../package.json";
 
 const { Title, Text } = Typography;
@@ -23,6 +24,15 @@ export function AboutView({ active }: { active: boolean }) {
   useEffect(() => { if (active) load(); }, [active, load]);
 
   const open = (url: string) => api.OpenURL(url).catch((e) => toast(errMsg(e), "error"));
+  const [upd, setUpd] = useState<{ busy: boolean; info?: UpdateInfo; error?: string }>({ busy: false });
+  const checkUpdate = async () => {
+    setUpd({ busy: true });
+    try {
+      const u = await api.CheckUpdate();
+      markUpdateChecked();
+      setUpd({ busy: false, info: u });
+    } catch (e) { setUpd({ busy: false, error: errMsg(e) }); }
+  };
   const copy = async () => {
     if (!info) return;
     const text = info.text + `Interface: React ${reactVersion} · Ant Design ${antdVersion} · AG Grid ${pkg.dependencies["ag-grid-community"]} · AG Charts ${pkg.dependencies["ag-charts-community"]}\n`;
@@ -75,11 +85,22 @@ export function AboutView({ active }: { active: boolean }) {
           </Flex>
         </div>
         <Flex vertical gap={8} className="about-hero-actions">
+          <Button icon={<CloudDownloadOutlined />} loading={upd.busy} onClick={checkUpdate}>Procurar versão nova</Button>
           <Button icon={<GithubOutlined />} onClick={() => open(REPO + "/releases")}>Versões no GitHub</Button>
           <Button icon={<CopyOutlined />} onClick={copy}>Copiar informações</Button>
           <HelpButton view="about" title="Sobre" />
         </Flex>
       </section>
+
+      {upd.error && <Alert type="warning" showIcon closable onClose={() => setUpd({ busy: false })} style={{ marginBottom: 16 }}
+        title="Não foi possível procurar uma versão nova" description={upd.error} />}
+      {upd.info && (upd.info.newer
+        ? <Alert type="info" showIcon style={{ marginBottom: 16 }}
+            title={<>Versão nova disponível: <b>{upd.info.latest}</b>{upd.info.published ? <span className="muted"> · publicada em {fmtDate(upd.info.published)}</span> : null}</>}
+            description={<>Você está usando a {upd.info.current}. Baixe o <span className="mono">RaioXDoDisco.exe</span> novo na página da versão, feche este e abra o novo. Nada é baixado nem trocado sozinho.</>}
+            action={<Button type="primary" onClick={() => open(upd.info!.url)}>Ver a versão nova</Button>} />
+        : <Alert type="success" showIcon closable onClose={() => setUpd({ busy: false })} style={{ marginBottom: 16 }}
+            title={<>Você já está com a versão mais nova{upd.info.latest ? <span className="muted"> (a última publicada é a {upd.info.latest})</span> : null}.</>} />)}
 
       <div className="about-cols">
         <div className="about-card">

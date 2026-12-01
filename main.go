@@ -23,9 +23,20 @@ var (
 var assets embed.FS
 
 func main() {
+	var win *application.WebviewWindow
 	app := application.New(application.Options{
 		Name:        "Raio-X do Disco",
 		Description: "Espaço em disco, programas instalados e limpeza segura",
+		// Abrir o Raio-X de novo só traz para a frente a janela que já está
+		// aberta: duas cópias poderiam mexer nos mesmos arquivos ao mesmo tempo.
+		SingleInstance: &application.SingleInstanceOptions{
+			UniqueID: "com.rrartale.raiox-do-disco",
+			OnSecondInstanceLaunch: func(application.SecondInstanceData) {
+				if win != nil {
+					bringToFront(win)
+				}
+			},
+		},
 		Services: []application.Service{
 			application.NewService(NewApp()),
 		},
@@ -34,15 +45,16 @@ func main() {
 		},
 	})
 
-	app.Window.NewWithOptions(application.WebviewWindowOptions{
+	win = app.Window.NewWithOptions(application.WebviewWindowOptions{
 		Title:            "Raio-X do Disco",
-		Width:            1360,
-		Height:           880,
-		MinWidth:         1080,
-		MinHeight:        700,
+		Width:            winWidth,
+		Height:           winHeight,
+		MinWidth:         winMinWidth,
+		MinHeight:        winMinHeight,
 		BackgroundColour: application.NewRGB(20, 22, 28),
 		URL:              "/",
 	})
+	rememberWindow(app, win, windowStateFile())
 
 	if err := app.Run(); err != nil {
 		log.Fatal(err)

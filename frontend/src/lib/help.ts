@@ -242,6 +242,37 @@ export const HELP: Record<ViewKey, HelpDoc> = {
     ],
   },
 
+  dups: {
+    intro: "Procura arquivos com exatamente o mesmo conteúdo, mesmo que tenham nomes diferentes: fotos copiadas duas vezes, vídeos repetidos, instaladores e documentos baixados mais de uma vez. Você escolhe quais cópias vão para a Lixeira; uma de cada sempre fica.",
+    steps: [
+      "Escolha uma pasta (Downloads, Imagens, Documentos…) ou uma unidade inteira e o tamanho mínimo dos arquivos. Comece com “1 MB ou mais”: é mais rápido e é onde está o espaço.",
+      "Clique em “Procurar arquivos repetidos”. A busca só lê: primeiro lista os arquivos e depois compara o conteúdo dos que têm o mesmo tamanho. Numa unidade inteira pode levar alguns minutos.",
+      "Veja no topo quanto dá para liberar. Na lista, cada grupo mostra os arquivos iguais; o que tem a etiqueta “fica” é a sugestão do Raio-X para ficar.",
+      "Clique em “Selecionar as cópias” para marcar todas menos a que fica em cada grupo, ou marque uma por uma. Se preferir que fique outro arquivo, desmarque-o e marque o que tem “fica”.",
+      "Clique no botão de mandar para a Lixeira e confirme. O resumo mostra o que foi e o que ficou (com o motivo).",
+      "O espaço só volta quando a Lixeira for esvaziada.",
+    ],
+    terms: [
+      ["Arquivos repetidos", "Arquivos com o mesmo conteúdo, byte por byte. O nome e a data não importam."],
+      ["Fica", "O arquivo que o Raio-X sugere manter: o que não tem nome de cópia (como “(1)” ou “- Cópia”), depois o mais antigo e, por fim, o de caminho mais curto."],
+      ["Dá para liberar", "Quanto volta ao disco se todas as cópias forem para a Lixeira e ela for esvaziada, deixando um arquivo de cada grupo."],
+      ["Protegido", "Arquivo que aparece mas não pode ser enviado: partes de programas (.dll e parecidos), dados de programas (AppData) e pastas do sistema."],
+      ["Só na nuvem", "Arquivo do OneDrive que não está baixado. O Raio-X não lê esses arquivos, para não baixar nada."],
+      ["Hard link", "O mesmo arquivo com dois nomes. Não ocupa espaço duas vezes, por isso não conta como cópia."],
+    ],
+    safety: [
+      "Nada é apagado de vez: tudo vai para a Lixeira e dá para restaurar de lá.",
+      "Em cada grupo, pelo menos um arquivo sempre fica. Não dá para marcar todos.",
+      "Antes do envio, o conteúdo de cada arquivo e da cópia que fica é comparado de novo. Se algo mudou ou a cópia sumiu, o arquivo fica onde está.",
+      "Pastas de controle e de dependências (.git, node_modules, .venv…), links, arquivos ocultos do sistema e a pasta AppData não são procurados (a não ser que você escolha uma pasta dentro do AppData).",
+      "Tudo fica registrado em Histórico e desfazer, com o caminho da cópia que ficou.",
+    ],
+    tips: [
+      "Fotos e vídeos copiados do celular mais de uma vez costumam ser os maiores ganhos.",
+      "Arquivos iguais dentro de projetos de programação podem ser de propósito; na dúvida, deixe.",
+    ],
+  },
+
   projects: {
     intro: "Para quem programa: encontra pastas que as ferramentas recriam sozinhas, como node_modules, dist, build, .venv, target e caches, e que costumam ocupar muitos GB em projetos parados. Você escolhe quais vão para a Lixeira.",
     steps: [
@@ -375,6 +406,7 @@ export const HELP: Record<ViewKey, HelpDoc> = {
     intro: "Aqui você liga a integração opcional com o Claude (inteligência artificial da Anthropic), que dá sugestões melhores para o Organizar pasta, escolhe se as telas carregam ao abrir o app e vê as regras de proteção que o Raio-X segue.",
     steps: [
       "Em “Abertura do app”, deixe ligado para as telas já abrirem prontas, ou desligue para cada tela carregar só quando você entrar nela (vale na próxima abertura).",
+      "Também em “Abertura do app”, “Avisar quando houver versão nova” faz o Raio-X consultar o GitHub uma vez por dia ao abrir e mostrar um aviso se houver versão mais nova.",
       "Crie uma chave de API em console.anthropic.com, em API Keys, com a sua própria conta.",
       "Cole a chave no campo e salve.",
       "Para tirar a integração, clique em “Remover chave”.",
@@ -382,6 +414,7 @@ export const HELP: Record<ViewKey, HelpDoc> = {
     terms: [
       ["Chave de API", "Uma senha que permite ao Raio-X usar o Claude pela sua conta. O uso pode ser cobrado pela Anthropic."],
       ["DPAPI", "Proteção do Windows que deixa só o seu usuário, neste computador, ler a chave guardada."],
+      ["Avisar quando houver versão nova", "Uma vez por dia, ao abrir, o Raio-X consulta a lista de versões no GitHub. Só avisa; baixar e trocar o programa fica com você."],
       ["Carregar as telas ao abrir", "Logo depois do Início, o Raio-X busca em segundo plano os dados das telas que se carregam sozinhas (Programas, Inicialização, Limpeza do sistema, Ferramentas, Histórico). Só lê: nada é alterado."],
     ],
     safety: [
@@ -397,10 +430,12 @@ export const HELP: Record<ViewKey, HelpDoc> = {
       "“Copiar informações” copia tudo para você colar numa mensagem quando for pedir ajuda ou relatar um problema.",
       "Em “Seus dados”, veja onde ficam as configurações, o histórico, as cópias do registro e os registros da limpeza; os botões ao lado copiam o caminho ou abrem a pasta no Explorador.",
       "“Abrir a Lixeira” leva direto à Lixeira do Windows.",
+      "“Procurar versão nova” consulta no GitHub se existe uma versão mais nova do Raio-X e mostra o link. Nada é baixado nem trocado sozinho.",
       "“Versões no GitHub” abre a página com as versões publicadas.",
     ],
     safety: [
-      "As informações são lidas no seu computador e nada é enviado para lugar nenhum.",
+      "As informações do computador são lidas aqui e não são enviadas para lugar nenhum.",
+      "Procurar versão nova só consulta a lista de versões no GitHub; nada sobre você ou o computador vai junto.",
       "O Raio-X roda sem administrador. A permissão só é pedida, pelo aviso do próprio Windows, nas poucas ações que precisam dela.",
     ],
   },

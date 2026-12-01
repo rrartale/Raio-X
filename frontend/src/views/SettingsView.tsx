@@ -5,7 +5,7 @@ import { api, type AppInfo, type ClaudeStatus } from "../api";
 import { PageHeader } from "../Shell";
 import { PathActions, Section } from "../components/common";
 import { errMsg } from "../lib/format";
-import { getPreload, setPreload } from "../lib/prefs";
+import { getPreload, getUpdateCheck, setPreload, setUpdateCheck } from "../lib/prefs";
 import { useUi } from "../lib/ui";
 
 const MODELS = ["claude-haiku-5-5", "claude-sonnet-5-5", "claude-opus-5-5"];
@@ -29,6 +29,7 @@ export function SettingsView({ active }: { active: boolean }) {
   const [key, setKey] = useState("");
   const [model, setModel] = useState(MODELS[0]);
   const [preload, setPre] = useState(getPreload);
+  const [updates, setUpdates] = useState(getUpdateCheck);
 
   const load = useCallback(async () => {
     try { const c = await api.GetClaudeStatus(); setClaude(c); if (c.model) setModel(c.model); } catch { setClaude(null); }
@@ -71,6 +72,13 @@ export function SettingsView({ active }: { active: boolean }) {
           <div>
             <div><b>Carregar as telas ao abrir</b></div>
             <Typography.Text type="secondary">Logo depois do Início, carrega em segundo plano Programas, Inicialização, Limpeza do sistema, Ferramentas e Histórico, para já abrirem prontas. Desligue se o computador ficar lento nos primeiros segundos. Vale a partir da próxima abertura.</Typography.Text>
+          </div>
+        </Flex>
+        <Flex gap={12} align="center" style={{ marginTop: 14 }}>
+          <Switch checked={updates} aria-label="Avisar quando houver versão nova" onChange={(v) => { setUpdateCheck(v); setUpdates(v); toast(v ? "O Raio-X vai avisar quando houver versão nova." : "O Raio-X não vai mais procurar versão nova sozinho.", "ok"); }} />
+          <div>
+            <div><b>Avisar quando houver versão nova</b></div>
+            <Typography.Text type="secondary">Uma vez por dia, ao abrir, consulta as versões publicadas no GitHub. Só avisa: baixar e trocar o programa fica com você. Na tela Sobre dá para procurar na hora.</Typography.Text>
           </div>
         </Flex>
       </Section>

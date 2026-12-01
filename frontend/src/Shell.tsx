@@ -1,14 +1,14 @@
 import { createContext, lazy, Suspense, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
-import { Flex, Layout, Menu, Segmented, Spin, Typography } from "antd";
+import { App as AntApp, Button, Flex, Layout, Menu, Segmented, Spin, Typography } from "antd";
 import {
-  AppstoreOutlined, BarChartOutlined, BranchesOutlined, ClearOutlined, CodeOutlined, FileExclamationOutlined, FolderOpenOutlined, HddOutlined, HistoryOutlined, HomeOutlined, InfoCircleOutlined, PartitionOutlined, RocketOutlined, SettingOutlined, ToolOutlined,
+  AppstoreOutlined, BarChartOutlined, BranchesOutlined, ClearOutlined, CodeOutlined, CopyOutlined, FileExclamationOutlined, FolderOpenOutlined, HddOutlined, HistoryOutlined, HomeOutlined, InfoCircleOutlined, PartitionOutlined, RocketOutlined, SettingOutlined, ToolOutlined,
 } from "@ant-design/icons";
 import { HelpButton } from "./components/HelpDrawer";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { api, isMock } from "./api";
 import { useUi, useViz, type ThemeMode } from "./lib/ui";
 import { errMsg } from "./lib/format";
-import { getPreload } from "./lib/prefs";
+import { getPreload, markUpdateChecked, updateCheckDue } from "./lib/prefs";
 import { HomeView } from "./views/HomeView";
 
 // As outras telas carregam só quando são abertas pela primeira vez: o app
@@ -28,8 +28,9 @@ const SettingsView = lazy(() => import("./views/SettingsView").then((m) => ({ de
 const AboutView = lazy(() => import("./views/AboutView").then((m) => ({ default: m.AboutView })));
 const JunkView = lazy(() => import("./views/JunkView").then((m) => ({ default: m.JunkView })));
 const EmptyView = lazy(() => import("./views/EmptyView").then((m) => ({ default: m.EmptyView })));
+const DupView = lazy(() => import("./views/DupView").then((m) => ({ default: m.DupView })));
 
-export type ViewKey = "home" | "drives" | "scan" | "apps" | "startup" | "system" | "junk" | "empty" | "projects" | "repo" | "organize" | "tools" | "history" | "settings" | "about";
+export type ViewKey = "home" | "drives" | "scan" | "apps" | "startup" | "system" | "junk" | "empty" | "dups" | "projects" | "repo" | "organize" | "tools" | "history" | "settings" | "about";
 
 export const TITLES: Record<ViewKey, [string, string]> = {
   home: ["Início", "Descubra o que ocupa o seu disco e libere espaço com segurança."],
@@ -40,6 +41,7 @@ export const TITLES: Record<ViewKey, [string, string]> = {
   system: ["Limpeza do sistema", "Arquivos que o próprio Windows sabe limpar e os grandes consumidores de espaço — o Raio-X mede, o Windows apaga."],
   junk: ["Arquivos inúteis", "Logs antigos, temporários esquecidos e relatórios de falha que os programas deixam para trás — tudo vai para a Lixeira."],
   empty: ["Pastas vazias", "Pastas sem nenhum arquivo dentro, que sobram de instalações e cópias. As escolhidas vão para a Lixeira."],
+  dups: ["Arquivos repetidos", "Arquivos com exatamente o mesmo conteúdo, numa pasta ou num disco inteiro. As cópias escolhidas vão para a Lixeira; uma de cada sempre fica."],
   projects: ["Pastas de projetos", "Encontre artefatos recriáveis (node_modules, dist, .venv…) e mande para a Lixeira com segurança."],
   repo: ["Sobras de repositório", "Worktrees já integrados, clones descartáveis, builds e temporários de um projeto Git — com o motivo de cada recomendação e envio à Lixeira."],
   organize: ["Organizar pasta", "Proposta de organização em subpastas com prévia completa e desfazer."],
@@ -87,6 +89,7 @@ const MENU = [
   { key: "system", icon: <ClearOutlined />, label: "Limpeza do sistema" },
   { key: "junk", icon: <FileExclamationOutlined />, label: "Arquivos inúteis" },
   { key: "empty", icon: <FolderOpenOutlined />, label: "Pastas vazias" },
+  { key: "dups", icon: <CopyOutlined />, label: "Arquivos repetidos" },
   { key: "projects", icon: <CodeOutlined />, label: "Pastas de projetos" },
   { key: "repo", icon: <BranchesOutlined />, label: "Sobras de repositório" },
   { key: "organize", icon: <PartitionOutlined />, label: "Organizar pasta" },
@@ -98,7 +101,7 @@ const MENU = [
 
 /** Atalhos: Alt+1…9 e Alt+0 trocam entre as telas principais, na ordem do menu.
  *  Telas que entraram depois ficam sem número, para os atalhos antigos não mudarem. */
-const NO_ALT = new Set(["home", "empty"]);
+const NO_ALT = new Set(["home", "empty", "dups"]);
 export const VIEW_KEYS = MENU.filter((m) => !NO_ALT.has(m.key)).slice(0, 10).map((m, i) => ({ view: m.key as ViewKey, label: m.label, key: "Alt+" + ((i + 1) % 10) }));
 
 /** Telas que buscam os próprios dados ao serem abertas: entram na pré-carga. */
@@ -133,6 +136,28 @@ export function Shell() {
     return () => { alive = false; timers.forEach(clearTimeout); };
   }, []);
   const on = (k: ViewKey) => view === k || warm === k;
+
+  // Versão nova: uma consulta por dia, alguns segundos depois de abrir. Só
+  // avisa; baixar e trocar o programa fica com você. Falhas ficam em silêncio
+  // (a tela Sobre tem o botão para consultar e ver o motivo).
+  const { notification } = AntApp.useApp();
+  useEffect(() => {
+    if (!updateCheckDue()) return;
+    const t = window.setTimeout(async () => {
+      try {
+        const u = await api.CheckUpdate();
+        markUpdateChecked();
+        if (!u.newer) return;
+        notification.info({
+          key: "update", duration: 0, placement: "bottomRight",
+          title: `Versão nova do Raio-X: ${u.latest}`,
+          description: `Você está usando a ${u.current}. A versão nova pode ser baixada na página do GitHub.`,
+          actions: <Button type="primary" size="small" onClick={() => { notification.destroy("update"); api.OpenURL(u.url).catch(() => {}); }}>Ver a versão nova</Button>,
+        });
+      } catch { /* sem internet ou sem acesso: tenta de novo na próxima abertura */ }
+    }, 6000);
+    return () => clearTimeout(t);
+  }, [notification]);
 
   const go = useCallback((v: ViewKey) => {
     setView(v);
@@ -223,6 +248,7 @@ export function Shell() {
             {pane("system", <SystemView active={on("system")} />)}
             {pane("junk", <JunkView />)}
             {pane("empty", <EmptyView />)}
+            {pane("dups", <DupView />)}
             {pane("projects", <ProjectsView />)}
             {pane("repo", <RepoView />)}
             {pane("organize", <OrganizeView active={on("organize")} />)}

@@ -782,3 +782,49 @@ export async function TrashEmptyFolders(_id: string, ids: string[]): Promise<T.E
   if (emptyScan) emptyScan = { ...emptyScan, items };
   return { opId: nid(), sent, preserved, folders, bin: { ...repoBin }, nowEmpty, items: structuredClone(items) };
 }
+
+// ---------- Versão nova ----------
+export async function CheckUpdate(): Promise<T.UpdateInfo> {
+  await wait(600);
+  return {
+    current: "2.4.0", latest: "2.5.0", newer: true, name: "Raio-X do Disco 2.5.0", source: "web",
+    url: "https://github.com/rrartale/Raio-X/releases/tag/v2.5.0", notes: "Arquivos repetidos e outras melhorias.", published: now - 2 * DAY,
+  };
+}
+
+// ---------- Arquivos repetidos ----------
+let dupScan: T.DupScanResult | null = null;
+let dupStop = false;
+export async function FindDuplicateFiles(path: string, minSize: number): Promise<T.DupScanResult> {
+  dupStop = false;
+  for (let i = 1; i <= 3 && !dupStop; i++) { await wait(300); emit("dupfind:progress", { phase: "list", files: i * 9000, done: 0, total: 0, bytes: 0, file: "" }); }
+  for (let i = 1; i <= 4 && !dupStop; i++) { await wait(300); emit("dupfind:progress", { phase: "full", files: 27000, done: i * 40, total: 160, bytes: i * 900 * MB, file: path + "\\Fotos\\IMG_" + (2000 + i) + ".jpg" }); }
+  const root = path.replace(/[\\/]+$/, "");
+  let n = 0;
+  const f = (rel: string, days: number, keep = false, reason = ""): T.DupFile => ({ id: String(++n), path: root + "\\" + rel, rel, mod: now - days * DAY, keep, selectable: !reason, reason, sent: false });
+  const dll = "Parte de programa: cópias iguais em vários lugares são normais.";
+  const groups: T.DupGroup[] = [
+    { id: "g1", size: 3.8 * GB, hash: "a1", ext: ".iso", files: [f("Win11_24H2.iso", 300, true), f("Instaladores\\Win11_24H2 (1).iso", 120)] },
+    { id: "g2", size: 1.2 * GB, hash: "b2", ext: ".mp4", files: [f("Vídeos\\aniversario.mp4", 700, true), f("Celular\\DCIM\\VID_20250412.mp4", 690), f("Backup celular\\VID_20250412.mp4", 400)] },
+    { id: "g3", size: 412 * MB, hash: "c3", ext: ".zip", files: [f("projeto-final.zip", 60, true), f("projeto-final - Cópia.zip", 58)] },
+    { id: "g4", size: 18 * MB, hash: "d4", ext: ".dll", files: [f("Jogos\\A\\bin\\engine.dll", 200, true, dll), f("Jogos\\B\\bin\\engine.dll", 150, false, dll)] },
+    ...Array.from({ length: 24 }, (_, i): T.DupGroup => ({ id: "f" + i, size: (4 + i) * MB, hash: "e" + i, ext: ".jpg", files: [f(`Imagens\\2024\\IMG_${3000 + i}.jpg`, 500, true), f(`Downloads\\IMG_${3000 + i}.jpg`, 30)] })),
+  ];
+  dupScan = { id: nid(), root, minSize, groups, files: 27184, compared: 160, readBytes: 5.4 * GB, skipped: 42, cloudOnly: 318, hardLinks: 3, denied: 1, truncated: false, cancelled: dupStop, durationMs: 41000, bin: { ...repoBin } };
+  return structuredClone(dupScan);
+}
+export async function CancelDuplicateFiles() { dupStop = true; }
+export async function TrashDuplicateFiles(_id: string, ids: string[]): Promise<T.DupCleanResult> {
+  await wait(700);
+  const sent: T.TrashOutcome[] = [], preserved: T.TrashOutcome[] = [];
+  let freed = 0;
+  const groups = (dupScan?.groups || []).map((g) => ({ ...g, files: (g.files || []).map((x) => {
+    if (!ids.includes(x.id)) return x;
+    if (x.rel.startsWith("Backup celular")) { preserved.push({ path: x.path, size: g.size, reason: "O arquivo mudou depois da busca; ele foi mantido." }); return x; }
+    sent.push({ path: x.path, size: g.size, reason: "" }); freed += g.size;
+    return { ...x, sent: true, selectable: false, reason: "Enviado à Lixeira." };
+  }) }));
+  if (dupScan) dupScan = { ...dupScan, groups };
+  repoBin = { ...repoBin, items: repoBin.items + sent.length, used: repoBin.used + freed };
+  return { opId: nid(), sent, preserved, freed, bin: { ...repoBin }, groups: structuredClone(groups) };
+}
