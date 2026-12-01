@@ -67,14 +67,16 @@ export const useNav = () => useContext(NavCtx)!;
 /** Cabeçalho de cada tela: título, subtítulo e ações. */
 export function PageHeader({ view, actions }: { view: ViewKey; actions?: ReactNode }) {
   return (
-    <Flex align="flex-start" justify="space-between" gap={16} wrap className="page-header">
-      <div>
+    // O Ajuda fica sempre no canto superior direito: o título encolhe e
+    // quebra linha, os botões da tela ficam à esquerda do Ajuda.
+    <Flex align="flex-start" justify="space-between" gap={16} className="page-header">
+      <div style={{ flex: "1 1 auto", minWidth: 0 }}>
         <Typography.Title level={3} style={{ margin: 0 }}>{TITLES[view][0]}</Typography.Title>
         <Typography.Text type="secondary">{TITLES[view][1]}</Typography.Text>
       </div>
-      <Flex gap={8} wrap>
-        {actions}
-        <HelpButton view={view} title={TITLES[view][0]} />
+      <Flex gap={8} align="flex-start" style={{ flex: "0 1 auto", maxWidth: "65%" }}>
+        {actions && <Flex gap={8} wrap justify="flex-end">{actions}</Flex>}
+        <div style={{ flex: "none" }}><HelpButton view={view} title={TITLES[view][0]} /></div>
       </Flex>
     </Flex>
   );

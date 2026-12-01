@@ -85,10 +85,10 @@ export function AboutView({ active }: { active: boolean }) {
           </Flex>
         </div>
         <Flex vertical gap={8} className="about-hero-actions">
+          <Flex justify="flex-end"><HelpButton view="about" title="Sobre" /></Flex>
           <Button icon={<CloudDownloadOutlined />} loading={upd.busy} onClick={checkUpdate}>Procurar versão nova</Button>
           <Button icon={<GithubOutlined />} onClick={() => open(REPO + "/releases")}>Versões no GitHub</Button>
           <Button icon={<CopyOutlined />} onClick={copy}>Copiar informações</Button>
-          <HelpButton view="about" title="Sobre" />
         </Flex>
       </section>
 
