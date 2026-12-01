@@ -538,7 +538,9 @@ func (ds *DupScan) Clean(ctx context.Context, ids []string, j *Journal) (DupClea
 	defer w.Close()
 	res.OpID = w.ID
 
-	// Por grupo: acha a cópia que fica (conferida pelo conteúdo) antes de enviar.
+	// Por grupo: acha a cópia que fica (conferida pelo conteúdo) e confere
+	// cada arquivo pedido. Grupos são independentes: num SSD, vários são
+	// lidos ao mesmo tempo; num HD, um por vez (o disco não fica pulando).
 	byGroup := map[int][]int{}
 	var gorder []int
 	for _, p := range picks {
@@ -547,82 +549,55 @@ func (ds *DupScan) Clean(ctx context.Context, ids []string, j *Journal) (DupClea
 		}
 		byGroup[p.g] = append(byGroup[p.g], p.f)
 	}
-	for _, gi := range gorder {
+	results := make([][]dupChecked, len(gorder))
+	workers := 1
+	if letter := strings.TrimSuffix(filepath.VolumeName(ds.root), ":"); len(letter) == 1 {
+		if media, _ := mediaType(letter); media == "SSD" {
+			workers = 4
+		}
+	}
+	jobs := make(chan int)
+	var wg sync.WaitGroup
+	for range workers {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for k := range jobs {
+				results[k] = ds.checkGroup(ctx, gorder[k], byGroup[gorder[k]])
+			}
+		}()
+	}
+	for k := range gorder {
+		jobs <- k
+	}
+	close(jobs)
+	wg.Wait()
+
+	var ready []dupChecked
+	var paths []string
+	for _, list := range results {
+		for _, c := range list {
+			if c.preserved != "" {
+				res.Preserved = append(res.Preserved, TrashOutcome{Path: c.path, Size: c.size, Reason: c.preserved})
+				continue
+			}
+			ready = append(ready, c)
+			paths = append(paths, c.path)
+		}
+	}
+	for i, err := range recycleBatch(paths) {
+		c := ready[i]
+		if err != nil {
+			res.Preserved = append(res.Preserved, TrashOutcome{Path: c.path, Size: c.size, Reason: err.Error()})
+			continue
+		}
+		_ = w.Append(OpEntry{Kind: "trash", From: c.path, Kept: c.keeper, Size: c.size, Note: "Arquivo repetido"})
+		res.Sent = append(res.Sent, TrashOutcome{Path: c.path, Size: c.size})
+		res.Freed += c.size
 		ds.mu.Lock()
-		grp := ds.result.Groups[gi]
-		files := append([]DupFile(nil), grp.Files...)
+		f := &ds.result.Groups[c.gi].Files[c.fi]
+		f.Sent, f.Selectable, f.Reason = true, false, "Enviado à Lixeira."
 		ds.mu.Unlock()
-		chosen := map[int]bool{}
-		for _, fi := range byGroup[gi] {
-			chosen[fi] = true
-		}
-		keeper := ""
-		// a marcada para ficar primeiro, depois as outras não escolhidas
-		cands := []int{}
-		for i, f := range files {
-			if !chosen[i] && !f.Sent && f.Keep {
-				cands = append(cands, i)
-			}
-		}
-		for i, f := range files {
-			if !chosen[i] && !f.Sent && !f.Keep {
-				cands = append(cands, i)
-			}
-		}
-		for _, i := range cands {
-			f := files[i]
-			if ds.sameFile(&f, grp.Size) != "" {
-				continue
-			}
-			if h, err := HashFile(ctx, f.Path, nil); err == nil && h == grp.Hash {
-				keeper = f.Path
-				break
-			}
-		}
-		for _, fi := range byGroup[gi] {
-			f := files[fi]
-			out := TrashOutcome{Path: f.Path, Size: grp.Size}
-			switch {
-			case keeper == "":
-				out.Reason = "Nenhuma outra cópia deste conteúdo foi encontrada intacta; o arquivo foi mantido para não perder o único."
-			case !f.Selectable:
-				out.Reason = f.Reason
-			}
-			if out.Reason == "" {
-				if ds.guard != nil {
-					if err := ds.guard.checkForbidden(f.Path); err != nil {
-						out.Reason = err.Error()
-					}
-				}
-			}
-			if out.Reason == "" && !IsWithin(ds.root, f.Path, false) {
-				out.Reason = "O arquivo fica fora da pasta escolhida."
-			}
-			if out.Reason == "" {
-				out.Reason = ds.sameFile(&f, grp.Size)
-			}
-			if out.Reason == "" {
-				if h, err := HashFile(ctx, f.Path, nil); err != nil || h != grp.Hash {
-					out.Reason = "O conteúdo do arquivo mudou depois da busca; ele foi mantido."
-				}
-			}
-			if out.Reason == "" {
-				if err := shellRecycle(f.Path); err != nil {
-					out.Reason = err.Error()
-				}
-			}
-			if out.Reason != "" {
-				res.Preserved = append(res.Preserved, out)
-				continue
-			}
-			_ = w.Append(OpEntry{Kind: "trash", From: f.Path, Kept: keeper, Size: grp.Size, Note: "Arquivo repetido"})
-			res.Sent = append(res.Sent, out)
-			res.Freed += grp.Size
-			ds.mu.Lock()
-			g := &ds.result.Groups[gi]
-			g.Files[fi].Sent, g.Files[fi].Selectable, g.Files[fi].Reason = true, false, "Enviado à Lixeira."
-			ds.mu.Unlock()
-		}
 	}
 	res.Bin = RecycleBinStatus(ds.root)
 	ds.mu.Lock()
@@ -631,4 +606,78 @@ func (ds *DupScan) Clean(ctx context.Context, ids []string, j *Journal) (DupClea
 	ds.mu.Unlock()
 	res.Groups = r.Groups
 	return res, nil
+}
+
+// dupChecked é um arquivo pedido para a Lixeira, já conferido.
+type dupChecked struct {
+	gi, fi    int
+	path      string
+	size      int64
+	keeper    string
+	preserved string // motivo para ficar; "" = pode ir
+}
+
+// checkGroup acha, no grupo gi, a cópia que fica (conferida pelo conteúdo) e
+// confere cada arquivo pedido (fis). Nada é enviado aqui.
+func (ds *DupScan) checkGroup(ctx context.Context, gi int, fis []int) []dupChecked {
+	ds.mu.Lock()
+	grp := ds.result.Groups[gi]
+	files := append([]DupFile(nil), grp.Files...)
+	ds.mu.Unlock()
+	chosen := map[int]bool{}
+	for _, fi := range fis {
+		chosen[fi] = true
+	}
+	keeper := ""
+	// a marcada para ficar primeiro, depois as outras não escolhidas
+	var cands []int
+	for i, f := range files {
+		if !chosen[i] && !f.Sent && f.Keep {
+			cands = append(cands, i)
+		}
+	}
+	for i, f := range files {
+		if !chosen[i] && !f.Sent && !f.Keep {
+			cands = append(cands, i)
+		}
+	}
+	for _, i := range cands {
+		f := files[i]
+		if ds.sameFile(&f, grp.Size) != "" {
+			continue
+		}
+		if h, err := HashFile(ctx, f.Path, nil); err == nil && h == grp.Hash {
+			keeper = f.Path
+			break
+		}
+	}
+	var out []dupChecked
+	for _, fi := range fis {
+		f := files[fi]
+		c := dupChecked{gi: gi, fi: fi, path: f.Path, size: grp.Size, keeper: keeper}
+		switch {
+		case keeper == "":
+			c.preserved = "Nenhuma outra cópia deste conteúdo foi encontrada intacta; o arquivo foi mantido para não perder o único."
+		case !f.Selectable:
+			c.preserved = f.Reason
+		}
+		if c.preserved == "" && ds.guard != nil {
+			if err := ds.guard.checkForbidden(f.Path); err != nil {
+				c.preserved = err.Error()
+			}
+		}
+		if c.preserved == "" && !IsWithin(ds.root, f.Path, false) {
+			c.preserved = "O arquivo fica fora da pasta escolhida."
+		}
+		if c.preserved == "" {
+			c.preserved = ds.sameFile(&f, grp.Size)
+		}
+		if c.preserved == "" {
+			if h, err := HashFile(ctx, f.Path, nil); err != nil || h != grp.Hash {
+				c.preserved = "O conteúdo do arquivo mudou depois da busca; ele foi mantido."
+			}
+		}
+		out = append(out, c)
+	}
+	return out
 }

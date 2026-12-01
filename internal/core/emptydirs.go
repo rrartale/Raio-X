@@ -341,6 +341,8 @@ func (es *EmptyScan) Clean(ids []string, j *Journal) (EmptyCleanResult, error) {
 	defer w.Close()
 	res.OpID = w.ID
 	known := knownFolders()
+	var ready []*EmptyDir
+	var paths []string
 	for _, it := range items {
 		if !it.Selectable {
 			res.Preserved = append(res.Preserved, TrashOutcome{Path: it.Path, Reason: it.Reason})
@@ -350,7 +352,12 @@ func (es *EmptyScan) Clean(ids []string, j *Journal) (EmptyCleanResult, error) {
 			res.Preserved = append(res.Preserved, TrashOutcome{Path: it.Path, Reason: reason})
 			continue
 		}
-		if err := shellRecycle(it.Path); err != nil {
+		ready = append(ready, it)
+		paths = append(paths, it.Path)
+	}
+	for i, err := range recycleBatch(paths) {
+		it := ready[i]
+		if err != nil {
 			res.Preserved = append(res.Preserved, TrashOutcome{Path: it.Path, Reason: err.Error()})
 			continue
 		}

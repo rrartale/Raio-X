@@ -734,6 +734,14 @@ func (p *Plan) Execute(ctx context.Context, g *Guard, j *Journal, expectedMoves,
 		res.MovedBytes += it.Size
 		res.Items = append(res.Items, ExecOutcome{Action: "move", From: it.Source, To: it.DestPath, Status: "done"})
 	}
+	// Duplicados: confere cada um e manda todos juntos para a Lixeira.
+	vols := newRecycleVols()
+	type readyTrash struct {
+		it   *PlanItem
+		keep string
+	}
+	var ready []readyTrash
+	var paths []string
 	for i := range p.Items {
 		it := &p.Items[i]
 		if !it.Selected || it.Action != "trash" {
@@ -768,11 +776,16 @@ func (p *Plan) Execute(ctx context.Context, g *Guard, j *Journal, expectedMoves,
 			preserve(it, "", "A cópia preservada não tem mais o mesmo conteúdo; o duplicado foi mantido.")
 			continue
 		}
-		if ok, reason := RecycleCheck(it.Source, it.Size); !ok {
+		if ok, reason := vols.check(it.Source, it.Size); !ok {
 			preserve(it, "", reason)
 			continue
 		}
-		if err := shellRecycle(it.Source); err != nil {
+		ready = append(ready, readyTrash{it, keep})
+		paths = append(paths, it.Source)
+	}
+	for i, err := range recycleBatch(paths) {
+		it, keep := ready[i].it, ready[i].keep
+		if err != nil {
 			preserve(it, "", err.Error())
 			continue
 		}

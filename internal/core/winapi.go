@@ -197,43 +197,73 @@ type shQueryRBInfo struct {
 }
 
 // RecycleCheck informa se o volume oferece Lixeira para um item do tamanho dado.
+// Para muitos itens, use recycleVols, que confere cada unidade uma vez só
+// (a consulta ao Windows leva perto de 0,1 s).
 func RecycleCheck(path string, size int64) (bool, string) {
+	return recycleVolumeInfo(path).fits(size)
+}
+
+// recycleVol é a conferência da Lixeira de uma unidade.
+type recycleVol struct {
+	vol    string
+	ok     bool
+	reason string
+	maxCap int64 // capacidade máxima configurada (bytes); 0 = sem limite lido
+}
+
+// fits diz se um item do tamanho dado pode ir para a Lixeira desta unidade.
+func (v recycleVol) fits(size int64) (bool, string) {
+	if !v.ok {
+		return false, v.reason
+	}
+	if v.maxCap > 0 && size > v.maxCap {
+		return false, fmt.Sprintf("O item (%s) é maior que a capacidade máxima da Lixeira da unidade %s (%s); o item foi preservado.", FormatBytes(size), v.vol, FormatBytes(v.maxCap))
+	}
+	return true, ""
+}
+
+func recycleVolumeInfo(path string) recycleVol {
 	vol := filepath.VolumeName(path)
+	v := recycleVol{vol: vol}
 	if vol == "" || strings.HasPrefix(vol, `\\`) {
-		return false, "Pastas de rede não têm Lixeira; o item foi preservado."
+		v.reason = "Pastas de rede não têm Lixeira; o item foi preservado."
+		return v
 	}
 	root := vol + `\`
 	rp, _ := windows.UTF16PtrFromString(root)
 	if t := windows.GetDriveType(rp); t != windows.DRIVE_FIXED {
-		return false, fmt.Sprintf("A unidade %s é %s e o Windows não oferece Lixeira nela; o item foi preservado.", vol, driveTypeName(t))
+		v.reason = fmt.Sprintf("A unidade %s é %s e o Windows não oferece Lixeira nela; o item foi preservado.", vol, driveTypeName(t))
+		return v
 	}
 	info := shQueryRBInfo{cbSize: uint32(unsafe.Sizeof(shQueryRBInfo{}))}
 	hr, _, _ := procSHQueryRecycleBinW.Call(uintptr(unsafe.Pointer(rp)), uintptr(unsafe.Pointer(&info)))
 	if hr != 0 {
-		return false, fmt.Sprintf("A Lixeira não está disponível na unidade %s; o item foi preservado.", vol)
+		v.reason = fmt.Sprintf("A Lixeira não está disponível na unidade %s; o item foi preservado.", vol)
+		return v
 	}
 	// Configuração da Lixeira por volume (Propriedades da Lixeira).
 	if k, err := registry.OpenKey(registry.CURRENT_USER, `Software\Microsoft\Windows\CurrentVersion\Explorer\BitBucket`, registry.QUERY_VALUE); err == nil {
-		if v, _, err := k.GetIntegerValue("NukeOnDelete"); err == nil && v == 1 {
+		if n, _, err := k.GetIntegerValue("NukeOnDelete"); err == nil && n == 1 {
 			k.Close()
-			return false, "A Lixeira está configurada para excluir permanentemente; o item foi preservado."
+			v.reason = "A Lixeira está configurada para excluir permanentemente; o item foi preservado."
+			return v
 		}
 		k.Close()
 	}
 	if guid := volumeGUID(root); guid != "" {
 		if k, err := registry.OpenKey(registry.CURRENT_USER, `Software\Microsoft\Windows\CurrentVersion\Explorer\BitBucket\Volume\`+guid, registry.QUERY_VALUE); err == nil {
 			defer k.Close()
-			if v, _, err := k.GetIntegerValue("NukeOnDelete"); err == nil && v == 1 {
-				return false, fmt.Sprintf("A Lixeira da unidade %s está configurada para excluir permanentemente; o item foi preservado.", vol)
+			if n, _, err := k.GetIntegerValue("NukeOnDelete"); err == nil && n == 1 {
+				v.reason = fmt.Sprintf("A Lixeira da unidade %s está configurada para excluir permanentemente; o item foi preservado.", vol)
+				return v
 			}
-			if v, _, err := k.GetIntegerValue("MaxCapacity"); err == nil && v > 0 {
-				if size > int64(v)*1024*1024 {
-					return false, fmt.Sprintf("O item (%s) é maior que a capacidade máxima da Lixeira da unidade %s (%s); o item foi preservado.", FormatBytes(size), vol, FormatBytes(int64(v)*1024*1024))
-				}
+			if n, _, err := k.GetIntegerValue("MaxCapacity"); err == nil && n > 0 {
+				v.maxCap = int64(n) * 1024 * 1024
 			}
 		}
 	}
-	return true, ""
+	v.ok = true
+	return v
 }
 
 func volumeGUID(root string) string {

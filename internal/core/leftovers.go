@@ -856,6 +856,15 @@ func (s *LeftoverScan) Remove(ids []string, installed []InstalledApp, j *Journal
 			}
 		}
 	}
+	// Chaves do registro saem na hora; arquivos e pastas são conferidos aqui e
+	// vão juntos para a Lixeira no fim (bem mais rápido que um por vez).
+	vols := newRecycleVols()
+	type readyFile struct {
+		it  *Leftover
+		out LeftoverOutcome
+	}
+	var ready []readyFile
+	var paths []string
 	for n, it := range items {
 		out := LeftoverOutcome{Path: it.Path, Kind: it.Kind, Size: it.Size}
 		keep := func(reason string) {
@@ -879,17 +888,28 @@ func (s *LeftoverScan) Remove(ids []string, installed []InstalledApp, j *Journal
 				keep(reason)
 				continue
 			}
-			if ok, reason := RecycleCheck(it.Path, it.Size); !ok {
+			if ok, reason := vols.check(it.Path, it.Size); !ok {
 				keep(reason)
 				continue
 			}
-			if err := shellRecycle(it.Path); err != nil {
-				keep(err.Error())
-				continue
-			}
-			_ = w.Append(OpEntry{Kind: "trash", From: it.Path, Size: it.Size, Note: "sobra de " + s.Record.Name})
-			res.SentBytes += it.Size
+			ready = append(ready, readyFile{it, out})
+			paths = append(paths, it.Path)
+			continue
 		}
+		res.Removed = append(res.Removed, out)
+		s.mu.Lock()
+		it.Sent = true
+		s.mu.Unlock()
+	}
+	for i, err := range recycleBatch(paths) {
+		it, out := ready[i].it, ready[i].out
+		if err != nil {
+			out.Reason = err.Error()
+			res.Preserved = append(res.Preserved, out)
+			continue
+		}
+		_ = w.Append(OpEntry{Kind: "trash", From: it.Path, Size: it.Size, Note: "sobra de " + s.Record.Name})
+		res.SentBytes += it.Size
 		res.Removed = append(res.Removed, out)
 		s.mu.Lock()
 		it.Sent = true

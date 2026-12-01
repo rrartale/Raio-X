@@ -411,14 +411,9 @@ func (js *JunkScan) Clean(ids []string, j *Journal) (JunkCleanResult, error) {
 	res.OpID = w.ID
 
 	// Confere cada arquivo e a Lixeira de cada unidade.
-	type volInfo struct {
-		ok     bool
-		reason string
-		bin    RecycleBinInfo
-		extra  int64
-	}
-	vols := map[string]*volInfo{}
+	vols := newRecycleVols()
 	var ready []*JunkItem
+	var paths []string
 	for _, it := range items {
 		keep := func(reason string) {
 			res.Preserved = append(res.Preserved, TrashOutcome{Path: it.Path, Size: it.Size, Reason: reason})
@@ -431,62 +426,42 @@ func (js *JunkScan) Clean(ids []string, j *Journal) (JunkCleanResult, error) {
 			keep(reason)
 			continue
 		}
-		vk := strings.ToUpper(filepath.VolumeName(it.Path))
-		v := vols[vk]
-		if v == nil {
-			v = &volInfo{}
-			v.ok, v.reason = RecycleCheck(it.Path, 0)
-			v.bin = RecycleBinStatus(it.Path)
-			vols[vk] = v
-		}
-		if !v.ok {
-			keep(v.reason)
+		if ok, reason := vols.check(it.Path, 0); !ok {
+			keep(reason)
 			continue
 		}
-		if v.bin.Max > 0 && float64(v.bin.Used+v.extra+it.Size) > float64(v.bin.Max)*binMargin {
-			res.Pending = append(res.Pending, TrashOutcome{Path: it.Path, Size: it.Size, Reason: fmt.Sprintf("Não cabe na Lixeira agora (%s ocupados de %s). Esvazie a Lixeira e repita a limpeza.", FormatBytes(v.bin.Used), FormatBytes(v.bin.Max))})
+		if ok, bin := vols.reserve(it.Path, it.Size, binMargin); !ok {
+			res.Pending = append(res.Pending, TrashOutcome{Path: it.Path, Size: it.Size, Reason: fmt.Sprintf("Não cabe na Lixeira agora (%s ocupados de %s). Esvazie a Lixeira e repita a limpeza.", FormatBytes(bin.Used), FormatBytes(bin.Max))})
 			continue
 		}
-		v.extra += it.Size
 		ready = append(ready, it)
+		paths = append(paths, it.Path)
 	}
 
 	// Envia em lotes (bem mais rápido que um por um); o que ficar para trás
 	// é tentado sozinho, para dar o motivo certo.
-	const batch = 200
-	for i := 0; i < len(ready); i += batch {
-		end := min(i+batch, len(ready))
-		// Confere logo antes do envio: o que sumiu sozinho (o próprio programa
-		// apagou) não pode depois ser contado como "enviado à Lixeira".
-		var group []*JunkItem
-		var paths []string
-		for _, it := range ready[i:end] {
-			if _, err := os.Lstat(it.Path); errors.Is(err, fs.ErrNotExist) {
-				res.Preserved = append(res.Preserved, TrashOutcome{Path: it.Path, Size: it.Size, Reason: "O arquivo sumiu antes do envio (o próprio programa o apagou); não passou pela Lixeira."})
-				js.mu.Lock()
-				it.Selectable, it.Reason = false, "O arquivo não existe mais."
-				js.mu.Unlock()
-				continue
-			}
-			group = append(group, it)
-			paths = append(paths, it.Path)
-		}
-		_ = shellRecycleMany(paths)
-		for _, it := range group {
-			if _, err := os.Lstat(it.Path); err == nil {
-				if err := shellRecycle(it.Path); err != nil {
-					res.Preserved = append(res.Preserved, TrashOutcome{Path: it.Path, Size: it.Size, Reason: err.Error()})
-					continue
-				}
-			}
-			_ = w.Append(OpEntry{Kind: "trash", From: it.Path, Size: it.Size, Note: it.KindLabel})
-			res.Sent = append(res.Sent, TrashOutcome{Path: it.Path, Size: it.Size})
-			res.SentBytes += it.Size
+	for i, err := range recycleBatch(paths) {
+		it := ready[i]
+		if errors.Is(err, errVanished) {
+			// O que sumiu sozinho (o próprio programa apagou) não pode ser
+			// contado como "enviado à Lixeira".
+			res.Preserved = append(res.Preserved, TrashOutcome{Path: it.Path, Size: it.Size, Reason: "O arquivo sumiu antes do envio (o próprio programa o apagou); não passou pela Lixeira."})
 			js.mu.Lock()
-			it.Sent, it.Selectable = true, false
-			it.Reason = "Enviado à Lixeira."
+			it.Selectable, it.Reason = false, "O arquivo não existe mais."
 			js.mu.Unlock()
+			continue
 		}
+		if err != nil {
+			res.Preserved = append(res.Preserved, TrashOutcome{Path: it.Path, Size: it.Size, Reason: err.Error()})
+			continue
+		}
+		_ = w.Append(OpEntry{Kind: "trash", From: it.Path, Size: it.Size, Note: it.KindLabel})
+		res.Sent = append(res.Sent, TrashOutcome{Path: it.Path, Size: it.Size})
+		res.SentBytes += it.Size
+		js.mu.Lock()
+		it.Sent, it.Selectable = true, false
+		it.Reason = "Enviado à Lixeira."
+		js.mu.Unlock()
 	}
 	vol := `C:\`
 	if len(items) > 0 {

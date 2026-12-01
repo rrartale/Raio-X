@@ -876,6 +876,14 @@ func (ps *ProjectScan) Clean(ids []string, j *Journal) (CleanResult, error) {
 	}
 	defer w.Close()
 	res.OpID = w.ID
+	vols := newRecycleVols()
+	type gitIdx struct {
+		idx *GitIndex
+		err error
+	}
+	indexes := map[string]gitIdx{} // o índice do Git é lido uma vez por repositório
+	var ready []*Artifact
+	var paths []string
 	for _, a := range items {
 		keep := func(reason string) {
 			res.Preserved = append(res.Preserved, TrashOutcome{Path: a.Path, Size: a.Size, Reason: reason})
@@ -910,21 +918,29 @@ func (ps *ProjectScan) Clean(ids []string, j *Journal) (CleanResult, error) {
 			continue
 		}
 		// Revalida o contexto (marcadores e versionamento) com dados atuais.
-		var idx *GitIndex
-		var ierr error
+		var gi gitIdx
 		if a.gitRoot != "" {
-			idx, ierr = LoadGitIndex(a.gitRoot)
+			var ok bool
+			if gi, ok = indexes[a.gitRoot]; !ok {
+				gi.idx, gi.err = LoadGitIndex(a.gitRoot)
+				indexes[a.gitRoot] = gi
+			}
 		}
-		if ok, reason := validateArtifact(a, idx, ierr); !ok {
+		if ok, reason := validateArtifact(a, gi.idx, gi.err); !ok {
 			keep("O contexto do projeto mudou: " + reason)
 			continue
 		}
-		if ok, reason := RecycleCheck(a.Path, a.Size); !ok {
+		if ok, reason := vols.check(a.Path, a.Size); !ok {
 			keep(reason)
 			continue
 		}
-		if err := shellRecycle(a.Path); err != nil {
-			keep(err.Error())
+		ready = append(ready, a)
+		paths = append(paths, a.Path)
+	}
+	for i, err := range recycleBatch(paths) {
+		a := ready[i]
+		if err != nil {
+			res.Preserved = append(res.Preserved, TrashOutcome{Path: a.Path, Size: a.Size, Reason: err.Error()})
 			continue
 		}
 		_ = w.Append(OpEntry{Kind: "trash", From: a.Path, Size: a.Size, Note: a.Kind + " de " + a.Project})

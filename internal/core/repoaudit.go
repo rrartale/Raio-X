@@ -1149,6 +1149,9 @@ func (ra *RepoAudit) Clean(ctx context.Context, ids []string, j *Journal) (RepoC
 	defer w.Close()
 	res.OpID = w.ID
 	sentWorktree := false
+	vols := newRecycleVols()
+	var ready []*RepoItem
+	var paths []string
 	for _, it := range items {
 		keep := func(reason string) {
 			res.Preserved = append(res.Preserved, TrashOutcome{Path: it.Path, Size: it.Size, Reason: reason})
@@ -1161,28 +1164,39 @@ func (ra *RepoAudit) Clean(ctx context.Context, ids []string, j *Journal) (RepoC
 			keep(reason)
 			continue
 		}
-		if ok, reason := RecycleCheck(it.Path, it.Size); !ok {
+		if ok, reason := vols.check(it.Path, it.Size); !ok {
 			keep(reason)
 			continue
 		}
-		bin := RecycleBinStatus(it.Path)
-		if bin.Max > 0 && float64(bin.Used+it.Size) > float64(bin.Max)*binMargin {
+		if ok, bin := vols.reserve(it.Path, it.Size, binMargin); !ok {
 			res.Pending = append(res.Pending, TrashOutcome{Path: it.Path, Size: it.Size, Reason: fmt.Sprintf("Não cabe na Lixeira agora (%s ocupados de %s). Esvazie a Lixeira e repita a limpeza; enviar assim faria o Windows apagar de vez os itens mais antigos dela.", FormatBytes(bin.Used), FormatBytes(bin.Max))})
 			continue
 		}
-		paths := []string{it.Path}
+		ready = append(ready, it)
 		if len(it.group) > 0 {
-			paths = it.group
+			paths = append(paths, it.group...)
+		} else {
+			paths = append(paths, it.Path)
+		}
+	}
+	// Todos juntos para a Lixeira; um item de vários arquivos soltos só conta
+	// como enviado se todos os arquivos dele foram.
+	errs := recycleBatch(paths)
+	k := 0
+	for _, it := range ready {
+		n := 1
+		if len(it.group) > 0 {
+			n = len(it.group)
 		}
 		var failed error
-		for _, p := range paths {
-			if err := shellRecycle(p); err != nil {
+		for _, err := range errs[k : k+n] {
+			if err != nil && failed == nil {
 				failed = err
-				break
 			}
 		}
+		k += n
 		if failed != nil {
-			keep(failed.Error())
+			res.Preserved = append(res.Preserved, TrashOutcome{Path: it.Path, Size: it.Size, Reason: failed.Error()})
 			continue
 		}
 		_ = w.Append(OpEntry{Kind: "trash", From: it.Path, Size: it.Size, Note: it.KindLabel})
