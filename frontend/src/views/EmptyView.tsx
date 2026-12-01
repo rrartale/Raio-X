@@ -46,9 +46,11 @@ export function EmptyView() {
   };
 
   const finish = useCallback((r: EmptyScanResult, res: EmptyCleanResult) => {
-    const sent = new Set((res.sent || []).map((s) => s.path.toLowerCase()));
-    setResult({ ...r, bin: res.bin, items: (r.items || []).map((i) => (sent.has(i.path.toLowerCase()) ? { ...i, sent: true, selectable: false } : i)) });
-    setSel([]);
+    // A lista volta inteira do app: já com as enviadas marcadas e com as
+    // pastas de cima que ficaram vazias (essas já vêm selecionadas).
+    const fresh = (res.nowEmpty || []).filter((i) => i.selectable);
+    setResult({ ...r, bin: res.bin, items: res.items || r.items });
+    setSel(fresh.map((i) => i.id));
     const preserved = res.preserved || [];
     info({
       title: "Pastas vazias enviadas", width: 760,
@@ -59,6 +61,14 @@ export function EmptyView() {
             { label: "Enviadas à Lixeira", value: nf.format((res.sent || []).length), sub: plural(res.folders, "pasta no total", "pastas no total"), big: true },
             { label: "Mantidas", value: nf.format(preserved.length) },
           ]} />
+          {fresh.length > 0 && (
+            <Alert type="success" showIcon style={{ marginBottom: 12 }}
+              title={plural(fresh.length, "pasta ficou vazia agora", "pastas ficaram vazias agora")}
+              description={<>
+                <div className="result-list" style={{ margin: "6px 0" }}>{fresh.map((i) => <div key={i.id} className="mono">{i.rel}</div>)}</div>
+                Com o envio, {fresh.length === 1 ? "esta pasta ficou" : "estas pastas ficaram"} sem nada dentro. {fresh.length === 1 ? "Ela já está marcada" : "Elas já estão marcadas"} na lista: se quiser, clique de novo em mandar para a Lixeira.
+              </>} />
+          )}
           {preserved.length > 0 && <><Typography.Title level={5}>Mantidas e motivos</Typography.Title><div className="result-list">{preserved.map((x) => <div key={x.path}><span className="mono">{x.path}</span><div className="small warn-text">{x.reason}</div></div>)}</div></>}
           <Alert type="info" showIcon style={{ marginTop: 12 }} title={<>Pastas vazias não ocupam espaço; a limpeza só organiza. A operação fica no <b>Histórico e desfazer</b>; para restaurar, use a Lixeira.</>} />
         </>
@@ -151,7 +161,7 @@ export function EmptyView() {
                   { title: "Alterada", dataIndex: "mod", width: 190, sorter: (a, b) => a.mod - b.mod, render: (ms: number, r) => (
                     <span>{r.recent && <Tooltip title="Alterada nos últimos 7 dias: um programa pode estar usando."><ClockCircleOutlined className="warn-text" /> </Tooltip>}<b>{relDays(ms)}</b> <span className="muted">· {fmtDate(ms)}</span></span>
                   ) },
-                  { title: "", key: "st", width: 120, render: (_: unknown, r) => (!r.selectable ? <Tooltip title={r.reason}><Tag>Protegida</Tag></Tooltip> : null) },
+                  { title: "", key: "st", width: 150, render: (_: unknown, r) => (!r.selectable ? <Tooltip title={r.reason}><Tag>Protegida</Tag></Tooltip> : r.nowEmpty ? <Tooltip title="Ficou vazia quando as pastas de dentro foram para a Lixeira."><Tag color="blue">ficou vazia agora</Tag></Tooltip> : null) },
                   { title: "", key: "act", width: 90, render: (_: unknown, r) => <PathActions path={r.path} /> },
                 ]} />
             )}

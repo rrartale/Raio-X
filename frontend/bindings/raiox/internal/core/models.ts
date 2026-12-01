@@ -210,6 +210,17 @@ export interface EmptyCleanResult {
      */
     "folders": number;
     "bin": RecycleBinInfo;
+
+    /**
+     * NowEmpty são as pastas de cima que ficaram vazias com o envio; já
+     * entram na lista (Items) para poderem ser enviadas também.
+     */
+    "nowEmpty": EmptyDir[] | null;
+
+    /**
+     * a lista inteira, já atualizada
+     */
+    "items": EmptyDir[] | null;
 }
 
 /**
@@ -233,6 +244,11 @@ export interface EmptyDir {
     "selectable": boolean;
     "reason": string;
     "sent": boolean;
+
+    /**
+     * ficou vazia depois de um envio
+     */
+    "nowEmpty": boolean;
 }
 
 /**

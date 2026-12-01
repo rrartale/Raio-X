@@ -137,3 +137,59 @@ func TestFindEmptyDirsCancel(t *testing.T) {
 		t.Error("deveria marcar como cancelada")
 	}
 }
+
+// Depois do envio, a pasta de cima que ficou vazia entra na lista (nunca a
+// pasta escolhida) e engole os itens vazios que estavam dentro dela.
+func TestEmptyNowEmptyParents(t *testing.T) {
+	root := t.TempDir()
+	p := filepath.Join(root, "p")
+	q := filepath.Join(p, "q")
+	s := filepath.Join(p, "s")
+	mkdirs(t, q, s)
+	writeFile(t, filepath.Join(p, "f.txt"))
+	es, err := FindEmptyDirs(context.Background(), NewGuard(), root, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := len(es.Result().Items); n != 2 {
+		t.Fatalf("quero q e s: %+v", es.Result().Items)
+	}
+	// O arquivo sai e q "vai para a Lixeira" (aqui, apagada direto no teste).
+	if err := os.Remove(filepath.Join(p, "f.txt")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(q); err != nil {
+		t.Fatal(err)
+	}
+	var qid string
+	for _, it := range es.Result().Items {
+		if it.Path == q {
+			qid = it.ID
+		}
+	}
+	es.mu.Lock()
+	es.byID[qid].Sent = true
+	es.mu.Unlock()
+
+	added := es.addNowEmpty([]string{q}, knownFolders())
+	if len(added) != 1 || added[0].Path != p || added[0].Nested != 1 || !added[0].NowEmpty || !added[0].Selectable {
+		t.Fatalf("quero só p (com s dentro): %+v", added)
+	}
+	items := es.Result().Items
+	for _, it := range items {
+		if it.Path == s {
+			t.Fatal("s deveria ter saído da lista: vai junto com p")
+		}
+		if it.Path == root {
+			t.Fatal("a pasta escolhida nunca entra")
+		}
+	}
+	if _, ok := es.byID[added[0].ID]; !ok {
+		t.Fatal("a pasta nova precisa poder ser enviada pelo ID")
+	}
+	// Com algo dentro de novo, nada é oferecido.
+	writeFile(t, filepath.Join(s, "novo.txt"))
+	if got := es.nowEmptyTops([]string{filepath.Join(s, "x")}, knownFolders()); len(got) != 0 {
+		t.Fatalf("nada deveria ficar vazio: %v", got)
+	}
+}

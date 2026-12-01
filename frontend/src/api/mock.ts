@@ -752,7 +752,7 @@ export async function FindEmptyFolders(path: string): Promise<T.EmptyScanResult>
     ["jogos\\mods\\desativados", 1, 95],
     ["exportacoes\\2026-11", 0, 2],
   ];
-  const items = rows.map(([rel, nested, days]) => ({ id: nid(), path: root + "\\" + rel, rel, nested, mod: now - days * DAY, recent: days < 7, selectable: true, reason: "", sent: false }));
+  const items = rows.map(([rel, nested, days]) => ({ id: nid(), path: root + "\\" + rel, rel, nested, mod: now - days * DAY, recent: days < 7, selectable: true, reason: "", sent: false, nowEmpty: false }));
   emptyScan = { id: nid(), root, items, dirs: 12400, skipped: 37, denied: 2, truncated: false, cancelled: emptyStop, durationMs: 1400, bin: { ...repoBin } };
   return structuredClone(emptyScan);
 }
@@ -765,5 +765,20 @@ export async function TrashEmptyFolders(_id: string, ids: string[]): Promise<T.E
   const preserved = keep ? [{ path: keep.path, size: 0, reason: "Apareceu um arquivo dentro depois da busca. A pasta ficou onde estava." }] : [];
   const folders = list.filter((i) => i !== keep).reduce((s, i) => s + i.nested + 1, 0);
   repoBin = { ...repoBin, items: repoBin.items + sent.length };
-  return { opId: nid(), sent, preserved, folders, bin: { ...repoBin } };
+  // Simula a pasta de cima que ficou vazia: a do primeiro item enviado que
+  // está dentro de outra pasta.
+  const sentSet = new Set(sent.map((s) => s.path));
+  let items = (emptyScan?.items || []).map((i) => (sentSet.has(i.path) ? { ...i, sent: true, selectable: false, reason: "Enviada à Lixeira." } : i));
+  const nowEmpty: T.EmptyDir[] = [];
+  const first = list.find((i) => sentSet.has(i.path) && i.rel.includes("\\"));
+  if (first) {
+    const rel = first.rel.slice(0, first.rel.lastIndexOf("\\"));
+    const path = first.path.slice(0, first.path.lastIndexOf("\\"));
+    if (!items.some((i) => i.path === path)) {
+      nowEmpty.push({ id: nid(), path, rel, nested: 0, mod: now - 2 * DAY, recent: false, selectable: true, reason: "", sent: false, nowEmpty: true });
+      items = [...items, ...nowEmpty];
+    }
+  }
+  if (emptyScan) emptyScan = { ...emptyScan, items };
+  return { opId: nid(), sent, preserved, folders, bin: { ...repoBin }, nowEmpty, items: structuredClone(items) };
 }

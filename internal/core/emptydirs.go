@@ -42,6 +42,7 @@ type EmptyDir struct {
 	Selectable bool   `json:"selectable"`
 	Reason     string `json:"reason"`
 	Sent       bool   `json:"sent"`
+	NowEmpty   bool   `json:"nowEmpty"` // ficou vazia depois de um envio
 	fid        FileID
 }
 
@@ -66,6 +67,10 @@ type EmptyCleanResult struct {
 	Preserved []TrashOutcome `json:"preserved"`
 	Folders   int            `json:"folders"` // pastas enviadas, contando as de dentro
 	Bin       RecycleBinInfo `json:"bin"`
+	// NowEmpty são as pastas de cima que ficaram vazias com o envio; já
+	// entram na lista (Items) para poderem ser enviadas também.
+	NowEmpty []EmptyDir `json:"nowEmpty"`
+	Items    []EmptyDir `json:"items"` // a lista inteira, já atualizada
 }
 
 // EmptyScan guarda a última busca, para o envio conferir cada pasta.
@@ -356,9 +361,100 @@ func (es *EmptyScan) Clean(ids []string, j *Journal) (EmptyCleanResult, error) {
 		it.Sent, it.Selectable, it.Reason = true, false, "Enviada à Lixeira."
 		es.mu.Unlock()
 	}
+	var sentPaths []string
+	for _, x := range res.Sent {
+		sentPaths = append(sentPaths, x.Path)
+	}
+	res.NowEmpty = es.addNowEmpty(sentPaths, known)
 	res.Bin = RecycleBinStatus(es.root)
 	es.mu.Lock()
 	es.result.Bin = res.Bin
 	es.mu.Unlock()
+	res.Items = es.Result().Items
 	return res, nil
+}
+
+// nowEmptyTops sobe a partir de cada pasta enviada e devolve, para cada uma,
+// a pasta mais alta que ficou vazia (nunca a pasta escolhida, pelas mesmas
+// regras da busca). Uma pasta dentro de outra da lista fica de fora.
+func (es *EmptyScan) nowEmptyTops(sent []string, known map[string]bool) []string {
+	w := &emptyWalker{ctx: context.Background(), known: known, res: &EmptyScanResult{}}
+	var tops []string
+	for _, p := range sent {
+		top := ""
+		for d := filepath.Dir(p); IsWithin(es.root, d, false); d = filepath.Dir(d) {
+			fi, err := os.Lstat(d)
+			if err != nil || !fi.IsDir() || w.isContentDir(d, fi) {
+				break
+			}
+			if es.guard != nil && es.guard.checkForbidden(d) != nil {
+				break
+			}
+			if !stillEmpty(d, known) {
+				break
+			}
+			top = d
+		}
+		if top != "" {
+			tops = append(tops, top)
+		}
+	}
+	sort.Slice(tops, func(a, b int) bool { return len(tops[a]) < len(tops[b]) })
+	var out []string
+	for _, t := range tops {
+		dup := false
+		for _, o := range out {
+			if IsWithin(o, t, true) {
+				dup = true
+				break
+			}
+		}
+		if !dup {
+			out = append(out, t)
+		}
+	}
+	return out
+}
+
+// addNowEmpty põe na lista as pastas que ficaram vazias. Itens ainda não
+// enviados que estão dentro delas saem da lista: vão junto com a de cima.
+func (es *EmptyScan) addNowEmpty(sent []string, known map[string]bool) []EmptyDir {
+	tops := es.nowEmptyTops(sent, known)
+	if len(tops) == 0 {
+		return nil
+	}
+	var added []EmptyDir
+	es.mu.Lock()
+	defer es.mu.Unlock()
+	for _, t := range tops {
+		w := &emptyWalker{ctx: context.Background(), known: known, res: &EmptyScanResult{}}
+		empty, nested, newest := w.visit(t, 0, 0)
+		if !empty {
+			continue
+		}
+		kept := es.result.Items[:0]
+		for _, it := range es.result.Items {
+			if !it.Sent && IsWithin(t, it.Path, false) {
+				delete(es.byID, it.ID)
+				continue
+			}
+			kept = append(kept, it)
+		}
+		es.result.Items = kept
+		it := EmptyDir{ID: "v" + strconv.Itoa(len(es.result.Items)+len(added)+1) + "-" + newID(), Path: t, Nested: nested, Mod: newest, Selectable: true, NowEmpty: true}
+		if rel, err := filepath.Rel(es.root, t); err == nil {
+			it.Rel = rel
+		}
+		if fid, err := fileIdentity(t); err == nil {
+			it.fid = fid
+		}
+		es.result.Items = append(es.result.Items, it)
+		es.byID[it.ID] = &es.result.Items[len(es.result.Items)-1]
+		added = append(added, it)
+	}
+	// O append pode ter mudado o lugar dos itens na memória: refaz o índice.
+	for i := range es.result.Items {
+		es.byID[es.result.Items[i].ID] = &es.result.Items[i]
+	}
+	return added
 }

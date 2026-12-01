@@ -219,12 +219,14 @@ export const HELP: Record<ViewKey, HelpDoc> = {
       "Pesquise no caminho (Ctrl+F) se a lista for grande.",
       "Clique em “Selecionar as antigas” para marcar as que não mudam há 7 dias ou mais, ou marque uma por uma.",
       "Clique no botão de mandar para a Lixeira e confirme. O resumo mostra o que foi e o que ficou (com o motivo).",
+      "Se uma pasta de cima ficou sem nada dentro depois do envio, ela aparece na lista como “ficou vazia agora”, já marcada. Para mandá-la também, clique de novo no botão e confirme.",
     ],
     terms: [
       ["Pasta vazia", "Pasta sem nenhum arquivo dentro, em nenhum nível. Pode ter outras pastas, desde que todas também estejam vazias."],
       ["Subpastas vazias", "Quantas pastas vazias existem dentro do item. Elas vão junto para a Lixeira."],
       ["Alterada há pouco", "Mudou nos últimos 7 dias. Um programa pode estar usando; por isso fica fora de “Selecionar as antigas”."],
       ["Protegida", "Pasta que o Raio-X não deixa enviar (por exemplo, fora da pasta escolhida)."],
+      ["Ficou vazia agora", "Pasta que só tinha as pastas que você acabou de mandar para a Lixeira. A pasta escolhida nunca entra."],
       ["Lixeira", "O cartão mostra se esta unidade tem Lixeira. Sem Lixeira, nada é enviado."],
     ],
     safety: [
