@@ -1,5 +1,5 @@
-import { createContext, lazy, Suspense, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
-import { App as AntApp, Button, Flex, Layout, Menu, Segmented, Spin, Typography } from "antd";
+import { createContext, lazy, Suspense, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { App as AntApp, Button, ConfigProvider, Flex, Layout, Menu, Segmented, Spin, Typography } from "antd";
 import {
   AppstoreOutlined, BarChartOutlined, BranchesOutlined, ClearOutlined, CodeOutlined, CopyOutlined, FileExclamationOutlined, FolderOpenOutlined, HddOutlined, HistoryOutlined, HomeOutlined, InfoCircleOutlined, PartitionOutlined, RocketOutlined, SettingOutlined, ToolOutlined,
 } from "@ant-design/icons";
@@ -9,6 +9,7 @@ import { api, isMock, onEvent } from "./api";
 import { useUi, useViz, type ThemeMode } from "./lib/ui";
 import { errMsg } from "./lib/format";
 import { getPreload, markUpdateChecked, updateCheckDue } from "./lib/prefs";
+import { MENU_GAP, MENU_ITEM_MAX, menuItemHeight } from "./lib/menufit";
 import { HomeView } from "./views/HomeView";
 
 // As outras telas carregam só quando são abertas pela primeira vez: o app
@@ -171,6 +172,19 @@ export function Shell() {
     });
   }), [notification]);
 
+  // Os itens do menu encolhem para caber todos na janela, sem barra de rolagem.
+  const menuBox = useRef<HTMLDivElement>(null);
+  const [itemH, setItemH] = useState(MENU_ITEM_MAX);
+  useEffect(() => {
+    const el = menuBox.current;
+    if (!el) return;
+    const fit = () => setItemH(menuItemHeight(el.clientHeight, MENU.length));
+    const ro = new ResizeObserver(fit);
+    ro.observe(el);
+    fit();
+    return () => ro.disconnect();
+  }, []);
+
   const go = useCallback((v: ViewKey) => {
     setView(v);
     setVisited((s) => (s.has(v) ? s : new Set(s).add(v)));
@@ -237,9 +251,11 @@ export function Shell() {
               <div className="brand-sub">{isMock ? "Prévia com dados simulados" : "Espaço, programas e limpeza"}</div>
             </div>
           </div>
-          {/* Em janelas baixas só o menu rola; logo e Tema ficam no lugar. */}
-          <div style={{ flex: 1, minHeight: 0, overflowY: "auto", scrollbarWidth: "thin" }}>
-            <Menu mode="inline" selectedKeys={[view]} items={MENU} onClick={(e) => go(e.key as ViewKey)} style={{ borderInlineEnd: 0, background: "transparent" }} />
+          {/* Logo e Tema ficam no lugar; o menu se ajusta à altura que sobra e só rola em janelas muito baixas. */}
+          <div ref={menuBox} style={{ flex: 1, minHeight: 0, overflowY: "auto", scrollbarWidth: "thin" }}>
+            <ConfigProvider theme={{ components: { Menu: { itemHeight: itemH, itemMarginBlock: MENU_GAP } } }}>
+              <Menu mode="inline" inlineIndent={18} selectedKeys={[view]} items={MENU} onClick={(e) => go(e.key as ViewKey)} style={{ borderInlineEnd: 0, background: "transparent" }} />
+            </ConfigProvider>
           </div>
           <div className="sider-foot">
             <div className="theme-label">Tema</div>
