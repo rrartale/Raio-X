@@ -1,3 +1,6 @@
+/* Escolha entre barras e mapa, no topo do quadro das pastas. */
+.scan-mode { margin-bottom: 20px; }
+
 /* Mapa visual do disco. As cores vêm da paleta dos gráficos (--tm-dir,
    --tm-files, --tm-other); o texto usa sempre a tinta normal da tela. */
 .tm { position: relative; width: 100%; overflow: hidden; border-radius: 8px; user-select: none; }

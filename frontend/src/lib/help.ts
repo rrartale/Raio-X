@@ -63,7 +63,7 @@ export const HELP: Record<ViewKey, HelpDoc> = {
       "Comece a análise pela tela Unidades (botão “Analisar” de uma unidade) ou digitando o caminho de uma pasta.",
       "Enquanto lê, a tela mostra a pasta atual, quantos arquivos já foram vistos e o volume encontrado. Pode clicar em “Cancelar análise”: o que já foi lido aparece marcado como parcial.",
       "No gráfico das 10 maiores pastas, clique numa barra para entrar na pasta e ver as maiores dentro dela. Use o caminho no topo para voltar.",
-      "Prefere ver tudo de uma vez? Troque “Barras” por “Mapa”, no canto do quadro: cada bloco é uma pasta e, quanto maior o bloco, mais espaço ela ocupa. Passe o mouse para ver o tamanho e clique para entrar na pasta.",
+      "Prefere ver tudo de uma vez? Em “Ver as pastas em”, logo acima do gráfico, troque “Barras” por “Mapa”: cada bloco é uma pasta e, quanto maior o bloco, mais espaço ela ocupa. Passe o mouse para ver o tamanho e clique para entrar na pasta.",
       "Na tabela dos maiores arquivos, pesquise pelo nome (Ctrl+F), filtre por extensão e ordene por tamanho ou data.",
       "Achou algo grande? Os botões ao lado do nome copiam o caminho ou abrem o local no Explorador, para você decidir o que fazer com o arquivo.",
       "Para ler tudo de novo depois de mudar algo, clique em “Analisar novamente” (ou F5).",

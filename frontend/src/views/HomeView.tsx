@@ -6,7 +6,7 @@ import { PageHeader, useNav, VIEW_KEYS, type ViewKey } from "../Shell";
 
 const FEATURES: { key: ViewKey; icon: React.ReactNode; title: string; text: string; color: string }[] = [
   { key: "drives", icon: <HddOutlined />, title: "Unidades", text: "Espaço de cada HD e SSD, com tipo e saúde do uso.", color: "#2a78d6" },
-  { key: "scan", icon: <BarChartOutlined />, title: "Análise de espaço", text: "Pastas, categorias e os maiores arquivos, em segundos.", color: "#7c5cd6" },
+  { key: "scan", icon: <BarChartOutlined />, title: "Análise de espaço", text: "Maiores pastas e arquivos, em barras ou num mapa do disco.", color: "#7c5cd6" },
   { key: "apps", icon: <AppstoreOutlined />, title: "Programas instalados", text: "Datas, tamanhos, desinstalação e limpeza de sobras.", color: "#d4669a" },
   { key: "startup", icon: <RocketOutlined />, title: "Inicialização", text: "O que abre com o Windows, com desativar e desfazer.", color: "#e0603a" },
   { key: "system", icon: <ClearOutlined />, title: "Limpeza do sistema", text: "A Limpeza de Disco do Windows, explicada e medida.", color: "#d98a1e" },

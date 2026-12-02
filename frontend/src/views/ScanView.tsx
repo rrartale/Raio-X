@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Alert, Breadcrumb, Button, Card, Col, Collapse, Flex, Input, Progress, Row, Segmented, Select, Spin, Tag, Typography } from "antd";
-import { ArrowDownOutlined, ArrowUpOutlined, FolderOutlined, HistoryOutlined, InfoCircleOutlined, LockOutlined, ReloadOutlined, SearchOutlined, StopOutlined } from "@ant-design/icons";
+import { ArrowDownOutlined, ArrowUpOutlined, BarChartOutlined, FolderOutlined, HistoryOutlined, InfoCircleOutlined, LayoutOutlined, LockOutlined, ReloadOutlined, SearchOutlined, StopOutlined } from "@ant-design/icons";
 import type { ColDef, GridApi } from "ag-grid-community";
 import { api, onEvent, type FileEntry, type GrowthItem, type Level, type ScanGrowth, type ScanProgress, type ScanSummary, type TreeNode } from "../api";
 import { PageHeader, useNav } from "../Shell";
@@ -216,13 +216,15 @@ export function ScanView({ active }: { active: boolean }) {
         <Breadcrumb style={{ padding: "12px 0", fontWeight: 500 }} items={(level.breadcrumbs || []).map((c, i, a) => ({
           title: i === a.length - 1 ? <b>{c.name}</b> : <a onClick={() => openLevel(c.path)}>{c.name}</a>,
         }))} />
-      } extra={
-        <Flex gap={12} align="center">
-          <Segmented<ScanViewMode> size="small" value={mode} onChange={(m) => { setMode(m); setScanView(m); }}
-            options={[{ value: "bars", label: "Barras" }, { value: "map", label: "Mapa" }]} />
-          <PathActions path={level.path} />
+      } extra={<PathActions path={level.path} />}>
+        <Flex align="center" gap={12} wrap className="scan-mode">
+          <Typography.Text strong>Ver as pastas em:</Typography.Text>
+          <Segmented<ScanViewMode> size="large" value={mode} onChange={(m) => { setMode(m); setScanView(m); }}
+            options={[{ value: "bars", label: "Barras", icon: <BarChartOutlined /> }, { value: "map", label: "Mapa", icon: <LayoutOutlined /> }]} />
+          <Typography.Text type="secondary" style={{ fontSize: 13 }}>
+            {mode === "map" ? "Barras mostra as 10 maiores pastas e o espaço por tipo de arquivo." : "Mapa mostra todas as pastas de uma vez, em blocos do tamanho do espaço que ocupam."}
+          </Typography.Text>
         </Flex>
-      }>
         {mode === "map" ? (
           <>
             <Typography.Title level={5} style={{ marginTop: 0 }}>Mapa do espaço ocupado nesta pasta</Typography.Title>
