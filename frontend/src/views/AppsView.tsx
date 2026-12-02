@@ -11,7 +11,8 @@ import { appsToCSV, appsToHTML } from "../lib/exportApps";
 import { PageHeader } from "../Shell";
 import { EmptyState, Kpis, PathActions, Section } from "../components/common";
 import { ColumnPicker, Grid } from "../components/Grid";
-import { MonthColumns, type MonthDatum } from "../components/Charts";
+import { MonthList } from "../components/MonthList";
+import { appsByMonth } from "../lib/months";
 import { errMsg, fmtBytes, fmtDate, fmtDuration, nf, norm, plural, relDays } from "../lib/format";
 import { useBusy, useUi } from "../lib/ui";
 
@@ -135,22 +136,13 @@ export function AppsView({ active }: { active: boolean }) {
     return visible.filter((x) => (kind === "all" || x.kind === kind) && (!nq || norm(x.name + " " + x.publisher + " " + x.version).includes(nq)) && (!since || lastChange(x) >= since));
   }, [visible, q, kind, period]);
 
-  const months = useMemo<MonthDatum[]>(() => {
-    const now = new Date();
-    const out: MonthDatum[] = [];
-    const idx = new Map<string, MonthDatum>();
-    for (let i = 11; i >= 0; i--) {
-      const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
-      const key = d.getFullYear() + "-" + d.getMonth();
-      const m = { month: d.toLocaleDateString("pt-BR", { month: "short", year: "2-digit" }).replace(". de ", "/").replace(" de ", "/"), installed: 0, updated: 0 };
-      idx.set(key, m); out.push(m);
-    }
-    const bump = (ms: number, f: "installed" | "updated") => { if (!ms) return; const d = new Date(ms); const m = idx.get(d.getFullYear() + "-" + d.getMonth()); if (m) m[f]++; };
-    // Nos apps da Store o Windows só informa a data da versão atual (quase sempre
-    // uma atualização automática), então ela conta como atualização.
-    visible.forEach((x) => { if (x.kind === "store") bump(x.installed, "updated"); else { bump(x.installed, "installed"); bump(x.updated, "updated"); } });
-    return out;
-  }, [visible]);
+  const months = useMemo(() => appsByMonth(visible), [visible]);
+  // clicar num nome da lista por mês acha o programa na tabela
+  const listTop = useRef<HTMLDivElement>(null);
+  const findApp = useCallback((name: string) => {
+    setQ(name); setKind("all"); setPeriod("");
+    listTop.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, []);
 
   // Ponto de restauração antes de desinstalar. Devolve false se o usuário preferir parar.
   const restorePoint = useCallback(async (name: string) => {
@@ -605,6 +597,7 @@ export function AppsView({ active }: { active: boolean }) {
         </Typography.Paragraph>
       </Modal>
 
+      <div ref={listTop} />
       <Section title="Programas e apps instalados" sub="Somente leitura. A lista vem do registro do Windows (a mesma de Configurações › Aplicativos) e do gerenciador de pacotes da Microsoft Store.">
         <Flex gap={8} wrap align="center" style={{ marginBottom: 12 }}>
           <Input data-hotkey="search" prefix={<SearchOutlined />} placeholder="Pesquisar por nome, editor ou versão" allowClear value={q} onChange={(e) => setQ(e.target.value)} style={{ width: 300 }} />
@@ -627,8 +620,8 @@ export function AppsView({ active }: { active: boolean }) {
         </Typography.Paragraph>
       </Section>
 
-      <Section title="Instalações e atualizações por mês" sub="Últimos 12 meses, pela data de instalação e pela última atualização registrada. Nos apps da Store, o Windows só informa a data da versão atual, que conta como atualização.">
-        <MonthColumns data={months} />
+      <Section title="O que entrou e o que foi atualizado, mês a mês" sub="Últimos 12 meses, pela data de instalação e pela última atualização registrada. Clique num nome para achá-lo na lista acima. Nos apps da Store, o Windows só informa a data da versão atual, que conta como atualização.">
+        <MonthList months={months} onPick={findApp} />
       </Section>
       {busy.node}
     </>

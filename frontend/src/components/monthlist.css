@@ -1,0 +1,14 @@
+/* Lista "o que entrou e o que foi atualizado", mês a mês. */
+.ml { display: flex; flex-direction: column; }
+.ml-row { display: flex; gap: 16px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.ml-row:last-child { border-bottom: 0; }
+.ml-month { flex: 0 0 64px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.ml-body { flex: 1 1 auto; min-width: 0; }
+.ml-count { font-variant-numeric: tabular-nums; }
+.ml-new { font-weight: 600; }
+.ml-toggle { margin-left: 12px; font-size: 12px; }
+.ml-names { margin-top: 3px; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
+.ml-kind { color: var(--faint); }
+.ml-rest { white-space: nowrap; }
+.ml-empty { color: var(--faint); }
+.ml-empty .ml-month { font-weight: 400; }
