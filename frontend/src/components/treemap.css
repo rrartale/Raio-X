@@ -1,0 +1,39 @@
+/* Mapa visual do disco. As cores vêm da paleta dos gráficos (--tm-dir,
+   --tm-files, --tm-other); o texto usa sempre a tinta normal da tela. */
+.tm { position: relative; width: 100%; overflow: hidden; border-radius: 8px; user-select: none; }
+.tm-box { position: absolute; box-sizing: border-box; overflow: hidden; border-radius: 4px; border: 1px solid transparent; --c: var(--tm-dir); }
+.tm-box.tm-files { --c: var(--tm-files); }
+.tm-box.tm-other { --c: var(--tm-other); }
+
+/* pasta aberta: só a moldura e a faixa do nome; os blocos de dentro vão por cima */
+.tm-open { background: color-mix(in srgb, var(--c) 9%, transparent); border-color: color-mix(in srgb, var(--c) 38%, transparent); }
+.tm-leaf { background: color-mix(in srgb, var(--c) 30%, transparent); border-color: color-mix(in srgb, var(--c) 62%, transparent); }
+.tm-leaf.tm-other { background: color-mix(in srgb, var(--c) 34%, transparent); }
+.tm-denied { background-image: repeating-linear-gradient(135deg, transparent 0 6px, color-mix(in srgb, var(--c) 30%, transparent) 6px 8px); }
+
+.tm-click { cursor: pointer; }
+.tm-leaf.tm-click:hover { background-color: color-mix(in srgb, var(--c) 48%, transparent); border-color: var(--c); }
+.tm-open.tm-click:hover { background-color: color-mix(in srgb, var(--c) 18%, transparent); border-color: var(--c); }
+.tm-box:focus-visible { outline: 2px solid var(--tm-dir); outline-offset: 1px; z-index: 2; }
+
+.tm-head { display: flex; gap: 8px; align-items: baseline; height: 18px; padding: 0 5px; line-height: 18px; font-size: 12px; white-space: nowrap; }
+.tm-head .tm-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
+.tm-head .tm-size { flex: none; color: var(--muted); font-size: 11px; }
+.tm-label { padding: 3px 5px; font-size: 12px; line-height: 15px; }
+.tm-label .tm-name { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tm-label .tm-size { color: var(--muted); font-size: 11px; white-space: nowrap; overflow: hidden; }
+
+.tm-tip { position: absolute; z-index: 5; max-width: 380px; pointer-events: none; padding: 10px 12px; border-radius: 8px;
+  background: var(--bar-bg); border: 1px solid var(--line); box-shadow: 0 6px 20px rgba(0, 0, 0, 0.18); backdrop-filter: blur(6px); font-size: 12px; }
+.tm-tip-value { font-size: 16px; font-weight: 700; line-height: 20px; }
+.tm-tip-name { font-weight: 600; overflow-wrap: anywhere; }
+.tm-tip-path { color: var(--muted); font-size: 11px; margin-top: 2px; }
+.tm-tip-sub { color: var(--muted); margin-top: 4px; }
+.tm-tip-hint { margin-top: 6px; color: var(--faint); }
+
+.tm-legend { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-top: 10px; font-size: 12px; color: var(--muted); }
+.tm-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.tm-key { display: inline-block; width: 12px; height: 12px; border-radius: 3px; --c: var(--tm-dir);
+  background: color-mix(in srgb, var(--c) 30%, transparent); border: 1px solid color-mix(in srgb, var(--c) 62%, transparent); }
+.tm-key.tm-files { --c: var(--tm-files); }
+.tm-key.tm-other { --c: var(--tm-other); }

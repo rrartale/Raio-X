@@ -1390,6 +1390,33 @@ export interface TrashedItem {
 }
 
 /**
+ * TreeNode é um bloco do mapa visual da análise: uma pasta, os arquivos
+ * soltos de uma pasta ou os itens pequenos demais para ter bloco próprio.
+ */
+export interface TreeNode {
+    "name": string;
+
+    /**
+     * pasta do bloco; nos agrupados, a pasta que os contém
+     */
+    "path": string;
+    "size": number;
+    "files": number;
+
+    /**
+     * dir | files | other
+     */
+    "kind": string;
+
+    /**
+     * other: quantas pastas foram agrupadas
+     */
+    "count": number;
+    "denied": boolean;
+    "children": TreeNode[] | null;
+}
+
+/**
  * UndoOutcome descreve o resultado de devolver um arquivo.
  */
 export interface UndoOutcome {

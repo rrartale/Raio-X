@@ -270,6 +270,15 @@ func (a *App) GetLevel(id, path string) (core.Level, error) {
 	return s.Level(path)
 }
 
+// GetTreemap devolve a pasta exibida em forma de árvore, para o mapa visual.
+func (a *App) GetTreemap(id, path string) (core.TreeNode, error) {
+	s, err := a.scan(id)
+	if err != nil {
+		return core.TreeNode{}, err
+	}
+	return s.Treemap(path)
+}
+
 // GetTopFiles devolve os maiores arquivos dentro da pasta exibida.
 func (a *App) GetTopFiles(id, path string) ([]core.FileEntry, error) {
 	s, err := a.scan(id)

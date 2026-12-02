@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { getPreload, getUpdateCheck, markUpdateChecked, setPreload, setUpdateCheck, updateCheckDue } from "./prefs";
+import { getPreload, getScanView, getUpdateCheck, markUpdateChecked, setPreload, setScanView, setUpdateCheck, updateCheckDue } from "./prefs";
 
 beforeEach(() => {
   const m = new Map<string, string>();
@@ -34,5 +34,17 @@ describe("versão nova", () => {
     expect(updateCheckDue(1000 * H)).toBe(false);
     setUpdateCheck(true);
     expect(updateCheckDue(1000 * H)).toBe(true);
+  });
+});
+
+describe("visão da Análise de espaço", () => {
+  it("começa em barras e lembra o mapa", () => {
+    expect(getScanView()).toBe("bars");
+    setScanView("map"); expect(getScanView()).toBe("map");
+    setScanView("bars"); expect(getScanView()).toBe("bars");
+  });
+  it("valor desconhecido volta para barras", () => {
+    localStorage.setItem("raiox.scan.view", "outra-coisa");
+    expect(getScanView()).toBe("bars");
   });
 });

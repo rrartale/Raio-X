@@ -320,6 +320,13 @@ export function GetTopFiles(id: string, path: string): $CancellablePromise<core$
 }
 
 /**
+ * GetTreemap devolve a pasta exibida em forma de árvore, para o mapa visual.
+ */
+export function GetTreemap(id: string, path: string): $CancellablePromise<core$0.TreeNode> {
+    return $Call.ByID(2419474627, id, path);
+}
+
+/**
  * ListInstalledApps lista programas (registro) e apps da Microsoft Store.
  */
 export function ListInstalledApps(): $CancellablePromise<core$0.AppsResult> {

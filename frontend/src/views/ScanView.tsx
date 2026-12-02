@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Alert, Breadcrumb, Button, Card, Col, Collapse, Flex, Input, Progress, Row, Select, Tag, Typography } from "antd";
+import { Alert, Breadcrumb, Button, Card, Col, Collapse, Flex, Input, Progress, Row, Segmented, Select, Spin, Tag, Typography } from "antd";
 import { ArrowDownOutlined, ArrowUpOutlined, FolderOutlined, HistoryOutlined, InfoCircleOutlined, LockOutlined, ReloadOutlined, SearchOutlined, StopOutlined } from "@ant-design/icons";
 import type { ColDef, GridApi } from "ag-grid-community";
-import { api, onEvent, type FileEntry, type GrowthItem, type Level, type ScanGrowth, type ScanProgress, type ScanSummary } from "../api";
+import { api, onEvent, type FileEntry, type GrowthItem, type Level, type ScanGrowth, type ScanProgress, type ScanSummary, type TreeNode } from "../api";
 import { PageHeader, useNav } from "../Shell";
 import { EmptyState, Kpis, PathActions, PathPicker, Section } from "../components/common";
 import { ColumnPicker, Grid } from "../components/Grid";
 import { SizeBars, type BarDatum } from "../components/Charts";
+import { Treemap } from "../components/Treemap";
+import { getScanView, setScanView, type ScanViewMode } from "../lib/prefs";
 import { errMsg, fmtBytes, fmtDate, fmtDuration, fmtPct, nf, norm, pct, plural } from "../lib/format";
 import { useUi } from "../lib/ui";
 
@@ -45,6 +47,8 @@ export function ScanView({ active }: { active: boolean }) {
   const [files, setFiles] = useState<FileEntry[]>([]);
   const [q, setQ] = useState("");
   const [ext, setExt] = useState<string | null>(null);
+  const [mode, setMode] = useState<ScanViewMode>(getScanView);
+  const [tree, setTree] = useState<TreeNode | null>(null);
   const idRef = useRef<string | null>(null);
   const filesApi = useRef<GridApi<FileEntry> | null>(null);
 
@@ -64,7 +68,7 @@ export function ScanView({ active }: { active: boolean }) {
   useEffect(() => {
     if (!scanReq) return;
     idRef.current = scanReq.id;
-    setRunning(true); setProgress(null); setSummary(null); setGrowth(null); setLevel(null); setFiles([]); setQ(""); setExt(null);
+    setRunning(true); setProgress(null); setSummary(null); setGrowth(null); setLevel(null); setTree(null); setFiles([]); setQ(""); setExt(null);
   }, [scanReq]);
 
   useEffect(() => {
@@ -79,6 +83,17 @@ export function ScanView({ active }: { active: boolean }) {
     });
     return () => { offP(); offD(); };
   }, [openLevel, toast]);
+
+  // o mapa é pedido só quando está à mostra, a cada pasta aberta
+  const levelPath = level?.path;
+  useEffect(() => {
+    const id = idRef.current;
+    if (mode !== "map" || !levelPath || !id) return;
+    let stale = false;
+    setTree(null);
+    api.GetTreemap(id, levelPath).then((t) => { if (!stale) setTree(t); }).catch((e) => { if (!stale) toast(errMsg(e), "error"); });
+    return () => { stale = true; };
+  }, [mode, levelPath, toast]);
 
   const extOptions = useMemo(() => {
     const m = new Map<string, number>();
@@ -201,7 +216,24 @@ export function ScanView({ active }: { active: boolean }) {
         <Breadcrumb style={{ padding: "12px 0", fontWeight: 500 }} items={(level.breadcrumbs || []).map((c, i, a) => ({
           title: i === a.length - 1 ? <b>{c.name}</b> : <a onClick={() => openLevel(c.path)}>{c.name}</a>,
         }))} />
-      } extra={<PathActions path={level.path} />}>
+      } extra={
+        <Flex gap={12} align="center">
+          <Segmented<ScanViewMode> size="small" value={mode} onChange={(m) => { setMode(m); setScanView(m); }}
+            options={[{ value: "bars", label: "Barras" }, { value: "map", label: "Mapa" }]} />
+          <PathActions path={level.path} />
+        </Flex>
+      }>
+        {mode === "map" ? (
+          <>
+            <Typography.Title level={5} style={{ marginTop: 0 }}>Mapa do espaço ocupado nesta pasta</Typography.Title>
+            {!tree ? <Flex justify="center" align="center" style={{ height: 520 }}><Spin /></Flex>
+              : !(tree.children || []).length ? <EmptyState text="Esta pasta não tem subpastas." icon={<FolderOutlined style={{ fontSize: 40, opacity: 0.4 }} />} />
+              : <Treemap root={tree} onOpen={openLevel} />}
+            <div className="chart-click-hint" style={{ marginTop: 8 }}>
+              Cada bloco é uma pasta e, quanto maior o bloco, mais espaço ela ocupa. Pastas grandes aparecem abertas, com as de dentro. Clique numa pasta para entrar nela; use o caminho acima para voltar.
+            </div>
+          </>
+        ) : (
         <Row gutter={[32, 24]}>
           <Col xs={24} xl={12}>
             <Typography.Title level={5} style={{ marginTop: 0 }}>As 10 pastas que mais ocupam espaço aqui</Typography.Title>
@@ -221,6 +253,7 @@ export function ScanView({ active }: { active: boolean }) {
             {catBars.length ? <SizeBars data={catBars} /> : <EmptyState text="Nenhum arquivo encontrado." />}
           </Col>
         </Row>
+        )}
       </Card>
 
       <Section title="Maiores arquivos" sub={<>Os {nf.format(files.length)} maiores arquivos dentro de <span className="mono">{level.path}</span> (a análise guarda os 5.000 maiores).</>}>

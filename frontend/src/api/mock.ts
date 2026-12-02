@@ -828,3 +828,45 @@ export async function TrashDuplicateFiles(_id: string, ids: string[]): Promise<T
   repoBin = { ...repoBin, items: repoBin.items + sent.length, used: repoBin.used + freed };
   return { opId: nid(), sent, preserved, freed, bin: { ...repoBin }, groups: structuredClone(groups) };
 }
+
+// ---------- Mapa visual ----------
+export async function GetTreemap(id: string, path: string): Promise<T.TreeNode> {
+  await wait(250);
+  const lv = await GetLevel(id, path);
+  const base = path.replace(/\\$/, "");
+  const min = lv.size / 1500;
+  const SUB = ["Dados", "Cache", "Instalados", "Antigos", "Backups", "Logs", "Modelos"];
+  const build = (name: string, p: string, size: number, depth: number, seed: number): T.TreeNode => {
+    const node: T.TreeNode = { name, path: p, size: Math.round(size), files: Math.max(1, Math.round(size / (4 * MB))), kind: "dir", count: 0, denied: false, children: null };
+    if (depth === 0 || size < min * 4) return node;
+    const own = size * (0.04 + (seed % 5) * 0.03);
+    let left = size - own;
+    const kids: T.TreeNode[] = [];
+    let small = 0, count = 0;
+    SUB.slice(0, 3 + (seed % 5)).forEach((s, i, a) => {
+      const part = i === a.length - 1 ? left : left * (0.38 + ((seed + i) % 4) * 0.08);
+      left -= part;
+      if (part >= min) kids.push(build(s, p + "\\" + s, part, depth - 1, seed * 7 + i + 1));
+      else { small += part; count++; }
+    });
+    if (own >= min) kids.push({ name: "Arquivos soltos", path: p, size: Math.round(own), files: 12 + seed % 40, kind: "files", count: 0, denied: false, children: null });
+    else small += own;
+    if (small > 0) kids.push({ name: "Itens pequenos", path: p, size: Math.round(small), files: 30, kind: "other", count, denied: false, children: null });
+    node.children = kids.sort((a, b) => b.size - a.size);
+    node.size = kids.reduce((s, k) => s + k.size, 0);
+    return node;
+  };
+  const kids: T.TreeNode[] = [];
+  let small = 0, count = 0;
+  (lv.children || []).forEach((c, i) => {
+    if (c.size < min) { small += c.size; count++; return; }
+    const n = c.hasSub ? build(c.name, c.path, c.size, 2, i + 3) : { name: c.name, path: c.path, size: c.size, files: c.files, kind: "dir", count: 0, denied: false, children: null };
+    n.denied = c.denied;
+    if (c.denied) n.children = null;
+    kids.push(n);
+  });
+  kids.push({ name: "Arquivos soltos", path: base, size: lv.ownSize, files: lv.ownFiles, kind: "files", count: 0, denied: false, children: null });
+  if (small > 0) kids.push({ name: "Itens pequenos", path: base, size: Math.round(small), files: 40, kind: "other", count, denied: false, children: null });
+  kids.sort((a, b) => b.size - a.size);
+  return { name: path, path, size: kids.reduce((s, k) => s + k.size, 0), files: lv.files, kind: "dir", count: 0, denied: false, children: kids };
+}

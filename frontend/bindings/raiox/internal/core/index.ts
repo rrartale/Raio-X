@@ -76,6 +76,7 @@ export type {
     SystemInfo,
     TrashOutcome,
     TrashedItem,
+    TreeNode,
     UndoOutcome,
     UndoResult,
     UninstallRecord,

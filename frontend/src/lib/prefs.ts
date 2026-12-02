@@ -36,3 +36,15 @@ export function updateCheckDue(now = Date.now()): boolean {
 export function markUpdateChecked(now = Date.now()) {
   try { localStorage.setItem(UPDATES_AT_KEY, String(now)); } catch { /* sem armazenamento */ }
 }
+
+const SCAN_VIEW_KEY = "raiox.scan.view";
+export type ScanViewMode = "bars" | "map";
+
+/** Como a Análise de espaço mostra as pastas: barras (padrão) ou mapa. */
+export function getScanView(): ScanViewMode {
+  try { return localStorage.getItem(SCAN_VIEW_KEY) === "map" ? "map" : "bars"; } catch { return "bars"; }
+}
+
+export function setScanView(m: ScanViewMode) {
+  try { localStorage.setItem(SCAN_VIEW_KEY, m); } catch { /* fica o padrão */ }
+}
