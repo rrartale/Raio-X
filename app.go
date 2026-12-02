@@ -73,6 +73,10 @@ func (a *App) ServiceStartup(ctx context.Context, _ application.ServiceOptions) 
 		a.initErr = "Não foi possível criar a pasta de registros (" + err.Error() + "). Operações de mover e Lixeira ficam bloqueadas."
 	}
 	a.journal = j
+	if j != nil {
+		// a ação já foi feita; a interface avisa que ela não ficou no Histórico
+		j.OnWriteError(func(_ string, err error) { emit("journal:error", err.Error()) })
+	}
 	return nil
 }
 

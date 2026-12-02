@@ -2,7 +2,6 @@ package core
 
 import (
 	"context"
-	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -460,13 +459,19 @@ func powershellExe() string {
 func listStoreApps(ctx context.Context) ([]InstalledApp, error) {
 	ctx, cancel := context.WithTimeout(ctx, 45*time.Second)
 	defer cancel()
-	// o script vai codificado (UTF-16LE em base64), sem arquivo temporário
-	enc := windows.StringToUTF16(appxScript)
-	b := make([]byte, 0, len(enc)*2)
-	for _, c := range enc[:len(enc)-1] {
-		b = append(b, byte(c), byte(c>>8))
+	// o script vai num arquivo temporário, como na Inicialização: comando
+	// codificado em base64 é tratado como suspeito por antivírus
+	dir, err := os.MkdirTemp("", "raiox-")
+	if err != nil {
+		return nil, err
 	}
-	cmd := exec.CommandContext(ctx, powershellExe(), "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-EncodedCommand", base64.StdEncoding.EncodeToString(b))
+	defer os.RemoveAll(dir)
+	file := filepath.Join(dir, "apps-da-loja.ps1")
+	script := append([]byte{0xEF, 0xBB, 0xBF}, strings.ReplaceAll(appxScript, "\n", "\r\n")...)
+	if err := os.WriteFile(file, script, 0o600); err != nil {
+		return nil, err
+	}
+	cmd := exec.CommandContext(ctx, powershellExe(), "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", file)
 	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: windows.CREATE_NO_WINDOW}
 	out, err := cmd.Output()
 	if err != nil {

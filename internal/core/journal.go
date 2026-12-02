@@ -17,8 +17,9 @@ import (
 // operação), gravados e sincronizados após cada passo. Assim o "Desfazer"
 // funciona mesmo depois de fechar e reabrir o aplicativo.
 type Journal struct {
-	dir string
-	mu  sync.Mutex
+	dir    string
+	mu     sync.Mutex
+	onFail func(opID string, err error)
 }
 
 // OpHeader descreve uma operação.
@@ -61,12 +62,23 @@ func NewJournal(dir string) (*Journal, error) {
 // Dir devolve a pasta dos registros.
 func (j *Journal) Dir() string { return j.dir }
 
+// OnWriteError define quem é avisado quando um passo já feito não pôde ser
+// gravado (disco cheio, pasta bloqueada). Quem faz a ação segue em frente:
+// o item já foi para a Lixeira ou mudou de lugar; só o "Desfazer" pelo
+// aplicativo fica sem ele. O aviso sai uma vez por operação.
+func (j *Journal) OnWriteError(fn func(opID string, err error)) {
+	j.mu.Lock()
+	j.onFail = fn
+	j.mu.Unlock()
+}
+
 // OpWriter grava os passos de uma operação em andamento.
 type OpWriter struct {
-	j   *Journal
-	ID  string
-	f   *os.File
-	seq int
+	j      *Journal
+	ID     string
+	f      *os.File
+	seq    int
+	failed bool
 }
 
 // Begin inicia o registro de uma operação.
@@ -104,7 +116,17 @@ func (w *OpWriter) Append(e OpEntry) error {
 	w.seq++
 	e.Seq = w.seq
 	e.At = time.Now().UnixMilli()
-	return w.write(journalLine{Entry: &e})
+	err := w.write(journalLine{Entry: &e})
+	if err != nil && !w.failed {
+		w.failed = true
+		w.j.mu.Lock()
+		fn := w.j.onFail
+		w.j.mu.Unlock()
+		if fn != nil {
+			fn(w.ID, err)
+		}
+	}
+	return err
 }
 
 // Close encerra o registro.

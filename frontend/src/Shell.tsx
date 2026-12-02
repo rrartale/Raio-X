@@ -5,7 +5,7 @@ import {
 } from "@ant-design/icons";
 import { HelpButton } from "./components/HelpDrawer";
 import { ErrorBoundary } from "./components/ErrorBoundary";
-import { api, isMock } from "./api";
+import { api, isMock, onEvent } from "./api";
 import { useUi, useViz, type ThemeMode } from "./lib/ui";
 import { errMsg } from "./lib/format";
 import { getPreload, markUpdateChecked, updateCheckDue } from "./lib/prefs";
@@ -160,6 +160,16 @@ export function Shell() {
     }, 6000);
     return () => clearTimeout(t);
   }, [notification]);
+
+  // O Histórico não gravou um passo já feito: avisa, porque esse passo não
+  // poderá ser desfeito pelo aplicativo (o item continua na Lixeira).
+  useEffect(() => onEvent<string>("journal:error", (why) => {
+    notification.warning({
+      key: "journal", duration: 0, placement: "bottomRight",
+      title: "Parte desta ação não ficou no Histórico",
+      description: `A ação foi feita, mas o Raio-X não conseguiu anotar todos os itens, então eles não poderão ser desfeitos pela tela Histórico. O que foi apagado continua na Lixeira do Windows e pode ser restaurado por lá. Motivo: ${why}`,
+    });
+  }), [notification]);
 
   const go = useCallback((v: ViewKey) => {
     setView(v);
