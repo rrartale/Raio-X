@@ -107,3 +107,36 @@ O script só mexe na pasta que ele mesmo criou (ela leva um arquivo-marcador) e 
 `npm --prefix frontend run mock` abre a interface em `http://localhost:9246` com um backend simulado (`frontend/src/api/mock.ts`). Nenhum arquivo, programa ou chave do registro é lido ou alterado nesse modo.
 
 O histórico do “Desfazer” e as configurações ficam em `%APPDATA%\RaioXDoDisco`.
+## Versão Tauri (Rust) — em migração
+
+Migração do Wails/Go para [Tauri 2](https://v2.tauri.app) com backend em Rust, feita tela por tela. A interface React é a mesma: o adaptador `frontend/src/api/tauri.ts` chama os comandos Rust nas telas já migradas e usa os dados simulados (`mock.ts`) no resto.
+
+| Tela | Situação |
+|---|---|
+| Unidades | **Migrada**: `GetDrives` → `get_drives`, `OpenFolder` → `open_folder` |
+| Demais telas | Ainda com dados simulados |
+
+```
+frontend/src-tauri/            app Tauri (janela e comandos em src/lib.rs)
+frontend/src-tauri/core/       crate raiox-core: lógica sem Tauri, equivalente a internal/core
+  src/drives/mod.rs            modelo Drive (mesmo JSON do Go) e regras, com testes
+  src/drives/windows.rs        GetLogicalDrives, GetVolumeInformationW, GetDiskFreeSpaceExW, IOCTL_STORAGE_QUERY_PROPERTY
+  src/drives/unix.rs           leitura em Linux/macOS, só para desenvolver e testar fora do Windows
+```
+
+Pré-requisitos: [Rust](https://rustup.rs) e os da interface (Node.js 22+, WebView2). Na pasta `frontend`:
+
+```powershell
+npm install
+npm run tauri dev       # abre a janela com recarga automática (interface e Rust)
+npm run tauri build     # gera src-tauri\target\release\raiox-tauri.exe
+```
+
+Testes e verificação do Rust (na pasta `frontend\src-tauri`):
+
+```powershell
+cargo test -p raiox-core
+cargo clippy --workspace -- -D warnings
+```
+
+Fora do Windows, `cargo clippy --target x86_64-pc-windows-msvc --workspace` confere o código específico do Windows sem precisar compilá-lo.

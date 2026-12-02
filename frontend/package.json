@@ -9,11 +9,15 @@
     "build": "tsc && vite build --mode production",
     "build:mock": "tsc && vite build --mode mock --outDir ../tools/ui-mock/dist",
     "preview": "vite preview",
-    "test": "vitest run"
+    "test": "vitest run",
+    "tauri": "tauri",
+    "tauri:web": "vite --mode tauri --port 9247 --strictPort",
+    "build:tauri": "tsc && vite build --mode tauri --outDir dist-tauri --emptyOutDir"
   },
   "dependencies": {
     "@ag-grid-community/locale": "^36.3.0",
     "@ant-design/icons": "6.3.4",
+    "@tauri-apps/api": "2.13.0",
     "@wailsio/runtime": "3.1.0",
     "ag-charts-community": "14.3.0",
     "ag-charts-react": "14.3.0",
@@ -25,6 +29,7 @@
     "react-dom": "19.3.1"
   },
   "devDependencies": {
+    "@tauri-apps/cli": "2.13.0",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
     "@vitejs/plugin-react": "^6.0.0",

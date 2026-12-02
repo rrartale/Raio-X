@@ -32,7 +32,11 @@ function gzipAssets(): Plugin {
 }
 
 // "mock" troca o backend do Wails por dados simulados, para ver a interface no
-// navegador sem o aplicativo (npm run mock). Os builds normais usam o backend real.
+// navegador sem o aplicativo (npm run mock). "tauri" usa o backend em Rust
+// (src-tauri) nas telas já migradas e os dados simulados no resto. Os builds
+// normais usam o backend Go.
+const BACKENDS: Record<string, string> = { mock: "./src/api/mock.ts", tauri: "./src/api/tauri.ts" };
+
 export default defineConfig(({ mode }) => ({
   server: {
     host: "127.0.0.1",
@@ -41,11 +45,11 @@ export default defineConfig(({ mode }) => ({
   },
   resolve: {
     alias: {
-      "@backend": fileURLToPath(new URL(mode === "mock" ? "./src/api/mock.ts" : "./src/api/wails.ts", import.meta.url)),
+      "@backend": fileURLToPath(new URL(BACKENDS[mode] ?? "./src/api/wails.ts", import.meta.url)),
     },
   },
   build: {
     chunkSizeWarningLimit: 4000,
   },
-  plugins: mode === "mock" ? [react()] : [react(), wails("./bindings"), gzipAssets()],
+  plugins: mode in BACKENDS ? [react()] : [react(), wails("./bindings"), gzipAssets()],
 }));

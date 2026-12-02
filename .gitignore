@@ -2,3 +2,6 @@ build/bin/
 frontend/node_modules/
 frontend/dist/
 *.syso
+frontend/dist-tauri/
+frontend/src-tauri/target/
+frontend/src-tauri/gen/
