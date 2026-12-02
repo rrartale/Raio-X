@@ -42,6 +42,7 @@ const (
 	JunkInUse     = "inuse"     // aberto por um programa
 	JunkProtected = "protected" // pasta protegida (Arquivos de Programas, ProgramData)
 	JunkDenied    = "denied"    // o Windows não deixa o seu usuário apagar
+	JunkCritical  = "critical"  // pasta crítica do Windows: nunca é apagado pelo Raio-X
 )
 
 // junkTempAge é a idade mínima de um .tmp para ser considerado esquecido.
@@ -299,6 +300,12 @@ func (js *JunkScan) classify(it *JunkItem) {
 	it.Selectable, it.State, it.Reason = false, JunkOK, junkKindReason[it.Kind]
 	if js.guard != nil {
 		if err := js.guard.checkForbidden(it.Path); err != nil {
+			if IsProtectedErr(err) {
+				// nem com administrador: fica só para conferência
+				it.State = JunkCritical
+				it.Reason = "Pasta crítica do Windows. " + js.guard.Critical(it.Path) + " O Raio-X nunca apaga nada ali, nem com administrador."
+				return
+			}
 			it.State = JunkProtected
 			it.Reason = "Fica numa pasta protegida do sistema (Arquivos de Programas ou ProgramData). Apagar ali exige administrador, e o Raio-X não usa administrador. O próprio programa costuma substituir este arquivo."
 			return
@@ -512,6 +519,14 @@ func (js *JunkScan) revalidate(it *JunkItem) string {
 func shellRecycleMany(paths []string) error {
 	if len(paths) == 0 {
 		return nil
+	}
+	// Pastas críticas do Windows: se um só caminho da lista estiver em uma
+	// delas, nada é enviado (protect.go). Quem chama já tira esses itens da
+	// lista antes; esta é a última conferência.
+	for _, p := range paths {
+		if err := guardModify(p); err != nil {
+			return err
+		}
 	}
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()

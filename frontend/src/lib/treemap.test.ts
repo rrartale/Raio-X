@@ -9,7 +9,7 @@ const inside = (r: Rect, box: Rect, eps = 1e-6) =>
   r.x >= box.x - eps && r.y >= box.y - eps && r.x + r.w <= box.x + box.w + eps && r.y + r.h <= box.y + box.h + eps;
 
 const node = (name: string, size: number, children: TreeNode[] | null = null, kind = "dir"): TreeNode =>
-  ({ name, path: "C:\\" + name, size, files: 1, kind, count: 0, denied: false, children });
+  ({ name, path: "C:\\" + name, size, files: 1, kind, count: 0, denied: false, protected: "", children });
 
 describe("squarify", () => {
   const box = { x: 10, y: 20, w: 600, h: 400 };

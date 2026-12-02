@@ -11,7 +11,7 @@ import { useBusy, useUi } from "../lib/ui";
 import { BinCard } from "./RepoView";
 
 type Kind = "leveldb" | "oldlog" | "tmp" | "dmp";
-type State = "ok" | "inuse" | "protected" | "denied";
+type State = "ok" | "inuse" | "protected" | "denied" | "critical";
 
 const KINDS: { key: Kind; label: string; hint: string }[] = [
   { key: "dmp", label: "Relatórios de falha (.dmp)", hint: "Cópias da memória de programas que travaram. Só servem para enviar ao suporte." },
@@ -25,8 +25,9 @@ const STATE: Record<State, { label: string; color: string; hint: string }> = {
   inuse: { label: "Em uso", color: "warning", hint: "Aberto por um programa agora. Feche o programa e busque de novo." },
   protected: { label: "Protegido", color: "default", hint: "Em Arquivos de Programas ou ProgramData: exige administrador, e o Raio-X não usa administrador." },
   denied: { label: "Sem permissão", color: "default", hint: "O Windows não deixa o seu usuário apagar este arquivo." },
+  critical: { label: "Pasta crítica", color: "blue", hint: "Fica numa pasta crítica do Windows. O Raio-X nunca apaga nada ali, nem com administrador." },
 };
-const STATE_ORDER: State[] = ["ok", "inuse", "protected", "denied"];
+const STATE_ORDER: State[] = ["ok", "inuse", "protected", "denied", "critical"];
 
 function FileCell({ it }: { it: JunkItem }) {
   return (

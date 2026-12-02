@@ -107,7 +107,7 @@ export function ScanView({ active }: { active: boolean }) {
   }, [files, q, ext]);
 
   const cols = useMemo<ColDef<FileEntry>[]>(() => [
-    { headerName: "Nome", field: "name", flex: 2, minWidth: 220, cellRenderer: (p: { data: FileEntry }) => <span className="cell-name">{p.data.name}</span>, tooltip: (p) => p.data?.name },
+    { headerName: "Nome", field: "name", flex: 2, minWidth: 220, cellRenderer: (p: { data: FileEntry }) => <span className="cell-name">{p.data.protected && <LockOutlined title={"Pasta crítica do Windows (" + p.data.protected + "): o Raio-X nunca apaga nada ali"} style={{ marginInlineEnd: 6, opacity: 0.7 }} />}{p.data.name}</span>, tooltip: (p) => p.data?.name },
     { headerName: "Tipo", field: "type", width: 170, cellClass: "muted" },
     { headerName: "Tamanho", field: "size", width: 130, sort: "desc", type: "rightAligned", valueFormatter: (p) => fmtBytes(p.value), cellStyle: { fontWeight: 600 } },
     { headerName: "Última alteração", field: "modTime", width: 160, valueFormatter: (p) => fmtDate(p.value, true) },
@@ -160,11 +160,12 @@ export function ScanView({ active }: { active: boolean }) {
 
   const children = level.children || [];
   const top = children.slice(0, 10);
+  const protectedKids = children.filter((c) => c.protected);
   const rest = children.slice(10);
   const folderBars: BarDatum[] = top.map((c) => ({
     label: c.name, value: c.size, key: c.hasSub || c.files ? c.path : "",
     title: c.path + (c.denied ? " (sem permissão de leitura)" : ""),
-    sub: fmtPct(c.percent) + " · " + plural(c.files, "arquivo", "arquivos"),
+    sub: fmtPct(c.percent) + " · " + plural(c.files, "arquivo", "arquivos") + (c.protected ? " · pasta crítica do Windows (protegida)" : ""),
   }));
   const cats = (summary.categories || []).filter((c) => c.bytes > 0);
   const catBars: BarDatum[] = cats.map((c) => ({ label: c.label, value: c.bytes, sub: fmtPct(pct(c.bytes, summary.bytes), 0) + " do total · " + plural(c.files, "arquivo", "arquivos") }));
@@ -225,6 +226,17 @@ export function ScanView({ active }: { active: boolean }) {
             {mode === "map" ? "Barras mostra as 10 maiores pastas e o espaço por tipo de arquivo." : "Mapa mostra todas as pastas de uma vez, em blocos do tamanho do espaço que ocupam."}
           </Typography.Text>
         </Flex>
+        {level.protected && (
+          <Alert type="info" showIcon icon={<LockOutlined />} style={{ marginBottom: 16 }} title={"Pasta crítica do Windows: " + level.protected}
+            description={<>{level.protectedWhy} O Raio-X mostra o tamanho, mas nunca apaga nada aqui, e esse espaço não entra em nenhuma sugestão de limpeza.</>} />
+        )}
+        {!level.protected && protectedKids.length > 0 && (
+          <Typography.Paragraph type="secondary" style={{ fontSize: 13 }}>
+            <LockOutlined /> {protectedKids.length === 1 ? "Pasta crítica do Windows aqui: " : "Pastas críticas do Windows aqui: "}
+            {protectedKids.map((c, i) => <span key={c.path}>{i > 0 && ", "}<b>{c.name}</b> ({fmtBytes(c.size)})</span>)}.
+            {" "}Elas entram no tamanho, mas o Raio-X nunca apaga nada nelas, e esse espaço não conta como recuperável.
+          </Typography.Paragraph>
+        )}
         {mode === "map" ? (
           <>
             <Typography.Title level={5} style={{ marginTop: 0 }}>Mapa do espaço ocupado nesta pasta</Typography.Title>

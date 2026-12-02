@@ -75,21 +75,27 @@ export async function GetScanGrowth(_id: string): Promise<T.ScanGrowth | null> {
   };
 }
 const FOLDERS = ["Users", "Program Files", "Windows", "ProgramData", "Program Files (x86)", "Jogos", "VMs", "Projetos", "Downloads antigos", "Fotos", "Backup", "Temp", "Drivers"];
+const CRITICAL: Record<string, string> = { Installer: "Cache do Windows Installer", WinSxS: "Repositório de componentes (WinSxS)", System32: "System32" };
 export async function GetLevel(_id: string, path: string): Promise<T.Level> {
   const depth = path.split("\\").filter(Boolean).length;
-  const children = FOLDERS.map((n, i) => ({ name: depth > 1 ? n + " " + depth : n, path: path.replace(/\\$/, "") + "\\" + n, size: Math.round((260 / (i + 1.3)) * GB / depth), files: 5000 - i * 300, percent: 0, denied: i === 11, hasSub: depth < 4 }));
+  const base = path.replace(/\\$/, "");
+  const inWindows = /^[a-z]:\\windows$/i.test(base);
+  const inside = Object.keys(CRITICAL).find((k) => base.toLowerCase().includes("\\windows\\" + k.toLowerCase())) || "";
+  const names = inWindows ? [...Object.keys(CRITICAL), ...FOLDERS.slice(3)] : FOLDERS;
+  const children = names.map((n, i) => ({ name: depth > 1 && !(inWindows && CRITICAL[n]) ? n + " " + depth : n, path: base + "\\" + n, protected: inside ? CRITICAL[inside] : inWindows ? CRITICAL[n] || "" : "", size: Math.round((260 / (i + 1.3)) * GB / depth), files: 5000 - i * 300, percent: 0, denied: i === 11, hasSub: depth < 4 }));
   const total = children.reduce((s, c) => s + c.size, 0) + 3 * GB;
   children.forEach((c) => { c.percent = (c.size / total) * 100; });
   const parts = path.split("\\").filter(Boolean);
   const crumbs = parts.map((p, i) => ({ name: i === 0 ? p + "\\" : p, path: parts.slice(0, i + 1).join("\\") + (i === 0 ? "\\" : "") }));
-  return { path, size: total, files: 120000, ownFiles: 12, ownSize: 3 * GB, denied: false, children, breadcrumbs: crumbs };
+  return { path, size: total, files: 120000, ownFiles: 12, ownSize: 3 * GB, denied: false, children, breadcrumbs: crumbs,
+    protected: inside ? CRITICAL[inside] : "", protectedWhy: inside ? "O Windows usa esta pasta para reparar, atualizar e desinstalar programas e componentes." : "" };
 }
 export async function GetTopFiles(_id: string, path: string): Promise<T.FileEntry[]> {
   const exts: [string, string, string][] = [[".mp4", "Vídeo MP4", "video"], [".iso", "Imagem de disco", "disco"], [".zip", "Arquivo ZIP", "compactado"], [".vhdx", "Disco virtual", "disco"], [".exe", "Aplicativo", "instalador"], [".mkv", "Vídeo MKV", "video"], [".psd", "Imagem do Photoshop", "foto"], ["", "Arquivo", "outros"]];
   return Array.from({ length: 400 }, (_, i) => {
     const [ext, type, category] = exts[i % exts.length];
     const dir = path.replace(/\\$/, "") + "\\Users\\voce\\" + ["Vídeos", "Downloads", "Documentos", "VMs"][i % 4];
-    return { name: `arquivo-${i + 1}${ext}`, ext, type, category, dir, path: dir + `\\arquivo-${i + 1}${ext}`, size: Math.round((48 * GB) / (i + 1.5)), modTime: now - i * 3.7 * DAY };
+    return { name: `arquivo-${i + 1}${ext}`, ext, type, category, dir, path: dir + `\\arquivo-${i + 1}${ext}`, protected: "", size: Math.round((48 * GB) / (i + 1.5)), modTime: now - i * 3.7 * DAY };
   });
 }
 export async function RevealInExplorer(_p: string) {}
@@ -837,7 +843,7 @@ export async function GetTreemap(id: string, path: string): Promise<T.TreeNode> 
   const min = lv.size / 1500;
   const SUB = ["Dados", "Cache", "Instalados", "Antigos", "Backups", "Logs", "Modelos"];
   const build = (name: string, p: string, size: number, depth: number, seed: number): T.TreeNode => {
-    const node: T.TreeNode = { name, path: p, size: Math.round(size), files: Math.max(1, Math.round(size / (4 * MB))), kind: "dir", count: 0, denied: false, children: null };
+    const node: T.TreeNode = { name, path: p, size: Math.round(size), files: Math.max(1, Math.round(size / (4 * MB))), kind: "dir", count: 0, denied: false, protected: "", children: null };
     if (depth === 0 || size < min * 4) return node;
     const own = size * (0.04 + (seed % 5) * 0.03);
     let left = size - own;
@@ -849,9 +855,9 @@ export async function GetTreemap(id: string, path: string): Promise<T.TreeNode> 
       if (part >= min) kids.push(build(s, p + "\\" + s, part, depth - 1, seed * 7 + i + 1));
       else { small += part; count++; }
     });
-    if (own >= min) kids.push({ name: "Arquivos soltos", path: p, size: Math.round(own), files: 12 + seed % 40, kind: "files", count: 0, denied: false, children: null });
+    if (own >= min) kids.push({ name: "Arquivos soltos", path: p, size: Math.round(own), files: 12 + seed % 40, kind: "files", count: 0, denied: false, protected: "", children: null });
     else small += own;
-    if (small > 0) kids.push({ name: "Itens pequenos", path: p, size: Math.round(small), files: 30, kind: "other", count, denied: false, children: null });
+    if (small > 0) kids.push({ name: "Itens pequenos", path: p, size: Math.round(small), files: 30, kind: "other", count, denied: false, protected: "", children: null });
     node.children = kids.sort((a, b) => b.size - a.size);
     node.size = kids.reduce((s, k) => s + k.size, 0);
     return node;
@@ -860,13 +866,151 @@ export async function GetTreemap(id: string, path: string): Promise<T.TreeNode> 
   let small = 0, count = 0;
   (lv.children || []).forEach((c, i) => {
     if (c.size < min) { small += c.size; count++; return; }
-    const n = c.hasSub ? build(c.name, c.path, c.size, 2, i + 3) : { name: c.name, path: c.path, size: c.size, files: c.files, kind: "dir", count: 0, denied: false, children: null };
+    const n: T.TreeNode = c.hasSub ? build(c.name, c.path, c.size, 2, i + 3) : { name: c.name, path: c.path, size: c.size, files: c.files, kind: "dir", count: 0, denied: false, protected: "", children: null };
     n.denied = c.denied;
+    n.protected = c.protected;
     if (c.denied) n.children = null;
     kids.push(n);
   });
-  kids.push({ name: "Arquivos soltos", path: base, size: lv.ownSize, files: lv.ownFiles, kind: "files", count: 0, denied: false, children: null });
-  if (small > 0) kids.push({ name: "Itens pequenos", path: base, size: Math.round(small), files: 40, kind: "other", count, denied: false, children: null });
+  kids.push({ name: "Arquivos soltos", path: base, size: lv.ownSize, files: lv.ownFiles, kind: "files", count: 0, denied: false, protected: "", children: null });
+  if (small > 0) kids.push({ name: "Itens pequenos", path: base, size: Math.round(small), files: 40, kind: "other", count, denied: false, protected: "", children: null });
   kids.sort((a, b) => b.size - a.size);
-  return { name: path, path, size: kids.reduce((s, k) => s + k.size, 0), files: lv.files, kind: "dir", count: 0, denied: false, children: kids };
+  return { name: path, path, size: kids.reduce((s, k) => s + k.size, 0), files: lv.files, kind: "dir", count: 0, denied: false, protected: lv.protected, children: kids };
+}
+
+// ---------- Pastas críticas e Auditoria do Windows Installer ----------
+export async function GetProtectedDirs(): Promise<T.CriticalDir[]> {
+  const d = (id: string, path: string, label: string, why: string, anyVolume = false): T.CriticalDir => ({ id, path, label, why, anyVolume });
+  return [
+    d("installer", "C:\\Windows\\Installer", "Cache do Windows Installer", "Guarda as cópias que o Windows usa para reparar, atualizar e desinstalar programas."),
+    d("winsxs", "C:\\Windows\\WinSxS", "Repositório de componentes (WinSxS)", "É de onde o Windows instala atualizações e recursos. Só o próprio Windows sabe limpar."),
+    d("system32", "C:\\Windows\\System32", "System32", "Arquivos principais do Windows."),
+    d("syswow64", "C:\\Windows\\SysWOW64", "SysWOW64", "Arquivos do Windows para programas de 32 bits."),
+    d("servicing", "C:\\Windows\\servicing", "Manutenção do Windows (servicing)", "Usada pelas atualizações do Windows."),
+    d("driverstore", "C:\\Windows\\System32\\DriverStore", "Repositório de drivers (DriverStore)", "Guarda os drivers instalados e os de reserva."),
+    d("packagecache", "C:\\ProgramData\\Package Cache", "Package Cache", "Instaladores guardados para reparar e desinstalar programas (Visual Studio, .NET e outros)."),
+    d("svi", "C:\\System Volume Information", "System Volume Information", "Pontos de restauração e dados do sistema de arquivos.", true),
+    d("recovery", "C:\\Recovery", "Recuperação do Windows (Recovery)", "Ambiente de recuperação do Windows."),
+  ];
+}
+
+let msiScan: T.MsiAuditResult | null = null;
+let msiStop = false;
+function makeMsiAudit(id: string, cancelled: boolean): T.MsiAuditResult {
+  const dir = "C:\\Windows\\Installer";
+  const LABEL: Record<string, string> = { linked: "Vinculado", protected: "Protegido", orphan: "Possível órfão", unknown: "Indeterminado", conflict: "Inconsistente", missing: "Referência ausente" };
+  const ref = (code: string, name: string, publisher: string, version: string, patch = "", state = ""): T.MsiRef => ({ code, name, publisher, version, context: "machine", userSid: "", patch, state });
+  const acrobat = "{AC76BA86-1033-FF00-7760-BC15014EA700}", vc = "{5AF95FD8-A22E-458F-ACEE-C61BD787178E}", node = "{E1D5F1A0-8D3B-4E5B-9C39-0D3D0C1C2A11}", zoom = "{0B76DE11-5937-4491-A66A-617E42170AFF}";
+  const lic = "{90160000-008F-0000-1000-0000000FF1CE}", ext = "{90160000-008C-0000-0000-0000000FF1CE}", old = "{7C9E6679-7425-40DE-944B-E07FC1F90AE7}";
+  const P = {
+    acrobat: ref(acrobat, "Adobe Acrobat (64-bit)", "Adobe", "26.001.20203"),
+    vc: ref(vc, "Microsoft Visual C++ 2022 X64 Minimum Runtime", "Microsoft Corporation", "14.44.35211"),
+    node: ref(node, "Node.js", "Node.js Foundation", "24.11.0"),
+    zoom: ref(zoom, "Zoom Workplace (64-bit)", "Zoom", "6.6.11"),
+    lic: ref(lic, "Office 16 Click-to-Run Licensing Component", "Microsoft Corporation", "16.0.19328"),
+    ext: ref(ext, "Office 16 Click-to-Run Extensibility Component", "Microsoft Corporation", "16.0.19328"),
+    old: ref(old, "Driver de impressora (antigo)", "Fabricante de exemplo", "3.2.0"),
+  };
+  const api = (r: T.MsiRef) => "Lista oficial de programas do Windows Installer: " + r.name + " usa este arquivo como cópia local (LocalPackage).";
+  const reg = (r: T.MsiRef) => "Registro do Windows (UserData): a mesma ligação aparece para " + r.name + ".";
+  const make = (cls: string, name: string, kind: string, size: number, days: number, products: T.MsiRef[], evidence: string[], reason: string, files = 1): T.MsiEntry => {
+    const isDir = kind === "dir" || kind === "guiddir" || kind === "patchcache";
+    const m = /\.[a-z0-9]+$/i.exec(name);
+    const p = products[0];
+    return { id: nid(), class: cls, label: LABEL[cls], name, ext: isDir ? "(pasta)" : m ? m[0].toLowerCase() : "(sem extensão)", kind, path: dir + "\\" + name, isDir, size: Math.round(size), files, modTime: cls === "missing" ? 0 : now - days * DAY,
+      product: p ? p.name : "", publisher: p ? p.publisher : "", version: p ? p.version : "", products, evidence, reason, unread: false };
+  };
+  const linked = (name: string, kind: string, size: number, days: number, r: T.MsiRef) => make("linked", name, kind, size, days, [r], [api(r), reg(r)], "O Windows Installer registra este arquivo para " + r.name + ". Ele é usado para reparar, atualizar e desinstalar esse programa.");
+  const patch = ref(acrobat, P.acrobat.name, P.acrobat.publisher, P.acrobat.version, "{AC76BA86-1033-FF00-7760-BC15014EA701}", "applied");
+  const oldPatch = ref(acrobat, P.acrobat.name, P.acrobat.publisher, P.acrobat.version, "{AC76BA86-1033-FF00-7760-BC15014EA6F9}", "superseded");
+  const orphanWhy = cancelled
+    ? "Nenhuma referência foi encontrada, mas a análise foi interrompida antes do fim. Sem o inventário completo não dá para dizer que o item está sem uso."
+    : "As fontes consultadas foram lidas por completo e nenhuma registra este item. Isso é só um indício: não quer dizer que seja seguro apagar.";
+  const orphan = cancelled ? "unknown" : "orphan";
+  const entries: T.MsiEntry[] = [
+    make("linked", "4f5e6d.msp", "msp", 980 * MB, 12, [patch], ["Lista oficial de atualizações: o patch " + patch.patch + " de " + patch.name + " usa este arquivo.", "Registro do Windows (UserData): a mesma ligação aparece."], "O Windows Installer registra esta atualização para " + patch.name + ". Ela é necessária para reparar ou remover o programa."),
+    linked("1a2b3c.msi", "msi", 412 * MB, 40, P.acrobat),
+    linked("7a8b9c.msi", "msi", 148 * MB, 200, P.vc),
+    linked("2d3e4f.msi", "msi", 96 * MB, 25, P.node),
+    linked("5b6c7d.msi", "msi", 64 * MB, 9, P.zoom),
+    make("linked", "8e9f0a.msi", "msi", 38 * MB, 70, [P.lic, P.ext], [api(P.lic), api(P.ext), "O mesmo arquivo serve a 2 programas."], "O Windows Installer registra este arquivo para 2 programas: " + P.lic.name + " e " + P.ext.name + "."),
+    make("linked", "3c4d5e.mst", "mst", 24 * 1024, 9, [P.zoom], ["Lista oficial de programas: " + P.zoom.name + " registra esta transformação (Transforms)."], "Arquivo de ajustes da instalação de " + P.zoom.name + "."),
+    make("linked", lic, "guiddir", 2.1 * MB, 70, [P.lic], ["O nome da pasta é o código de produto de " + P.lic.name + ", que está no inventário."], "Pasta com ícones e dados de " + P.lic.name + ".", 14),
+    make("protected", "$PatchCache$", "patchcache", 600 * MB, 12, [], ["Pasta da estrutura do Windows Installer: guarda os arquivos originais que as atualizações substituíram."], "Faz parte da estrutura do próprio Windows Installer. Sem ela, desinstalar uma atualização pode pedir o disco de instalação.", 212),
+    make(orphan, "9a8b7c.msi", "msi", 58 * MB, 610, [], [], orphanWhy),
+    make(orphan, "{6F320B93-EE3C-4826-85E0-ADF79F8D4C61}", "guiddir", 1.2 * MB, 820, [], [], orphanWhy, 6),
+    make("unknown", "MSI1F2A.tmp", "dir", 12 * 1024, 3, [], [], "Pasta temporária do Windows Installer. O inventário não registra pastas assim, então não dá para concluir nada sobre ela.", 2),
+    make("unknown", "wix{5AF95FD8-A22E-458F-ACEE-C61BD787178E}.SchedServiceConfig.rmi", "file", 2 * 1024, 200, [], [], "Não é um arquivo de instalação (.msi, .msp ou .mst). O inventário do Windows Installer não registra este tipo de arquivo."),
+    make("conflict", "6d7e8f.msi", "msi", 12 * MB, 300, [P.old], [reg(P.old), "A lista oficial de programas do Windows Installer não conhece esse produto."], "O Registro liga este arquivo a " + P.old.name + ", mas a lista oficial de programas não confirma. As fontes discordam."),
+    make("missing", "b1c2d3.msp", "msp", 0, 0, [oldPatch], ["Lista oficial de atualizações: o patch " + oldPatch.patch + " aponta para este arquivo, que não existe no disco."], "O Windows Installer registra este arquivo para " + oldPatch.name + ", mas ele não existe no disco. O patch já foi substituído por um mais novo; é comum o arquivo antigo ser removido, e isso normalmente não causa problema."),
+    make("missing", "e4f5a6.msi", "msi", 0, 0, [P.old], [reg(P.old) + " O arquivo não existe no disco."], "O Windows Installer registra este arquivo para " + P.old.name + ", mas ele não existe no disco. Reparar, atualizar ou desinstalar esse programa pode falhar."),
+  ];
+  const totals: T.MsiTotals = { bytes: 0, files: 0, items: 0, linkedBytes: 0, orphanBytes: 0, unknownBytes: 0, protectedBytes: 0, conflictBytes: 0, missing: 0, cleanableBytes: 0 };
+  const byClass = new Map<string, T.MsiStat>(), byExt = new Map<string, T.MsiStat>(), uses = new Map<string, T.MsiProductUse>();
+  for (const e of entries) {
+    const c = byClass.get(e.class) || { key: e.class, label: e.label, bytes: 0, count: 0 };
+    c.count++; byClass.set(e.class, c);
+    if (e.class === "missing") { totals.missing++; continue; }
+    c.bytes += e.size; totals.bytes += e.size; totals.files += e.files; totals.items++;
+    if (e.class === "linked") totals.linkedBytes += e.size;
+    else if (e.class === "orphan") totals.orphanBytes += e.size;
+    else if (e.class === "unknown") totals.unknownBytes += e.size;
+    else if (e.class === "protected") totals.protectedBytes += e.size;
+    else if (e.class === "conflict") totals.conflictBytes += e.size;
+    const x = byExt.get(e.ext) || { key: e.ext, label: e.ext, bytes: 0, count: 0 };
+    x.bytes += e.size; x.count++; byExt.set(e.ext, x);
+    const refs = e.products || [];
+    for (const r of refs) {
+      const u = uses.get(r.name) || { name: r.name, publisher: r.publisher, bytes: 0, files: 0 };
+      u.bytes += Math.round(e.size / refs.length); u.files++; uses.set(r.name, u);
+    }
+  }
+  const order = ["linked", "protected", "orphan", "unknown", "conflict", "missing"];
+  const src = (sid: string, name: string, count: number, allUsers: boolean, notes: string[] = []): T.MsiSourceStatus => ({ id: sid, name, ok: true, partial: cancelled, error: cancelled ? "A leitura foi interrompida." : "", count, notes, allUsers });
+  const sources = [
+    src("api-products", "Lista oficial de programas (Windows Installer)", 109, false, ["Sem administrador, os programas instalados só para outros usuários não aparecem nesta fonte; o Registro cobre esses casos."]),
+    src("api-patches", "Lista oficial de atualizações (Windows Installer)", 40, false),
+    src("registry", "Registro do Windows (HKLM, somente leitura)", 148, true),
+  ];
+  return {
+    scanId: id, dir, entries, totals,
+    byClass: order.map((k) => byClass.get(k)).filter((x): x is T.MsiStat => !!x),
+    byExt: [...byExt.values()].sort((a, b) => b.bytes - a.bytes),
+    topFiles: entries.filter((e) => !e.isDir && e.class !== "missing").sort((a, b) => b.size - a.size).slice(0, 10),
+    products: [...uses.values()].sort((a, b) => b.bytes - a.bytes),
+    sources,
+    coverage: { level: cancelled ? "partial" : "complete", ok: cancelled ? 0 : 3, total: 3, conclusive: !cancelled, notes: cancelled ? ["A análise foi cancelada antes de ler todas as fontes."] : [] },
+    limits: [
+      "O Raio-X roda sem administrador. Instalações feitas só para outros usuários do computador são lidas pelo Registro, mas não pela lista oficial.",
+      "A análise olha o primeiro nível da pasta; as subpastas entram somadas (tamanho e quantidade de arquivos).",
+      "O conteúdo dos pacotes não é aberto: a ligação vem só do inventário do Windows.",
+    ],
+    elevated: false, partial: cancelled, cancelled, error: "", unread: 0, records: 297, durationMs: 1500, finishedAt: Date.now(),
+  };
+}
+export async function StartMsiAudit(): Promise<T.MsiProgress> {
+  const id = nid();
+  msiStop = false;
+  (async () => {
+    const steps: [string, string, number, number, number][] = [
+      ["inventory", "Programas instalados para todos os usuários", 109, 0, 0],
+      ["inventory", "Atualizações registradas", 297, 0, 0],
+      ["scan", "C:\\Windows\\Installer\\$PatchCache$", 297, 760, 1.4 * GB],
+      ["classify", "Comparando os arquivos com o inventário", 297, 1474, 2.4 * GB],
+    ];
+    for (const [phase, current, records, files, bytes] of steps) {
+      if (msiStop) break;
+      emit("msi:progress", { scanId: id, phase, current, records, files, bytes, running: true, cancelled: false });
+      await wait(450);
+    }
+    msiScan = makeMsiAudit(id, msiStop);
+    emit("msi:done", id);
+  })();
+  return { scanId: id, phase: "inventory", current: "", records: 0, files: 0, bytes: 0, running: true, cancelled: false };
+}
+export async function CancelMsiAudit() { msiStop = true; }
+export async function GetMsiAuditResult(_id: string): Promise<T.MsiAuditResult> { return structuredClone(msiScan!); }
+export async function ExportMsiAudit(_id: string, format: string): Promise<string> {
+  await wait(200);
+  return "C:\\Users\\voce\\Documents\\auditoria-windows-installer-2026-12-02." + format;
 }

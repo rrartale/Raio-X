@@ -41,6 +41,9 @@ type FileEntry struct {
 	Dir      string `json:"dir"`
 	Size     int64  `json:"size"`
 	ModTime  int64  `json:"modTime"` // Unix ms
+	// Protected: fica em uma pasta crítica do Windows (nome da pasta crítica).
+	// Preenchido ao montar a lista; o arquivo aparece, mas nunca é apagado.
+	Protected string `json:"protected"`
 }
 
 type fileHeap []FileEntry
@@ -348,6 +351,8 @@ type LevelChild struct {
 	Percent float64 `json:"percent"`
 	Denied  bool    `json:"denied"`
 	HasSub  bool    `json:"hasSub"`
+	// Protected: pasta crítica do Windows (ou dentro de uma): nome dela.
+	Protected string `json:"protected"`
 }
 
 // Level descreve uma pasta da árvore analisada.
@@ -360,6 +365,9 @@ type Level struct {
 	Denied      bool         `json:"denied"`
 	Children    []LevelChild `json:"children"`
 	Breadcrumbs []Crumb      `json:"breadcrumbs"`
+	// Protected: a pasta exibida fica em uma pasta crítica do Windows.
+	Protected    string `json:"protected"`
+	ProtectedWhy string `json:"protectedWhy"`
 }
 
 // Crumb é um item da trilha de navegação.
@@ -406,12 +414,20 @@ func (s *Scan) Level(path string) (Level, error) {
 		path = s.Root
 	}
 	lv := Level{Path: path, Size: n.size, Files: n.subFiles, OwnFiles: n.files, OwnSize: n.ownSize, Denied: n.denied}
+	prot := SystemProtection()
+	if d, ok := prot.Find(path); ok {
+		lv.Protected, lv.ProtectedWhy = d.Label, d.Why
+	}
 	for _, c := range n.children {
 		pct := 0.0
 		if n.size > 0 {
 			pct = float64(c.size) * 100 / float64(n.size)
 		}
-		lv.Children = append(lv.Children, LevelChild{Name: c.name, Path: filepath.Join(path, c.name), Size: c.size, Files: c.subFiles, Percent: pct, Denied: c.denied, HasSub: len(c.children) > 0})
+		child := LevelChild{Name: c.name, Path: filepath.Join(path, c.name), Size: c.size, Files: c.subFiles, Percent: pct, Denied: c.denied, HasSub: len(c.children) > 0}
+		if d, ok := prot.Find(child.Path); ok {
+			child.Protected = d.Label
+		}
+		lv.Children = append(lv.Children, child)
 	}
 	sort.Slice(lv.Children, func(i, j int) bool { return lv.Children[i].Size > lv.Children[j].Size })
 	rel, _ := filepath.Rel(s.Root, path)
@@ -432,8 +448,12 @@ func (s *Scan) TopFiles(under string) []FileEntry {
 	all := append([]FileEntry(nil), s.top...)
 	s.mu.Unlock()
 	out := all[:0]
+	prot := SystemProtection()
 	for _, f := range all {
 		if under == "" || samePath(under, s.Root) || IsWithin(under, f.Path, false) {
+			if d, ok := prot.Find(f.Path); ok {
+				f.Protected = d.Label
+			}
 			out = append(out, f)
 		}
 	}

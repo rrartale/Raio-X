@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Alert, Button, Card, Flex, Input, Select, Switch, Tag, Typography } from "antd";
-import { CheckCircleOutlined, DeleteOutlined, KeyOutlined, RocketOutlined, SafetyOutlined, StarOutlined } from "@ant-design/icons";
-import { api, type AppInfo, type ClaudeStatus } from "../api";
+import { CheckCircleOutlined, DeleteOutlined, KeyOutlined, LockOutlined, RocketOutlined, SafetyOutlined, StarOutlined } from "@ant-design/icons";
+import { api, type AppInfo, type ClaudeStatus, type CriticalDir } from "../api";
 import { PageHeader } from "../Shell";
 import { PathActions, Section } from "../components/common";
 import { errMsg } from "../lib/format";
@@ -26,6 +26,7 @@ export function SettingsView({ active }: { active: boolean }) {
   const { toast } = useUi();
   const [claude, setClaude] = useState<ClaudeStatus | null>(null);
   const [info, setInfo] = useState<AppInfo | null>(null);
+  const [critical, setCritical] = useState<CriticalDir[]>([]);
   const [key, setKey] = useState("");
   const [model, setModel] = useState(MODELS[0]);
   const [preload, setPre] = useState(getPreload);
@@ -34,6 +35,7 @@ export function SettingsView({ active }: { active: boolean }) {
   const load = useCallback(async () => {
     try { const c = await api.GetClaudeStatus(); setClaude(c); if (c.model) setModel(c.model); } catch { setClaude(null); }
     try { setInfo(await api.GetAppInfo()); } catch { /* sem backend */ }
+    try { setCritical((await api.GetProtectedDirs()) || []); } catch { /* sem backend */ }
   }, []);
   useEffect(() => { if (active) load(); }, [active, load]);
 
@@ -87,6 +89,22 @@ export function SettingsView({ active }: { active: boolean }) {
           {PROTECTIONS.map((t) => <Flex key={t} gap={10} className="plain-list-item"><CheckCircleOutlined style={{ color: "#0ca30c", marginTop: 4 }} /><span>{t}</span></Flex>)}
         </div>
       </Section>
+      {critical.length > 0 && (
+        <Section title={<span><LockOutlined /> Pastas críticas do Windows</span>}
+          sub="O Raio-X mostra o tamanho destas pastas, mas nunca apaga, move ou altera nada dentro delas, em nenhuma tela, mesmo com administrador e mesmo com a sua confirmação. Esse espaço também não entra nas sugestões de limpeza.">
+          <div className="plain-list">
+            {critical.map((d) => (
+              <Flex key={d.id} gap={10} className="plain-list-item">
+                <LockOutlined style={{ marginTop: 4, opacity: 0.7 }} />
+                <span>
+                  <b>{d.label}</b> <span className="mono muted">{d.anyVolume ? d.path.slice(2) + " (em todas as unidades)" : d.path}</span>
+                  <div className="small muted">{d.why}</div>
+                </span>
+              </Flex>
+            ))}
+          </div>
+        </Section>
+      )}
       <Card title="Sobre" style={{ marginBottom: 16 }}>
         <Typography.Text type="secondary">Raio-X do Disco {info?.version || ""} · Wails v3 · React · Ant Design · AG Grid · AG Charts</Typography.Text>
         {info?.journalDir && (

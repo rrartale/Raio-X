@@ -146,6 +146,34 @@ export interface Consumer {
 }
 
 /**
+ * CriticalDir é uma pasta crítica do Windows.
+ */
+export interface CriticalDir {
+    "id": string;
+
+    /**
+     * caminho real neste computador
+     */
+    "path": string;
+
+    /**
+     * nome curto
+     */
+    "label": string;
+
+    /**
+     * por que não se mexe nela
+     */
+    "why": string;
+
+    /**
+     * AnyVolume: a pasta existe com este nome na raiz de toda unidade
+     * (Path traz a da unidade do Windows, só para exibição).
+     */
+    "anyVolume": boolean;
+}
+
+/**
  * Crumb é um item da trilha de navegação.
  */
 export interface Crumb {
@@ -409,6 +437,12 @@ export interface FileEntry {
      * Unix ms
      */
     "modTime": number;
+
+    /**
+     * Protected: fica em uma pasta crítica do Windows (nome da pasta crítica).
+     * Preenchido ao montar a lista; o arquivo aparece, mas nunca é apagado.
+     */
+    "protected": string;
 }
 
 /**
@@ -630,6 +664,12 @@ export interface Level {
     "denied": boolean;
     "children": LevelChild[] | null;
     "breadcrumbs": Crumb[] | null;
+
+    /**
+     * Protected: a pasta exibida fica em uma pasta crítica do Windows.
+     */
+    "protected": string;
+    "protectedWhy": string;
 }
 
 /**
@@ -643,6 +683,11 @@ export interface LevelChild {
     "percent": number;
     "denied": boolean;
     "hasSub": boolean;
+
+    /**
+     * Protected: pasta crítica do Windows (ou dentro de uma): nome dela.
+     */
+    "protected": string;
 }
 
 /**
@@ -655,6 +700,216 @@ export interface MoveRecord {
     "size": number;
     "undone": boolean;
     "note": string;
+}
+
+/**
+ * MsiAuditResult é o resultado completo da auditoria.
+ */
+export interface MsiAuditResult {
+    "scanId": string;
+    "dir": string;
+    "entries": MsiEntry[] | null;
+    "totals": MsiTotals;
+    "byClass": MsiStat[] | null;
+    "byExt": MsiStat[] | null;
+    "topFiles": MsiEntry[] | null;
+    "products": MsiProductUse[] | null;
+    "sources": MsiSourceStatus[] | null;
+    "coverage": MsiCoverage;
+    "limits": string[] | null;
+    "elevated": boolean;
+    "partial": boolean;
+    "cancelled": boolean;
+    "error": string;
+    "unread": number;
+    "records": number;
+    "durationMs": number;
+    "finishedAt": number;
+}
+
+/**
+ * MsiCoverage resume o quanto do inventário foi lido.
+ */
+export interface MsiCoverage {
+    /**
+     * complete | partial | none
+     */
+    "level": string;
+
+    /**
+     * fontes completas
+     */
+    "ok": number;
+
+    /**
+     * fontes consultadas
+     */
+    "total": number;
+    "conclusive": boolean;
+    "notes": string[] | null;
+}
+
+/**
+ * MsiEntry é um item da pasta do cache (arquivo ou pasta do primeiro nível),
+ * ou uma referência registrada cujo arquivo não existe.
+ */
+export interface MsiEntry {
+    "id": string;
+    "class": string;
+
+    /**
+     * nome da classificação
+     */
+    "label": string;
+    "name": string;
+
+    /**
+     * .msi, .msp, .mst, "(pasta)" ou outra
+     */
+    "ext": string;
+
+    /**
+     * msi | msp | mst | patchcache | guiddir | dir | file | link
+     */
+    "kind": string;
+    "path": string;
+    "isDir": boolean;
+    "size": number;
+
+    /**
+     * arquivos contados (1 para um arquivo)
+     */
+    "files": number;
+    "modTime": number;
+
+    /**
+     * nome do produto principal ("" se não há)
+     */
+    "product": string;
+    "publisher": string;
+    "version": string;
+    "products": MsiRef[] | null;
+    "evidence": string[] | null;
+
+    /**
+     * por que recebeu esta classificação
+     */
+    "reason": string;
+
+    /**
+     * não pôde ser lido por inteiro
+     */
+    "unread": boolean;
+}
+
+/**
+ * MsiProductUse é o espaço do cache atribuído a um produto. Um arquivo usado
+ * por vários produtos é dividido entre eles, para a soma não passar do total.
+ */
+export interface MsiProductUse {
+    "name": string;
+    "publisher": string;
+    "bytes": number;
+    "files": number;
+}
+
+/**
+ * MsiProgress é o andamento mostrado na tela.
+ */
+export interface MsiProgress {
+    "scanId": string;
+
+    /**
+     * inventory | scan | classify | done
+     */
+    "phase": string;
+    "current": string;
+    "records": number;
+    "files": number;
+    "bytes": number;
+    "running": boolean;
+    "cancelled": boolean;
+}
+
+/**
+ * MsiRef é um produto (ou patch de um produto) ligado a um item do cache.
+ */
+export interface MsiRef {
+    "code": string;
+    "name": string;
+    "publisher": string;
+    "version": string;
+    "context": string;
+    "userSid": string;
+
+    /**
+     * código do patch, quando a ligação é por um patch
+     */
+    "patch": string;
+
+    /**
+     * estado do patch
+     */
+    "state": string;
+}
+
+/**
+ * MsiSourceStatus conta como foi a coleta de uma fonte.
+ */
+export interface MsiSourceStatus {
+    /**
+     * api-products | api-patches | registry
+     */
+    "id": string;
+
+    /**
+     * para exibir
+     */
+    "name": string;
+
+    /**
+     * a fonte respondeu
+     */
+    "ok": boolean;
+    "partial": boolean;
+    "error": string;
+    "count": number;
+    "notes": string[] | null;
+
+    /**
+     * AllUsers: a fonte leu também as instalações de outros usuários.
+     */
+    "allUsers": boolean;
+}
+
+/**
+ * MsiStat é uma fatia de um gráfico (por classificação ou por extensão).
+ */
+export interface MsiStat {
+    "key": string;
+    "label": string;
+    "bytes": number;
+    "count": number;
+}
+
+/**
+ * MsiTotals são os indicadores do topo da tela.
+ */
+export interface MsiTotals {
+    "bytes": number;
+    "files": number;
+    "items": number;
+    "linkedBytes": number;
+    "orphanBytes": number;
+    "unknownBytes": number;
+    "protectedBytes": number;
+    "conflictBytes": number;
+    "missing": number;
+
+    /**
+     * CleanableBytes é sempre zero: esta função não autoriza apagar nada.
+     */
+    "cleanableBytes": number;
 }
 
 /**
@@ -1414,6 +1669,11 @@ export interface TreeNode {
     "count": number;
     "denied": boolean;
     "children": TreeNode[] | null;
+
+    /**
+     * Protected: pasta crítica do Windows (ou dentro de uma): nome dela.
+     */
+    "protected": string;
 }
 
 /**

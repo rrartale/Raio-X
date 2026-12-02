@@ -135,6 +135,13 @@ func isLinkLike(fi fs.FileInfo) bool {
 
 // moveNoReplace move sem sobrescrever: falha se o destino já existir.
 func moveNoReplace(src, dst string) error {
+	// pastas críticas do Windows: nada sai delas nem entra nelas (protect.go)
+	if err := guardModify(src); err != nil {
+		return err
+	}
+	if err := guardModify(dst); err != nil {
+		return err
+	}
 	s, err := windows.UTF16PtrFromString(longPath(src))
 	if err != nil {
 		return err
@@ -161,6 +168,10 @@ type shFileOpStruct struct {
 // garante que o Windows avise (em vez de excluir em silêncio) caso o item não
 // possa ir para a Lixeira.
 func shellRecycle(path string) error {
+	// pastas críticas do Windows: conferidas logo antes do envio (protect.go)
+	if err := guardModify(path); err != nil {
+		return err
+	}
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 	if err := windows.CoInitializeEx(0, windows.COINIT_APARTMENTTHREADED|windows.COINIT_DISABLE_OLE1DDE); err == nil {

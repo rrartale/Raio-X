@@ -30,8 +30,9 @@ const AboutView = lazy(() => import("./views/AboutView").then((m) => ({ default:
 const JunkView = lazy(() => import("./views/JunkView").then((m) => ({ default: m.JunkView })));
 const EmptyView = lazy(() => import("./views/EmptyView").then((m) => ({ default: m.EmptyView })));
 const DupView = lazy(() => import("./views/DupView").then((m) => ({ default: m.DupView })));
+const MsiView = lazy(() => import("./views/MsiView").then((m) => ({ default: m.MsiView })));
 
-export type ViewKey = "home" | "drives" | "scan" | "apps" | "startup" | "system" | "junk" | "empty" | "dups" | "projects" | "repo" | "organize" | "tools" | "history" | "settings" | "about";
+export type ViewKey = "home" | "drives" | "scan" | "apps" | "startup" | "system" | "junk" | "empty" | "dups" | "projects" | "repo" | "organize" | "tools" | "msi" | "history" | "settings" | "about";
 
 export const TITLES: Record<ViewKey, [string, string]> = {
   home: ["Início", "Descubra o que ocupa o seu disco e libere espaço com segurança."],
@@ -47,6 +48,7 @@ export const TITLES: Record<ViewKey, [string, string]> = {
   repo: ["Sobras de repositório", "Worktrees já integrados, clones descartáveis, builds e temporários de um projeto Git — com o motivo de cada recomendação e envio à Lixeira."],
   organize: ["Organizar pasta", "Proposta de organização em subpastas com prévia completa e desfazer."],
   tools: ["Ferramentas do Windows", "As ferramentas oficiais do Windows para sistema, disco, diagnóstico e reparo, num lugar só."],
+  msi: ["Auditoria do Windows Installer", "Analise os arquivos de instalação e atualização armazenados pelo Windows, identifique vínculos com programas instalados e possíveis inconsistências, sem comprometer a integridade do sistema."],
   history: ["Histórico e desfazer", "Operações concluídas, desfazer movimentações e restaurar da Lixeira."],
   settings: ["Configurações", "Integração opcional com o Claude e regras de proteção."],
   about: ["Sobre", "Versão, informações do computador e onde ficam os seus dados."],
@@ -101,6 +103,9 @@ const MENU = [
   { key: "settings", icon: <SettingOutlined />, label: "Configurações" },
   { key: "about", icon: <InfoCircleOutlined />, label: "Sobre" },
 ];
+
+// A Auditoria do Windows Installer ("msi") não tem item próprio: abre de dentro
+// de Ferramentas do Windows, que fica marcada no menu enquanto ela está aberta.
 
 /** Atalhos: Alt+1…9 e Alt+0 trocam entre as telas principais, na ordem do menu.
  *  Telas que entraram depois ficam sem número, para os atalhos antigos não mudarem. */
@@ -254,7 +259,7 @@ export function Shell() {
           {/* Logo e Tema ficam no lugar; o menu se ajusta à altura que sobra e só rola em janelas muito baixas. */}
           <div ref={menuBox} style={{ flex: 1, minHeight: 0, overflowY: "auto", scrollbarWidth: "thin" }}>
             <ConfigProvider theme={{ components: { Menu: { itemHeight: itemH, itemMarginBlock: MENU_GAP } } }}>
-              <Menu mode="inline" inlineIndent={18} selectedKeys={[view]} items={MENU} onClick={(e) => go(e.key as ViewKey)} style={{ borderInlineEnd: 0, background: "transparent" }} />
+              <Menu mode="inline" inlineIndent={18} selectedKeys={[view === "msi" ? "tools" : view]} items={MENU} onClick={(e) => go(e.key as ViewKey)} style={{ borderInlineEnd: 0, background: "transparent" }} />
             </ConfigProvider>
           </div>
           <div className="sider-foot">
@@ -281,6 +286,7 @@ export function Shell() {
             {pane("repo", <RepoView />)}
             {pane("organize", <OrganizeView active={on("organize")} />)}
             {pane("tools", <ToolsView active={on("tools")} />)}
+            {pane("msi", <MsiView />)}
             {pane("history", <HistoryView active={on("history")} />)}
             {pane("settings", <SettingsView active={on("settings")} />)}
             {pane("about", <AboutView active={on("about")} />)}

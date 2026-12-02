@@ -380,7 +380,45 @@ export const HELP: Record<ViewKey, HelpDoc> = {
       "SFC e DISM não mexem nos seus arquivos pessoais.",
       "O Windows cria no máximo um ponto de restauração a cada 24 horas por programa. Se já houver um recente, ele é mantido.",
     ],
-    tips: ["Vai mexer em driver ou instalar algo arriscado? Crie um ponto de restauração antes."],
+    tips: [
+      "Vai mexer em driver ou instalar algo arriscado? Crie um ponto de restauração antes.",
+      "Em Diagnóstico, a Auditoria do Windows Installer é uma análise do próprio Raio-X, somente leitura: mostra o que a pasta Installer do Windows guarda e a que programa cada arquivo pertence.",
+    ],
+  },
+
+  msi: {
+    intro: "Mostra o que está guardado na pasta Installer do Windows, onde ficam as cópias dos instaladores e das atualizações. O Windows usa essas cópias para reparar, atualizar e desinstalar programas. A tela diz quanto espaço a pasta ocupa, a que programa cada arquivo pertence e o que não pôde ser identificado. É só um diagnóstico: nada pode ser apagado daqui.",
+    steps: [
+      "Clique em “Iniciar análise”. Costuma levar poucos segundos e não pede administrador. Dá para cancelar a qualquer momento.",
+      "Veja primeiro o aviso do topo: ele diz se o inventário do Windows foi lido por completo ou se a análise ficou “não conclusiva”.",
+      "Olhe os números e os gráficos: espaço total, quanto está vinculado a programas, os maiores arquivos e os programas que mais ocupam espaço. Clicar numa barra filtra a lista.",
+      "Na lista, use a pesquisa e os filtros (classificação, extensão, fabricante e tamanho). “Agrupar por produto” junta os itens por programa.",
+      "Clique no ícone do olho (ou dê dois cliques na linha) para ver os detalhes: o motivo da classificação e as evidências encontradas.",
+      "“Exportar CSV” gera uma planilha; “Exportar JSON” gera o relatório completo, com as fontes consultadas e os limites da análise.",
+      "“Atualizar diagnóstico” refaz a análise, por exemplo depois de instalar ou desinstalar um programa.",
+    ],
+    terms: [
+      ["Vinculado", "O Windows Installer registra o arquivo para um programa instalado. Ele é necessário."],
+      ["Protegido", "Faz parte da estrutura do próprio Windows Installer (por exemplo a pasta $PatchCache$)."],
+      ["Possível órfão", "Todas as fontes foram lidas por completo e nenhuma registra o item. É só um indício: não quer dizer que seja seguro apagar."],
+      ["Indeterminado", "Não deu para concluir. Acontece com arquivos que não são de instalação ou quando alguma fonte não pôde ser lida."],
+      ["Inconsistente", "As fontes consultadas discordam sobre o item."],
+      ["Referência ausente", "O Windows registra um arquivo que não existe mais na pasta. Reparar ou desinstalar esse programa pode pedir o instalador original. Para atualizações já substituídas por outras mais novas isso costuma ser normal."],
+      ["Cobertura do diagnóstico", "Quantas das fontes consultadas responderam por inteiro: a lista oficial de programas, a lista oficial de atualizações e o Registro do Windows."],
+      ["Espaço autorizado para limpeza", "Sempre zero. Esta função não libera espaço; ela só explica o que existe."],
+      [".msi / .msp / .mst", "Pacote de instalação, pacote de atualização e arquivo de ajustes de uma instalação."],
+    ],
+    safety: [
+      "Esta tela só lê. Não existe botão para apagar, mover, pôr em quarentena ou mudar permissões.",
+      "O Raio-X bloqueia qualquer exclusão dentro das pastas críticas do Windows (Installer, WinSxS, System32, SysWOW64, servicing, DriverStore, Package Cache, System Volume Information e Recovery), em todas as telas, mesmo com administrador e mesmo com a sua confirmação.",
+      "A análise não segue links nem junctions e não usa a consulta Win32_Product, que poderia fazer o Windows reparar programas sozinho.",
+      "Se alguma fonte não puder ser lida, a tela avisa que a análise não foi conclusiva e não aponta nenhum item como possível órfão.",
+    ],
+    tips: [
+      "Quer liberar espaço de forma segura? Desinstale programas que você não usa (tela Programas instalados) ou use a Limpeza do sistema. Apagar arquivos da pasta Installer à mão pode quebrar atualizações e desinstalações.",
+      "O botão “Orientações da Microsoft” abre as páginas oficiais sobre o cache do Windows Installer.",
+      "Sem administrador, o Raio-X pode não enxergar programas instalados só para outros usuários do computador; quando isso acontece, aparece em “Fontes consultadas e limites”.",
+    ],
   },
 
   history: {

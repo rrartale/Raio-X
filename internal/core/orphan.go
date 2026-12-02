@@ -558,7 +558,11 @@ type scriptResult struct {
 	Backup string `json:"backup"`
 }
 
-const psPrelude = `$ErrorActionPreference = 'Continue'
+// psPrelude abre todo script do Raio-X: as funções de resultado e a
+// conferência das pastas críticas do Windows (protect.go).
+var psPrelude = psPreludeBase + psProtectFns(SystemProtection())
+
+const psPreludeBase = `$ErrorActionPreference = 'Continue'
 $res = New-Object System.Collections.ArrayList
 function Add-Res($id, $ok, $msg, $bak) { [void]$res.Add([pscustomobject]@{ id = $id; ok = [bool]$ok; msg = [string]$msg; backup = [string]$bak }) }
 function Save-Res($file) { [IO.File]::WriteAllText($file, (ConvertTo-Json -InputObject @($res) -Depth 3), (New-Object System.Text.UTF8Encoding $false)) }
@@ -597,11 +601,11 @@ func buildOrphanScript(p *OrphanPlan, sid, backupDir, resultFile string) string 
 			}
 			fmt.Fprintf(&b, "    if ($LASTEXITCODE -eq 0) { Add-Res %s $true '' %s } else { Add-Res %s $false (($o | Out-String).Trim()) %s }\n  }\n}\n", psq(it.ID), psq(bak), psq(it.ID), psq(bak))
 		case "shortcut":
-			fmt.Fprintf(&b, "if (-not (Test-Path -LiteralPath %s)) { Add-Res %s $true 'Já não existia.' '' } else { try { [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteFile(%s, 'OnlyErrorDialogs', 'SendToRecycleBin'); Add-Res %s $true '' '' } catch { Add-Res %s $false $_.Exception.Message '' } }\n",
+			fmt.Fprintf(&b, "if (-not (Test-Path -LiteralPath %s)) { Add-Res %s $true 'Já não existia.' '' } else { try { Send-RxBin %s; Add-Res %s $true '' '' } catch { Add-Res %s $false $_.Exception.Message '' } }\n",
 				psq(it.Path), psq(it.ID), psq(it.Path), psq(it.ID), psq(it.ID))
 		case "folder":
-			fmt.Fprintf(&b, "if (-not (Test-Path -LiteralPath %s)) { Add-Res %s $true 'Já não existia.' '' } elseif (@(Get-ChildItem -LiteralPath %s -Force).Count -gt 0) { Add-Res %s $true 'Mantida: ainda tem outros itens.' '' } else { try { [IO.Directory]::Delete(%s); Add-Res %s $true '' '' } catch { Add-Res %s $false $_.Exception.Message '' } }\n",
-				psq(it.Path), psq(it.ID), psq(it.Path), psq(it.ID), psq(it.Path), psq(it.ID), psq(it.ID))
+			fmt.Fprintf(&b, "if (-not (Test-Path -LiteralPath %s)) { Add-Res %s $true 'Já não existia.' '' } elseif (@(Get-ChildItem -LiteralPath %s -Force).Count -gt 0) { Add-Res %s $true 'Mantida: ainda tem outros itens.' '' } elseif (Test-RxProtected %s) { Add-Res %s $false 'Pasta crítica do Windows ou caminho com link; ela foi preservada.' '' } else { try { [IO.Directory]::Delete(%s); Add-Res %s $true '' '' } catch { Add-Res %s $false $_.Exception.Message '' } }\n",
+				psq(it.Path), psq(it.ID), psq(it.Path), psq(it.ID), psq(it.Path), psq(it.ID), psq(it.Path), psq(it.ID), psq(it.ID))
 		}
 	}
 	b.WriteString("Save-Res $out\n")

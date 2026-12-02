@@ -2,7 +2,10 @@
 # Wails v3 + React (Vite). Uso (PowerShell, na pasta do projeto):
 #   .\build-windows.ps1            # testes + build
 #   .\build-windows.ps1 -SkipTests
-param([switch]$SkipTests)
+#   .\build-windows.ps1 -Version 2.5.0-rc.1 -OutFile build\bin\homologacao\RaioXDoDisco-2.5.0-rc.1.exe
+#       versão candidata para homologação: outro nome e outra pasta, sem trocar
+#       o build\bin\RaioXDoDisco.exe que está em uso
+param([switch]$SkipTests, [string]$Version = '', [string]$OutFile = 'build\bin\RaioXDoDisco.exe')
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
 
@@ -59,7 +62,9 @@ try {
 } finally { Pop-Location }
 
 Write-Host '> Compilando o executável...'
-New-Item -ItemType Directory -Force build\bin | Out-Null
+$outDir = Split-Path -Parent $OutFile
+if (-not $outDir) { $outDir = '.' }
+New-Item -ItemType Directory -Force $outDir | Out-Null
 try {
     $env:CGO_ENABLED = '0'
     # Commit do Git para a tela Sobre (o -buildvcs fica desligado de propósito).
@@ -67,11 +72,12 @@ try {
     $commitTime = (git log -1 --format=%cI 2>$null)
     $dirty = if (git status --porcelain 2>$null) { 'true' } else { 'false' }
     $ld = "-w -s -H windowsgui -X main.gitCommit=$commit -X main.gitCommitTime=$commitTime -X main.gitDirty=$dirty"
-    go build -tags production -trimpath -buildvcs=false -ldflags="$ld" -o build\bin\RaioXDoDisco.exe .
+    if ($Version) { $ld += " -X main.version=$Version" }
+    go build -tags production -trimpath -buildvcs=false -ldflags="$ld" -o $OutFile .
     Check 'build do executável (feche o Raio-X se ele estiver aberto)'
 } finally {
     Remove-Item *.syso -Force -ErrorAction SilentlyContinue
 }
 
-Get-ChildItem build\bin -File | ForEach-Object { Write-Host ('  {0}  ({1} MB)' -f $_.Name, [math]::Round($_.Length / 1MB, 1)) }
-Write-Host 'Pronto. Aplicativo em build\bin\RaioXDoDisco.exe'
+Get-Item $OutFile | ForEach-Object { Write-Host ('  {0}  ({1} MB)' -f $_.Name, [math]::Round($_.Length / 1MB, 1)) }
+Write-Host "Pronto. Aplicativo em $OutFile"

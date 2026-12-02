@@ -17,6 +17,8 @@ type TreeNode struct {
 	Count    int        `json:"count"` // other: quantas pastas foram agrupadas
 	Denied   bool       `json:"denied"`
 	Children []TreeNode `json:"children"`
+	// Protected: pasta crítica do Windows (ou dentro de uma): nome dela.
+	Protected string `json:"protected"`
 }
 
 const (
@@ -50,6 +52,9 @@ func (s *Scan) Treemap(path string) (TreeNode, error) {
 
 func treeBuild(n *dirNode, path string, depth int, min int64) TreeNode {
 	t := TreeNode{Name: n.name, Path: path, Size: n.size, Files: n.subFiles, Kind: "dir", Denied: n.denied}
+	if d, ok := SystemProtection().Find(path); ok {
+		t.Protected = d.Label
+	}
 	if depth == 0 || len(n.children) == 0 {
 		return t
 	}

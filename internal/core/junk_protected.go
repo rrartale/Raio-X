@@ -86,6 +86,16 @@ func (js *JunkScan) revalidateProtected(it *JunkItem) string {
 	if js.guard == nil || !js.guard.inProtectedRoot(it.Path) {
 		return "O arquivo não está em Arquivos de Programas nem em ProgramData."
 	}
+	// pastas críticas (Package Cache, por exemplo) ficam de fora, mesmo com
+	// administrador; confere também o caminho real
+	if err := js.guard.protection().CheckModify(it.Path); err != nil {
+		return err.Error()
+	}
+	// pastas críticas (Package Cache, por exemplo) ficam de fora, mesmo com
+	// administrador; confere também o caminho real
+	if err := js.guard.protection().CheckModify(it.Path); err != nil {
+		return err.Error()
+	}
 	if junkKind(filepath.Base(it.Path)) == "" {
 		return "O nome do arquivo não é de um tipo de arquivo inútil conhecido."
 	}
@@ -166,7 +176,6 @@ func buildJunkScript(items []*JunkItem, resultFile string) string {
 	var b strings.Builder
 	b.WriteString("# Raio-X do Disco: arquivos inúteis protegidos para a Lixeira\n")
 	b.WriteString(psPrelude)
-	b.WriteString("Add-Type -AssemblyName Microsoft.VisualBasic\n")
 	b.WriteString("$out = " + psq(resultFile) + "\n")
 	b.WriteString(`function Send-Junk($id, $path, $size, $ticks) {
   try {
@@ -175,7 +184,7 @@ func buildJunkScript(items []*JunkItem, resultFile string) string {
   if ($f.PSIsContainer -or ($f.Attributes -band [IO.FileAttributes]::ReparsePoint)) { Add-Res $id $false 'O arquivo foi trocado por um link ou por uma pasta.' ''; return }
   if ($f.Length -ne $size -or $f.LastWriteTimeUtc.Ticks -ne $ticks) { Add-Res $id $false 'O arquivo mudou depois da busca; foi preservado.' ''; return }
   try {
-    [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteFile($path, 'OnlyErrorDialogs', 'SendToRecycleBin')
+    Send-RxBin $path
     Add-Res $id $true '' ''
   } catch { Add-Res $id $false $_.Exception.Message '' }
 }

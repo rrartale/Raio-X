@@ -780,7 +780,7 @@ func RemoveInvalidStartup(items []StartupItem, j *Journal, backupRoot, logRoot s
 			}
 			p := pending{it: it, elevate: it.Scope == "machine"}
 			if p.elevate {
-				fmt.Fprintf(&elevated, "try { [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteFile(%s, 'OnlyErrorDialogs', 'SendToRecycleBin'); Add-Res %s $true '' '' } catch { Add-Res %s $false $_.Exception.Message '' }\n",
+				fmt.Fprintf(&elevated, "try { Send-RxBin %s; Add-Res %s $true '' '' } catch { Add-Res %s $false $_.Exception.Message '' }\n",
 					psq(it.file), psq(it.ID), psq(it.ID))
 			}
 			todo = append(todo, p)

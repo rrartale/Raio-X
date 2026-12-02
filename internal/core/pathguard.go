@@ -15,8 +15,26 @@ import (
 type Guard struct {
 	windowsDir   string
 	profile      string
-	forbiddenSub []string // a pasta e tudo abaixo dela
-	appData      string   // pasta de dados do próprio Raio-X (e tudo abaixo dela)
+	forbiddenSub []string    // a pasta e tudo abaixo dela
+	appData      string      // pasta de dados do próprio Raio-X (e tudo abaixo dela)
+	prot         *Protection // pastas críticas do Windows (nil = as deste computador)
+}
+
+// protection devolve a proteção das pastas críticas usada por este Guard.
+func (g *Guard) protection() *Protection {
+	if g != nil && g.prot != nil {
+		return g.prot
+	}
+	return SystemProtection()
+}
+
+// Critical diz se o caminho fica em uma pasta crítica do Windows e devolve o
+// motivo ("" quando não fica). Serve para marcar itens nas listas.
+func (g *Guard) Critical(path string) string {
+	if d, ok := g.protection().Find(path); ok {
+		return d.Label + ": " + d.Why
+	}
+	return ""
 }
 
 // ProtectAppData bloqueia a pasta de dados do Raio-X: organizar ou limpar
@@ -171,6 +189,12 @@ func (g *Guard) ValidateWorkFolder(p string) (string, error) {
 }
 
 func (g *Guard) checkForbidden(n string) error {
+	// Pastas críticas do Windows vêm primeiro, com o motivo próprio delas
+	// (inclusive as que ficam fora da pasta do Windows, como Package Cache,
+	// System Volume Information e Recovery).
+	if d, ok := g.protection().Find(n); ok {
+		return &ProtectedError{Path: n, Dir: d}
+	}
 	if IsDriveRoot(n) {
 		return fmt.Errorf("a raiz da unidade (%s) só pode ser analisada em modo de leitura. Para mover arquivos ou enviar itens à Lixeira, escolha uma pasta de trabalho específica, como D:\\Projetos.", n)
 	}
@@ -191,7 +215,8 @@ func (g *Guard) checkForbidden(n string) error {
 	if g.appData != "" && IsWithin(g.appData, n, true) {
 		return fmt.Errorf("a pasta de dados do Raio-X (%s) guarda o histórico, o Desfazer e as cópias de segurança; nada pode ser movido ou enviado à Lixeira nela.", g.appData)
 	}
-	return nil
+	// uma pasta de cima que contenha uma pasta crítica também fica de fora
+	return g.protection().CheckPath(n)
 }
 
 // EnsureInside confirma que target fica dentro de root e que nenhum componente

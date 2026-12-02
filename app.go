@@ -43,6 +43,7 @@ type App struct {
 	icons      map[string]string
 	uninst     *core.UninstallLog
 	leftScan   *core.LeftoverScan
+	msiAudit   *core.MsiAudit
 	dataDir    string
 	initErr    string
 	sysBusy    bool
@@ -744,10 +745,11 @@ func (a *App) CreateRestorePoint(description string) (core.RestorePointResult, e
 }
 
 // SaveTextFile pergunta onde salvar e grava o texto (exportações). Devolve o
-// caminho escolhido, ou "" se o usuário cancelar. Só grava .csv, .html ou .txt.
+// caminho escolhido, ou "" se o usuário cancelar. Só grava .csv, .html, .txt
+// ou .json.
 func (a *App) SaveTextFile(title, filename, content string) (string, error) {
 	ext := strings.ToLower(filepath.Ext(filename))
-	filters := map[string][2]string{".csv": {"Planilha CSV (*.csv)", "*.csv"}, ".html": {"Página HTML (*.html)", "*.html"}, ".txt": {"Texto (*.txt)", "*.txt"}}
+	filters := map[string][2]string{".csv": {"Planilha CSV (*.csv)", "*.csv"}, ".html": {"Página HTML (*.html)", "*.html"}, ".txt": {"Texto (*.txt)", "*.txt"}, ".json": {"Arquivo JSON (*.json)", "*.json"}}
 	f, ok := filters[ext]
 	if !ok || strings.ContainsAny(filename, `\/:*?"<>|`) {
 		return "", errors.New("tipo de arquivo não permitido")
@@ -855,6 +857,92 @@ func (a *App) ListWindowsTools() []core.WindowsTool { return core.ListWindowsToo
 
 // RunWindowsTool abre uma ferramenta da lista fixa.
 func (a *App) RunWindowsTool(id string) error { return core.RunWindowsTool(id) }
+
+// ---------- Pastas críticas e Auditoria do Windows Installer ----------
+
+// GetProtectedDirs lista as pastas críticas do Windows, em que o Raio-X nunca
+// apaga nem move nada (internal/core/protect.go).
+func (a *App) GetProtectedDirs() []core.CriticalDir { return core.SystemProtection().Dirs() }
+
+// StartMsiAudit começa a auditoria do cache do Windows Installer. Somente
+// leitura: nada é apagado, movido ou alterado. O andamento chega pelo evento
+// msi:progress e o fim pelo msi:done (com o ID da auditoria).
+func (a *App) StartMsiAudit() (core.MsiProgress, error) {
+	a.mu.Lock()
+	if a.msiAudit != nil && a.msiAudit.Progress().Running {
+		a.mu.Unlock()
+		return core.MsiProgress{}, errors.New("já existe uma análise em andamento")
+	}
+	m := core.NewSystemMsiAudit()
+	a.msiAudit = m
+	a.mu.Unlock()
+	m.Start(context.Background())
+	go func() {
+		t := time.NewTicker(200 * time.Millisecond)
+		defer t.Stop()
+		done := waitChan(m.Wait)
+		for {
+			select {
+			case <-t.C:
+				emit("msi:progress", m.Progress())
+			case <-done:
+				emit("msi:progress", m.Progress())
+				emit("msi:done", m.ID)
+				return
+			}
+		}
+	}()
+	return m.Progress(), nil
+}
+
+// CancelMsiAudit interrompe a auditoria em andamento.
+func (a *App) CancelMsiAudit() {
+	a.mu.Lock()
+	m := a.msiAudit
+	a.mu.Unlock()
+	if m != nil {
+		m.Cancel()
+	}
+}
+
+func (a *App) msiResult(scanID string) (core.MsiAuditResult, error) {
+	a.mu.Lock()
+	m := a.msiAudit
+	a.mu.Unlock()
+	if m == nil || m.ID != scanID {
+		return core.MsiAuditResult{}, errors.New("a análise mudou; analise de novo")
+	}
+	if m.Progress().Running {
+		return core.MsiAuditResult{}, errors.New("a análise ainda está em andamento")
+	}
+	return m.Result(), nil
+}
+
+// GetMsiAuditResult devolve o resultado da auditoria.
+func (a *App) GetMsiAuditResult(scanID string) (core.MsiAuditResult, error) {
+	return a.msiResult(scanID)
+}
+
+// ExportMsiAudit gera o relatório da auditoria ("csv" ou "json"), pergunta
+// onde salvar e devolve o caminho escolhido ("" se o usuário cancelar).
+func (a *App) ExportMsiAudit(scanID, format string) (string, error) {
+	r, err := a.msiResult(scanID)
+	if err != nil {
+		return "", err
+	}
+	name := "auditoria-windows-installer-" + time.Now().Format("2006-01-02")
+	switch format {
+	case "csv":
+		return a.SaveTextFile("Salvar o relatório (CSV)", name+".csv", core.MsiReportCSV(r))
+	case "json":
+		doc, err := core.MsiReportJSON(r, version)
+		if err != nil {
+			return "", errors.New("não foi possível gerar o relatório: " + err.Error())
+		}
+		return a.SaveTextFile("Salvar o relatório (JSON)", name+".json", doc)
+	}
+	return "", errors.New("formato de relatório desconhecido")
+}
 
 // ---------- Projetos ----------
 

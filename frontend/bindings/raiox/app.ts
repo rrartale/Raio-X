@@ -69,6 +69,13 @@ export function CancelJunkScan(): $CancellablePromise<void> {
 }
 
 /**
+ * CancelMsiAudit interrompe a auditoria em andamento.
+ */
+export function CancelMsiAudit(): $CancellablePromise<void> {
+    return $Call.ByID(714872081);
+}
+
+/**
  * CancelProjectScan interrompe a busca.
  */
 export function CancelProjectScan(): $CancellablePromise<void> {
@@ -187,6 +194,14 @@ export function ExploreSysCategory(id: string): $CancellablePromise<core$0.SysEx
 }
 
 /**
+ * ExportMsiAudit gera o relatório da auditoria ("csv" ou "json"), pergunta
+ * onde salvar e devolve o caminho escolhido ("" se o usuário cancelar).
+ */
+export function ExportMsiAudit(scanID: string, format: string): $CancellablePromise<string> {
+    return $Call.ByID(2655339065, scanID, format);
+}
+
+/**
  * FindDuplicateFiles procura arquivos repetidos (mesmo conteúdo) dentro de
  * uma pasta ou unidade, ignorando os menores que minSize (somente leitura).
  * O andamento chega pelo evento "dupfind:progress".
@@ -265,6 +280,21 @@ export function GetJunkResult(scanID: string): $CancellablePromise<core$0.JunkRe
  */
 export function GetLevel(id: string, path: string): $CancellablePromise<core$0.Level> {
     return $Call.ByID(877627727, id, path);
+}
+
+/**
+ * GetMsiAuditResult devolve o resultado da auditoria.
+ */
+export function GetMsiAuditResult(scanID: string): $CancellablePromise<core$0.MsiAuditResult> {
+    return $Call.ByID(1542807692, scanID);
+}
+
+/**
+ * GetProtectedDirs lista as pastas críticas do Windows, em que o Raio-X nunca
+ * apaga nem move nada (internal/core/protect.go).
+ */
+export function GetProtectedDirs(): $CancellablePromise<core$0.CriticalDir[] | null> {
+    return $Call.ByID(4213588887);
 }
 
 /**
@@ -503,7 +533,8 @@ export function SaveClaudeSettings(key: string, model: string): $CancellableProm
 
 /**
  * SaveTextFile pergunta onde salvar e grava o texto (exportações). Devolve o
- * caminho escolhido, ou "" se o usuário cancelar. Só grava .csv, .html ou .txt.
+ * caminho escolhido, ou "" se o usuário cancelar. Só grava .csv, .html, .txt
+ * ou .json.
  */
 export function SaveTextFile(title: string, filename: string, content: string): $CancellablePromise<string> {
     return $Call.ByID(523683609, title, filename, content);
@@ -554,6 +585,15 @@ export function SetStartupEnabled(id: string, enable: boolean): $CancellableProm
  */
 export function StartJunkScan(): $CancellablePromise<core$0.JunkProgress> {
     return $Call.ByID(340104148);
+}
+
+/**
+ * StartMsiAudit começa a auditoria do cache do Windows Installer. Somente
+ * leitura: nada é apagado, movido ou alterado. O andamento chega pelo evento
+ * msi:progress e o fim pelo msi:done (com o ID da auditoria).
+ */
+export function StartMsiAudit(): $CancellablePromise<core$0.MsiProgress> {
+    return $Call.ByID(1576287125);
 }
 
 /**

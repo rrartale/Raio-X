@@ -87,6 +87,11 @@ func recycleBatch(paths []string) []error {
 				errs[i] = errVanished
 				continue
 			}
+			// pasta crítica do Windows: o item fica e leva o motivo
+			if err := guardModify(paths[i]); err != nil {
+				errs[i] = err
+				continue
+			}
 			pending = append(pending, i)
 		}
 		// Se um item der erro, o Shell pode parar no meio: manda de novo o

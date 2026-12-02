@@ -18,7 +18,7 @@ function title(n: TreeNode): string {
 
 function describe(b: Box): string {
   const n = b.node;
-  return `${n.kind === "dir" ? "Pasta " : ""}${title(n)}, ${fmtBytes(n.size)}, ${fmtPct(b.share * 100)} da pasta que a contém`;
+  return `${n.kind === "dir" ? "Pasta " : ""}${title(n)}, ${fmtBytes(n.size)}, ${fmtPct(b.share * 100)} da pasta que a contém${n.protected ? ", pasta crítica do Windows (protegida)" : ""}`;
 }
 
 /** Os blocos. Separado e memorizado: mexer o mouse só redesenha a etiqueta. */
@@ -34,11 +34,11 @@ const Boxes = memo(function Boxes({ boxes }: { boxes: Box[] }) {
         const focus = b.depth === 1 && canOpen(n) ? { tabIndex: 0, role: "button", "aria-label": describe(b) + ". Enter abre a pasta." } : {};
         let label: ReactNode = null;
         if (b.open) {
-          label = w >= 60 && <div className="tm-head"><span className="tm-name">{title(n)}</span>{w >= 150 && <span className="tm-size">{fmtBytes(n.size)}</span>}</div>;
+          label = w >= 60 && <div className="tm-head"><span className="tm-name">{n.protected && <LockOutlined />} {title(n)}</span>{w >= 150 && <span className="tm-size">{fmtBytes(n.size)}</span>}</div>;
         } else if (w >= 54 && h >= 20) {
           label = (
             <div className="tm-label">
-              <div className="tm-name">{n.denied && <LockOutlined />} {title(n)}</div>
+              <div className="tm-name">{(n.denied || n.protected) && <LockOutlined />} {title(n)}</div>
               {h >= 36 && <div className="tm-size">{fmtBytes(n.size)}</div>}
             </div>
           );
@@ -115,6 +115,7 @@ export function Treemap({ root, height = 520, onOpen }: { root: TreeNode; height
               {fmtPct(hover.box.share * 100)} {hover.box.depth === 1 ? "desta pasta" : "da pasta que a contém"} · {plural(n.files, "arquivo", "arquivos")}
               {n.denied && " · sem permissão de leitura"}
             </div>
+            {n.protected && <div className="tm-tip-sub"><LockOutlined /> Pasta crítica do Windows ({n.protected}): o Raio-X nunca apaga nada aqui.</div>}
             {n.kind === "files" && <div className="tm-tip-sub">Arquivos que estão direto nesta pasta, fora de subpastas.</div>}
             {n.kind === "other" && <div className="tm-tip-sub">Itens pequenos demais para ter um bloco cada um.</div>}
             {canOpen(n) && <div className="tm-tip-hint">Clique para entrar nesta pasta</div>}

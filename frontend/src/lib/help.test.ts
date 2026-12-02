@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { HELP } from "./help";
 
-// Mesmas telas do menu (Shell.tsx). Se uma tela nova entrar no menu sem
+// Mesmas telas do Shell.tsx (as do menu e a Auditoria do Windows Installer,
+// que abre de dentro de Ferramentas). Se uma tela nova entrar no menu sem
 // ajuda, o TypeScript já reclama (HELP é Record<ViewKey, …>); aqui o teste
 // confere que nenhuma ajuda ficou vazia ou pela metade.
-const VIEWS = ["home", "drives", "scan", "apps", "startup", "system", "junk", "empty", "dups", "projects", "repo", "organize", "tools", "history", "settings", "about"];
+const VIEWS = ["home", "drives", "scan", "apps", "startup", "system", "junk", "empty", "dups", "projects", "repo", "organize", "tools", "msi", "history", "settings", "about"];
 
 describe("ajuda das telas", () => {
   it("existe para todas as telas do menu, e só para elas", () => {

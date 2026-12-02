@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useState } from "react";
 import { Alert, Button, Flex, Skeleton, Tag, Tooltip } from "antd";
 import {
-  AlertOutlined, BugOutlined, CheckCircleFilled, ClearOutlined, CodeOutlined, DashboardOutlined, DatabaseOutlined,
+  AlertOutlined, AuditOutlined, BugOutlined, CheckCircleFilled, ClearOutlined, CodeOutlined, DashboardOutlined, DatabaseOutlined,
   DesktopOutlined, FileSearchOutlined, GlobalOutlined, HddOutlined, HistoryOutlined, InfoCircleOutlined, LineChartOutlined, PartitionOutlined,
   ProfileOutlined, SafetyOutlined, ScheduleOutlined, SettingOutlined, ThunderboltOutlined, ToolOutlined, UsbOutlined, WarningFilled,
 } from "@ant-design/icons";
 import { api, type RestoreStatus, type WindowsTool } from "../api";
-import { PageHeader } from "../Shell";
+import { PageHeader, useNav } from "../Shell";
 import { errMsg, fmtDate } from "../lib/format";
 import { useBusy, useUi } from "../lib/ui";
 
@@ -28,6 +28,7 @@ const GROUPS: { key: string; title: string; sub: string; color: string }[] = [
 export function ToolsView({ active }: { active: boolean }) {
   const { toast, showError, confirm } = useUi();
   const busy = useBusy();
+  const { go } = useNav();
   const [tools, setTools] = useState<WindowsTool[] | null>(null);
   const [rs, setRs] = useState<RestoreStatus | null>(null);
 
@@ -114,6 +115,15 @@ export function ToolsView({ active }: { active: boolean }) {
                 description="O DISM conserta o repositório de onde o SFC tira as cópias boas. Nenhum dos dois mexe nos seus arquivos pessoais." />
             )}
             <div className="about-features">
+              {g.key === "diag" && (
+                <button className="about-feature" onClick={() => go("msi")} style={{ ["--accent" as string]: g.color, gridColumn: "span 2" }}>
+                  <span className="about-feature-ico"><AuditOutlined /></span>
+                  <span className="about-feature-body">
+                    <b>Auditoria do Windows Installer<Tag variant="filled" style={{ marginLeft: 6, marginInlineEnd: 0, fontWeight: 400 }}>do Raio-X · somente leitura</Tag></b>
+                    <span>Analise os arquivos de instalação e atualização armazenados pelo Windows, identifique vínculos com programas instalados e possíveis inconsistências, sem comprometer a integridade do sistema.</span>
+                  </span>
+                </button>
+              )}
               {list.map((t) => (
                 <button key={t.id} className="about-feature" onClick={() => run(t)} style={{ ["--accent" as string]: g.color }}>
                   <span className="about-feature-ico">{ICON[t.id] || <CodeOutlined />}</span>
