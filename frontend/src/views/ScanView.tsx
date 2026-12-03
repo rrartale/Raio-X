@@ -9,7 +9,7 @@ import { ColumnPicker, Grid } from "../components/Grid";
 import { SizeBars, type BarDatum } from "../components/Charts";
 import { Treemap } from "../components/Treemap";
 import { getScanView, setScanView, type ScanViewMode } from "../lib/prefs";
-import { errMsg, fmtBytes, fmtDate, fmtDuration, fmtPct, nf, norm, pct, plural } from "../lib/format";
+import { errMsg, fmtBytes, fmtDate, fmtDuration, fmtPct, nf, norm, pct, plural, relDays } from "../lib/format";
 import { useUi } from "../lib/ui";
 
 const NO_EXT = "(sem extensão)";
@@ -49,6 +49,10 @@ export function ScanView({ active }: { active: boolean }) {
   const [ext, setExt] = useState<string | null>(null);
   const [mode, setMode] = useState<ScanViewMode>(getScanView);
   const [tree, setTree] = useState<TreeNode | null>(null);
+  // saved: o que está na tela é a última análise guardada, não uma feita agora
+  const [saved, setSaved] = useState(false);
+  const [opening, setOpening] = useState(false);
+  const triedSaved = useRef(false);
   const idRef = useRef<string | null>(null);
   const filesApi = useRef<GridApi<FileEntry> | null>(null);
 
@@ -69,7 +73,23 @@ export function ScanView({ active }: { active: boolean }) {
     if (!scanReq) return;
     idRef.current = scanReq.id;
     setRunning(true); setProgress(null); setSummary(null); setGrowth(null); setLevel(null); setTree(null); setFiles([]); setQ(""); setExt(null);
+    setSaved(false); setOpening(false);
   }, [scanReq]);
+
+  // Na primeira vez que a tela aparece sem análise pedida, abre a última
+  // análise guardada: o resultado vem na hora, sem ler o disco de novo.
+  useEffect(() => {
+    if (!active || triedSaved.current || scanReq) return;
+    triedSaved.current = true;
+    setOpening(true);
+    api.OpenLastScan().then(async (s) => {
+      if (!s || idRef.current) return; // nada guardado, ou uma análise nova começou enquanto abria
+      idRef.current = s.scanId;
+      setSummary(s);
+      setSaved(true);
+      await openLevel(s.root);
+    }).catch(() => { /* sem análise guardada: fica a tela inicial */ }).finally(() => setOpening(false));
+  }, [active, scanReq, openLevel]);
 
   useEffect(() => {
     const offP = onEvent<ScanProgress>("scan:progress", (p) => { if (p.scanId === idRef.current) setProgress(p); });
@@ -118,21 +138,24 @@ export function ScanView({ active }: { active: boolean }) {
   const header = (
     <PageHeader view="scan" actions={summary && !running ? <Button data-hotkey="refresh" icon={<ReloadOutlined />} onClick={() => startScan(summary.root)}>Analisar novamente</Button> : undefined} />
   );
-  void active;
 
-  if (!scanReq) {
+  if (!scanReq && !summary) {
     return (
       <>
         {header}
         <Section>
-          <EmptyState text={<>Nenhuma análise ainda. Escolha uma unidade em <b>Unidades</b> ou analise uma pasta:</>} />
-          <PathPicker value={scanPath} onChange={setScanPath} placeholder="D:\Projetos" actionLabel="Analisar" onAction={(p) => startScan(p)} />
+          {opening
+            ? <Flex vertical align="center" gap={12} style={{ padding: 32 }}><Spin size="large" /><Typography.Text type="secondary">Abrindo a última análise guardada…</Typography.Text></Flex>
+            : <>
+                <EmptyState text={<>Nenhuma análise ainda. Escolha uma unidade em <b>Unidades</b> ou analise uma pasta:</>} />
+                <PathPicker value={scanPath} onChange={setScanPath} placeholder="D:\Projetos" actionLabel="Analisar" onAction={(p) => startScan(p)} />
+              </>}
         </Section>
       </>
     );
   }
 
-  if (running) {
+  if (running && scanReq) {
     const p = progress || { current: scanReq.root, files: 0, bytes: 0, dirs: 0, denied: 0, elapsedMs: 0 } as ScanProgress;
     return (
       <>
@@ -174,6 +197,12 @@ export function ScanView({ active }: { active: boolean }) {
   return (
     <>
       {header}
+      {saved && (
+        <Alert type="info" showIcon icon={<HistoryOutlined />} style={{ marginBottom: 16 }}
+          title={<>Análise guardada de {fmtDate(summary.finishedAt, true)} ({relDays(summary.finishedAt)})</>}
+          description="O Raio-X abriu o resultado da última análise, sem ler o disco de novo. Os números são os daquele momento: o que mudou depois não aparece."
+          action={<Button type="primary" icon={<ReloadOutlined />} onClick={() => startScan(summary.root)}>Atualizar agora</Button>} />
+      )}
       {summary.partial && <Alert type="warning" showIcon style={{ marginBottom: 16 }} title="Resultado parcial" description="A análise foi interrompida antes do fim; tamanhos e listas abaixo consideram só o que foi lido até o cancelamento." />}
       <Kpis items={[
         { label: "Pasta analisada", value: <span className="kpi-value path">{summary.root}</span> },

@@ -436,6 +436,16 @@ export function OpenFolder(path: string): $CancellablePromise<void> {
 }
 
 /**
+ * OpenLastScan devolve a última análise completa, para a tela abrir na hora:
+ * a que ainda está na memória ou, se não houver, a guardada em disco na última
+ * vez. Nulo quando não há nenhuma ou quando há uma análise em andamento. Não
+ * lê o disco analisado: os números são os do momento daquela análise.
+ */
+export function OpenLastScan(): $CancellablePromise<core$0.ScanSummary | null> {
+    return $Call.ByID(2243257864);
+}
+
+/**
  * OpenRecycleBin abre a Lixeira.
  */
 export function OpenRecycleBin(): $CancellablePromise<void> {

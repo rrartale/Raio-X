@@ -57,6 +57,12 @@ export async function GetScanSummary(id: string): Promise<T.ScanSummary> {
     categories: cats.map(([key, label, gb, files]) => ({ key, label, bytes: gb * GB, files })), durationMs: 2100, finishedAt: now,
   };
 }
+// Última análise guardada: na prévia, uma análise do C:\ feita ontem.
+export async function OpenLastScan(): Promise<T.ScanSummary | null> {
+  await wait(500);
+  scanRoot = "C:\\";
+  return { ...(await GetScanSummary(nid())), finishedAt: now - 26 * 3600e3, durationMs: 47_000 };
+}
 export async function GetScanGrowth(_id: string): Promise<T.ScanGrowth | null> {
   const r = scanRoot.replace(/\\$/, "");
   const it = (rel: string, before: number, after: number, extra: Partial<T.GrowthItem> = {}): T.GrowthItem => ({ path: r + "\\" + rel, rel, before, after, delta: after - before, new: false, gone: false, ...extra });

@@ -210,12 +210,55 @@ func (a *App) StartScan(path string) (string, error) {
 					a.growth = map[string]*core.ScanGrowth{s.ID: g}
 					a.mu.Unlock()
 				}
-				emit("scan:done", s.Summary())
+				sum := s.Summary()
+				emit("scan:done", sum)
+				// Depois de avisar a tela: guarda a análise completa para a
+				// próxima abertura. Se a gravação falhar, a análise guardada
+				// antes continua valendo.
+				if a.dataDir != "" && !sum.Cancelled {
+					_ = s.SaveLast(filepath.Join(a.dataDir, "analises"))
+				}
 				return
 			}
 		}
 	}()
 	return s.ID, nil
+}
+
+// OpenLastScan devolve a última análise completa, para a tela abrir na hora:
+// a que ainda está na memória ou, se não houver, a guardada em disco na última
+// vez. Nulo quando não há nenhuma ou quando há uma análise em andamento. Não
+// lê o disco analisado: os números são os do momento daquela análise.
+func (a *App) OpenLastScan() *core.ScanSummary {
+	a.mu.Lock()
+	cur := a.activeScan
+	dir := a.dataDir
+	a.mu.Unlock()
+	if cur != nil {
+		if !cur.Done() {
+			return nil
+		}
+		if sum := cur.Summary(); !sum.Cancelled {
+			return &sum
+		}
+	}
+	if dir == "" {
+		return nil
+	}
+	s, err := core.LoadLastScan(filepath.Join(dir, "analises"))
+	if err != nil {
+		return nil
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.activeScan != cur { // uma análise nova começou enquanto o arquivo era lido
+		return nil
+	}
+	a.scans = map[string]*core.Scan{s.ID: s}
+	a.activeScan = s
+	a.growth = nil
+	sum := s.Summary()
+	return &sum
 }
 
 func waitChan(wait func()) <-chan struct{} {

@@ -67,6 +67,7 @@ export const HELP: Record<ViewKey, HelpDoc> = {
       "Na tabela dos maiores arquivos, pesquise pelo nome (Ctrl+F), filtre por extensão e ordene por tamanho ou data.",
       "Achou algo grande? Os botões ao lado do nome copiam o caminho ou abrem o local no Explorador, para você decidir o que fazer com o arquivo.",
       "Para ler tudo de novo depois de mudar algo, clique em “Analisar novamente” (ou F5).",
+      "Ao abrir o aplicativo, esta tela já mostra a última análise completa, sem ler o disco de novo. Um aviso no topo diz de quando ela é; clique em “Atualizar agora” para ler o disco outra vez.",
     ],
     terms: [
       ["Maiores pastas", "As 10 pastas que mais ocupam no nível que você está vendo, já somando tudo o que está dentro delas."],
@@ -76,11 +77,13 @@ export const HELP: Record<ViewKey, HelpDoc> = {
       ["Maiores arquivos", "Os 5.000 maiores arquivos encontrados na análise inteira."],
       ["Por categoria", "Quanto ocupa cada tipo de arquivo: vídeos, imagens, documentos, compactados, programas e outros."],
       ["Resultado parcial", "A análise foi cancelada ou interrompida. Os números mostram só o que foi lido até ali."],
+      ["Análise guardada", "O resultado da última análise completa, guardado neste computador para abrir na hora. Mostra o disco como estava naquele dia e hora: o que mudou depois só aparece ao atualizar."],
       ["Pastas sem permissão", "Pastas que o Windows não deixou ler (normalmente do sistema ou de outro usuário). O tamanho delas não entra na soma."],
     ],
     safety: [
       "Nada é apagado, movido ou alterado. A análise só lê nomes, tamanhos e datas.",
       "Atalhos especiais de pasta (links e junctions) não são seguidos, para não contar o mesmo espaço duas vezes.",
+      "A análise guardada fica só neste computador, na pasta de dados do Raio-X, e tem apenas o que a tela mostra: nomes e tamanhos das pastas e a lista dos maiores arquivos. Nunca o conteúdo de um arquivo. Cada análise completa substitui a anterior; uma análise cancelada não é guardada.",
     ],
     tips: [
       "A soma pode ser menor que o “Usado” da unidade: arquivos do sistema, pontos de restauração e pastas sem permissão não entram.",
