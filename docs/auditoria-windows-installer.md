@@ -198,6 +198,10 @@ Conferência na janela da versão candidata 2.5.0-rc.1 (02/12/2026, sem administ
 
 ## 11. Histórico das alterações
 
+**2.5.0 (02/12/2026)**
+
+- Versão candidata 2.5.0-rc.1 homologada, sem mudanças. O `build\bin\RaioXDoDisco.exe` passa a ser a 2.5.0.
+
 **2.5.0-rc.1 (candidata, 02/12/2026)**
 
 - Novo: proteção central das pastas críticas do Windows, aplicada em todas as exclusões e movimentações (inclusive nos scripts com administrador).
