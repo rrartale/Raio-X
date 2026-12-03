@@ -505,6 +505,15 @@ export function RemoveLeftovers(scanID: string, ids: string[] | null): $Cancella
 }
 
 /**
+ * RemoveOperation tira uma operação do Histórico, uma de cada vez. Só o
+ * registro sai, e vai para a Lixeira do Windows; os arquivos da operação e as
+ * cópias de segurança não são tocados.
+ */
+export function RemoveOperation(id: string): $CancellablePromise<void> {
+    return $Call.ByID(1256599270, id);
+}
+
+/**
  * RestrictProjects limita a limpeza a uma subpasta permitida da pasta
  * analisada (caminho vazio volta à pasta analisada), sem refazer a busca.
  */

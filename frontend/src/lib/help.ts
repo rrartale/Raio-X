@@ -432,8 +432,10 @@ export const HELP: Record<ViewKey, HelpDoc> = {
       "Para chaves do registro e tarefas agendadas removidas, “Restaurar” reimporta as cópias de segurança.",
       "Itens enviados à Lixeira voltam pela própria Lixeira: clique em “Abrir Lixeira”, ache o item pelo nome (a coluna Local original ajuda) e escolha Restaurar.",
       "Clique em “Atualizar” para ver operações feitas agora há pouco.",
+      "Para tirar uma operação da lista, clique em “Remover do histórico” no cartão dela. Sai uma de cada vez, sempre com confirmação.",
     ],
     terms: [
+      ["Remover do histórico", "Tira só o registro da operação desta lista. Nenhum arquivo seu é apagado, movido ou restaurado."],
       ["Movimentação", "Arquivo mudado de pasta pelo Organizar pasta."],
       ["Lixeira", "Arquivo ou pasta enviado para a Lixeira do Windows. Se a Lixeira for esvaziada, não dá mais para restaurar."],
       ["Cópia de segurança (.reg / .xml)", "Cópia de uma chave do registro ou de uma tarefa, guardada antes de apagar."],
@@ -443,6 +445,7 @@ export const HELP: Record<ViewKey, HelpDoc> = {
       "Cada passo é gravado na hora, então o histórico sobrevive mesmo se o computador desligar no meio.",
       "Desfazer nunca sobrescreve: arquivos alterados depois da organização ficam onde estão, e itens que já foram recriados não são substituídos.",
       "Chaves do sistema e serviços pedem permissão de administrador para voltar. Um serviço restaurado só volta a valer depois de reiniciar o Windows.",
+      "O registro removido do histórico vai para a Lixeira do Windows: restaurado por ela, volta a aparecer aqui. Se a operação ainda puder ser desfeita, o Raio-X avisa e pede uma confirmação a mais.",
     ],
     tips: ["Os registros ficam em %APPDATA%\\RaioXDoDisco\\operacoes. A tela Sobre mostra onde."],
   },

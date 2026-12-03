@@ -439,6 +439,13 @@ const OPS: T.OpSummary[] = [
   },
 ];
 export async function ListOperations() { return structuredClone(OPS); }
+// Tira um registro do histórico, um de cada vez (na prévia, só some da lista).
+export async function RemoveOperation(id: string): Promise<void> {
+  await wait(300);
+  const i = OPS.findIndex((o) => o.id === id);
+  if (i < 0) throw new Error("este registro não está mais no Histórico");
+  OPS.splice(i, 1);
+}
 
 function orphanPlan(id: string): T.OrphanPlan & { items: T.OrphanItem[]; dirs: string[] } {
   const a = APPS.find((x) => x.id === id && x.orphan);

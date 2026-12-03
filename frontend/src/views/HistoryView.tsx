@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Alert, Button, Card, Collapse, Flex, Skeleton, Tag, Typography } from "antd";
-import { AppstoreOutlined, CheckCircleOutlined, ClearOutlined, DeleteOutlined, PartitionOutlined, ReloadOutlined, UndoOutlined } from "@ant-design/icons";
+import { AppstoreOutlined, CheckCircleOutlined, ClearOutlined, CloseOutlined, DeleteOutlined, PartitionOutlined, ReloadOutlined, UndoOutlined } from "@ant-design/icons";
 import { api, type OpSummary } from "../api";
 import { PageHeader } from "../Shell";
 import { EmptyState, Kpis } from "../components/common";
@@ -50,13 +50,46 @@ export function useUndo() {
 }
 
 export function HistoryView({ active }: { active: boolean }) {
-  const { toast } = useUi();
+  const { toast, confirm, showError } = useUi();
   const undo = useUndo();
   const [ops, setOps] = useState<OpSummary[] | null>(null);
   const load = useCallback(async () => {
     try { setOps((await api.ListOperations()) || []); } catch (e) { setOps([]); toast(errMsg(e), "error"); }
   }, [toast]);
   useEffect(() => { if (active) load(); }, [active, load]);
+
+  // Tira um registro da lista, um de cada vez. Só o registro sai (vai para a
+  // Lixeira); nada da operação é tocado.
+  const remove = useCallback(async (op: OpSummary) => {
+    const pend: string[] = [];
+    if (op.movesPending > 0) pend.push("desfazer " + plural(op.movesPending, "movimentação", "movimentações"));
+    if (op.regPending > 0) pend.push("restaurar " + plural(op.regPending, "chave do registro", "chaves do registro"));
+    // tarefas agendadas: o campo só vem nos registros de limpezas que mexem com elas
+    const taskPending = "taskPending" in op ? Number(op.taskPending) || 0 : 0;
+    if (taskPending > 0) pend.push("recriar " + plural(taskPending, "tarefa agendada", "tarefas agendadas"));
+    const nTrash = (op.trashed || []).length;
+    const ok = await confirm({
+      title: "Remover do histórico", icon: <CloseOutlined />, okText: "Remover", danger: pend.length > 0,
+      requireCheck: pend.length > 0 ? "Entendi: sem este registro, não vou poder desfazer esta operação pelo Raio-X" : undefined,
+      content: (
+        <>
+          <p>O registro <b>{op.description}</b>, de {fmtDate(op.created, true)}, sai desta lista.</p>
+          <ul>
+            <li>Nenhum arquivo seu é apagado, movido ou restaurado.</li>
+            {nTrash === 1 && <li>O item enviado à Lixeira continua lá e ainda pode ser restaurado por ela. Só a anotação do local original dele deixa de aparecer aqui.</li>}
+            {nTrash > 1 && <li>Os {nf.format(nTrash)} itens enviados à Lixeira continuam lá e ainda podem ser restaurados por ela. Só a lista com o local original de cada um deixa de aparecer aqui.</li>}
+            <li>O registro vai para a Lixeira do Windows. Se mudar de ideia, restaure-o por lá e ele volta a aparecer aqui.</li>
+          </ul>
+          {pend.length > 0 && <Alert type="warning" showIcon title="Este registro ainda serve para desfazer"
+            description={<>Hoje ele permite {pend.join(" e ")}. Depois de removido, o Raio-X não consegue mais fazer isso por esta tela. As cópias de segurança continuam guardadas.</>} />}
+        </>
+      ),
+    });
+    if (!ok) return;
+    try { await api.RemoveOperation(op.id); } catch (e) { showError("Não foi possível remover do histórico", e); return; }
+    setOps((cur) => (cur ? cur.filter((o) => o.id !== op.id) : cur));
+    toast("Registro removido do histórico. Ele está na Lixeira do Windows.", "ok");
+  }, [confirm, showError, toast]);
 
   return (
     <>
@@ -96,6 +129,7 @@ export function HistoryView({ active }: { active: boolean }) {
                   {isOrg && !op.movesPending && op.movesUndone > 0 && <Tag color="success" icon={<CheckCircleOutlined />}>Movimentações desfeitas</Tag>}
                   {isLeft && op.regPending > 0 && <Button type="primary" icon={<UndoOutlined />} onClick={async () => { if (await undo(op.id, true)) load(); }}>Restaurar {plural(op.regPending, "chave do registro", "chaves do registro")}</Button>}
                   {isLeft && !op.regPending && (op.regKeys || []).length > 0 && <Tag color="success" icon={<CheckCircleOutlined />}>Chaves restauradas</Tag>}
+                  <Button icon={<CloseOutlined />} onClick={() => remove(op)}>Remover do histórico</Button>
                 </Flex>}>
                 {sections.length ? <Collapse ghost items={sections} /> : <Typography.Text type="secondary">Sem detalhes.</Typography.Text>}
               </Card>

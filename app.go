@@ -1437,6 +1437,16 @@ func (a *App) UndoOperation(id string) (core.UndoResult, error) {
 	return a.journal.Undo(id, a.guard)
 }
 
+// RemoveOperation tira uma operação do Histórico, uma de cada vez. Só o
+// registro sai, e vai para a Lixeira do Windows; os arquivos da operação e as
+// cópias de segurança não são tocados.
+func (a *App) RemoveOperation(id string) error {
+	if a.journal == nil {
+		return errors.New(a.initErr)
+	}
+	return a.journal.Remove(id)
+}
+
 // ---------- Claude ----------
 
 // GetClaudeStatus informa se a integração está configurada.
