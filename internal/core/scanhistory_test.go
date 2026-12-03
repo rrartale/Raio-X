@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 func TestDiffSnapshots(t *testing.T) {
@@ -56,8 +57,15 @@ func TestCompareWithPrevious(t *testing.T) {
 		s.Wait()
 		return s
 	}
-	if g := scan().CompareWithPrevious(store); g != nil {
+	first := scan()
+	if g := first.CompareWithPrevious(store); g != nil {
 		t.Fatal("a primeira análise não tem com o que comparar")
+	}
+	// A comparação só vale contra uma análise mais antiga, e a data é guardada
+	// em milissegundos: numa pasta tão pequena as duas análises cabem no mesmo
+	// milissegundo. Espera o relógio andar antes da segunda.
+	for time.Now().UnixMilli() <= first.finished.UnixMilli() {
+		time.Sleep(time.Millisecond)
 	}
 	write("b.bin", 60<<20)
 	g := scan().CompareWithPrevious(store)
