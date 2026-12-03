@@ -49,6 +49,7 @@ type App struct {
 	sysBusy    bool
 	startup    map[string]core.StartupItem
 	stIcons    map[string]string
+	update     *core.UpdateReady // versão nova baixada e conferida
 }
 
 // NewApp cria o aplicativo.
@@ -107,6 +108,56 @@ func (a *App) GetAppInfo() AppInfo {
 // CheckUpdate consulta no GitHub se há uma versão mais nova (só leitura).
 func (a *App) CheckUpdate() (core.UpdateInfo, error) {
 	return core.CheckUpdate(a.ctx, version)
+}
+
+// DownloadUpdate baixa a versão nova para a pasta do Raio-X e confere o
+// SHA-256 publicado. Não troca nada: isso é InstallUpdate, depois da
+// confirmação.
+func (a *App) DownloadUpdate() (core.UpdateReady, error) {
+	exe, err := os.Executable()
+	if err != nil {
+		return core.UpdateReady{}, err
+	}
+	u, err := core.DownloadUpdate(a.ctx, version, exe)
+	if err != nil {
+		return u, err
+	}
+	a.mu.Lock()
+	a.update = &u
+	a.mu.Unlock()
+	return u, nil
+}
+
+// InstallUpdate troca o executável pela versão já baixada e conferida,
+// abre a versão nova e fecha esta. A versão atual fica guardada ao lado,
+// com outro nome.
+func (a *App) InstallUpdate() error {
+	a.mu.Lock()
+	u := a.update
+	busy := a.sysBusy || (a.activeScan != nil && !a.activeScan.Done())
+	a.mu.Unlock()
+	if u == nil {
+		return errors.New("baixe a versão nova antes de instalar")
+	}
+	if busy {
+		return errors.New("há uma análise ou limpeza em andamento; espere terminar para trocar de versão")
+	}
+	if err := core.ApplyUpdate(*u); err != nil {
+		return err
+	}
+	a.mu.Lock()
+	a.update = nil
+	a.mu.Unlock()
+	if err := core.StartAfterExit(u.Exe); err != nil {
+		return errors.New("a versão nova foi instalada, mas não abriu sozinha: feche o Raio-X e abra de novo (" + err.Error() + ")")
+	}
+	go func() {
+		time.Sleep(400 * time.Millisecond) // deixa a resposta chegar à tela
+		if app := application.Get(); app != nil {
+			app.Quit()
+		}
+	}()
+	return nil
 }
 
 // AboutInfo reúne tudo o que a tela Sobre mostra.

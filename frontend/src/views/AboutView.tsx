@@ -9,6 +9,7 @@ import { HelpButton } from "../components/HelpDrawer";
 import { errMsg, fmtBytes, fmtDate, nf } from "../lib/format";
 import { useUi } from "../lib/ui";
 import { markUpdateChecked } from "../lib/prefs";
+import { useSelfUpdate } from "../lib/selfupdate";
 import pkg from "../../package.json";
 
 const { Title, Text } = Typography;
@@ -25,6 +26,7 @@ export function AboutView({ active }: { active: boolean }) {
 
   const open = (url: string) => api.OpenURL(url).catch((e) => toast(errMsg(e), "error"));
   const [upd, setUpd] = useState<{ busy: boolean; info?: UpdateInfo; error?: string }>({ busy: false });
+  const selfUpdate = useSelfUpdate();
   const checkUpdate = async () => {
     setUpd({ busy: true });
     try {
@@ -66,6 +68,7 @@ export function AboutView({ active }: { active: boolean }) {
 
   return (
     <div className="about">
+      {selfUpdate.node}
       <section className="about-hero">
         <div className="about-hero-glow" />
         <img className="about-logo" src="/appicon.png" alt="" width={96} height={96} />
@@ -97,8 +100,11 @@ export function AboutView({ active }: { active: boolean }) {
       {upd.info && (upd.info.newer
         ? <Alert type="info" showIcon style={{ marginBottom: 16 }}
             title={<>Versão nova disponível: <b>{upd.info.latest}</b>{upd.info.published ? <span className="muted"> · publicada em {fmtDate(upd.info.published)}</span> : null}</>}
-            description={<>Você está usando a {upd.info.current}. Baixe o <span className="mono">RaioXDoDisco.exe</span> novo na página da versão, feche este e abra o novo. Nada é baixado nem trocado sozinho.</>}
-            action={<Button type="primary" onClick={() => open(upd.info!.url)}>Ver a versão nova</Button>} />
+            description={<>Você está usando a {upd.info.current}. “Baixar e instalar” baixa, confere e troca o programa, sempre perguntando antes. Nada é baixado nem trocado sozinho.</>}
+            action={<Flex vertical gap={6}>
+              <Button type="primary" icon={<CloudDownloadOutlined />} onClick={() => selfUpdate.install(upd.info!)}>Baixar e instalar</Button>
+              <Button onClick={() => open(upd.info!.url)}>Ver a página da versão</Button>
+            </Flex>} />
         : <Alert type="success" showIcon closable onClose={() => setUpd({ busy: false })} style={{ marginBottom: 16 }}
             title={<>Você já está com a versão mais nova{upd.info.latest ? <span className="muted"> (a última publicada é a {upd.info.latest})</span> : null}.</>} />)}
 

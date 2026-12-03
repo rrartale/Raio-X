@@ -810,6 +810,16 @@ export async function CheckUpdate(): Promise<T.UpdateInfo> {
     url: "https://github.com/rrartale/Raio-X/releases/tag/v2.5.0", notes: "Arquivos repetidos e outras melhorias.", published: now - 2 * DAY,
   };
 }
+// Na prévia, baixar e instalar só simulam (nada é baixado nem trocado).
+export async function DownloadUpdate(): Promise<T.UpdateReady> {
+  await wait(1500);
+  const dir = "C:\\Users\\voce\\Programas";
+  return { version: "2.5.0", path: dir + "\\RaioXDoDisco-2.5.0.novo", size: 14.2 * MB, sha256: "55E78661AD38B9E6F304ED219903A2801689744F2763B457F294C6917ADE7898", exe: dir + "\\RaioXDoDisco.exe", backup: dir + "\\RaioXDoDisco (versão anterior 2.4.0).exe" };
+}
+export async function InstallUpdate(): Promise<void> {
+  await wait(800);
+  throw new Error("Na prévia o programa não é trocado.");
+}
 
 // ---------- Arquivos repetidos ----------
 let dupScan: T.DupScanResult | null = null;

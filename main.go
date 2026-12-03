@@ -3,13 +3,16 @@ package main
 import (
 	"embed"
 	"log"
+	"os"
+
+	"raiox/internal/core"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
 // version é a versão publicada. O build-windows.ps1 -Version troca este valor
 // (-ldflags -X) para gerar uma versão candidata sem mexer no código.
-var version = "2.5.3"
+var version = "2.5.4"
 
 // Preenchidos pelo build-windows.ps1 (-ldflags -X) com o commit do Git.
 var (
@@ -25,6 +28,9 @@ var (
 var assets embed.FS
 
 func main() {
+	// Depois de uma atualização, a versão nova espera a anterior fechar antes
+	// de abrir (o Raio-X só abre uma vez).
+	core.WaitForPrevious(os.Args[1:])
 	var win *application.WebviewWindow
 	app := application.New(application.Options{
 		Name:        "Raio-X do Disco",

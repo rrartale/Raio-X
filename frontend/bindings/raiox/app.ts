@@ -179,6 +179,15 @@ export function DockerPrune(all: boolean): $CancellablePromise<string> {
 }
 
 /**
+ * DownloadUpdate baixa a versão nova para a pasta do Raio-X e confere o
+ * SHA-256 publicado. Não troca nada: isso é InstallUpdate, depois da
+ * confirmação.
+ */
+export function DownloadUpdate(): $CancellablePromise<core$0.UpdateReady> {
+    return $Call.ByID(115027584);
+}
+
+/**
  * ExecutePlan executa a proposta confirmada.
  */
 export function ExecutePlan(id: string, edits: core$0.PlanEdit[] | null, expectedMoves: number, expectedTrash: number): $CancellablePromise<core$0.ExecResult> {
@@ -354,6 +363,15 @@ export function GetTopFiles(id: string, path: string): $CancellablePromise<core$
  */
 export function GetTreemap(id: string, path: string): $CancellablePromise<core$0.TreeNode> {
     return $Call.ByID(2419474627, id, path);
+}
+
+/**
+ * InstallUpdate troca o executável pela versão já baixada e conferida,
+ * abre a versão nova e fecha esta. A versão atual fica guardada ao lado,
+ * com outro nome.
+ */
+export function InstallUpdate(): $CancellablePromise<void> {
+    return $Call.ByID(2443992793);
 }
 
 /**

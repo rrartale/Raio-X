@@ -462,7 +462,7 @@ export const HELP: Record<ViewKey, HelpDoc> = {
     terms: [
       ["Chave de API", "Uma senha que permite ao Raio-X usar o Claude pela sua conta. O uso pode ser cobrado pela Anthropic."],
       ["DPAPI", "Proteção do Windows que deixa só o seu usuário, neste computador, ler a chave guardada."],
-      ["Avisar quando houver versão nova", "Uma vez por dia, ao abrir, o Raio-X consulta a lista de versões no GitHub. Só avisa; baixar e trocar o programa fica com você."],
+      ["Avisar quando houver versão nova", "Uma vez por dia, ao abrir, o Raio-X consulta a lista de versões no GitHub. Só avisa; o aviso tem “Baixar e instalar”, que sempre pergunta antes de trocar o programa."],
       ["Carregar as telas ao abrir", "Logo depois do Início, o Raio-X busca em segundo plano os dados das telas que se carregam sozinhas (Programas, Inicialização, Limpeza do sistema, Ferramentas, Histórico). Só lê: nada é alterado."],
     ],
     safety: [
@@ -478,12 +478,15 @@ export const HELP: Record<ViewKey, HelpDoc> = {
       "“Copiar informações” copia tudo para você colar numa mensagem quando for pedir ajuda ou relatar um problema.",
       "Em “Seus dados”, veja onde ficam as configurações, o histórico, as cópias do registro e os registros da limpeza; os botões ao lado copiam o caminho ou abrem a pasta no Explorador.",
       "“Abrir a Lixeira” leva direto à Lixeira do Windows.",
-      "“Procurar versão nova” consulta no GitHub se existe uma versão mais nova do Raio-X e mostra o link. Nada é baixado nem trocado sozinho.",
+      "“Procurar versão nova” consulta no GitHub se existe uma versão mais nova do Raio-X. Se houver, “Baixar e instalar” baixa o programa novo, confere e pergunta antes de trocar; depois o Raio-X fecha e abre de novo já atualizado.",
       "“Versões no GitHub” abre a página com as versões publicadas.",
     ],
     safety: [
       "As informações do computador são lidas aqui e não são enviadas para lugar nenhum.",
       "Procurar versão nova só consulta a lista de versões no GitHub; nada sobre você ou o computador vai junto.",
+      "Na atualização, o arquivo baixado é conferido com o SHA-256 publicado na página da versão; se não bater, ele é descartado e nada muda. Nada é baixado nem trocado sem a sua confirmação.",
+      "A versão anterior não é apagada: fica na mesma pasta como “RaioXDoDisco (versão anterior …).exe”. Se algo der errado, é só abri-la.",
+      "Como o repositório é privado, baixar precisa do programa “gh” do GitHub instalado e com login feito, como na consulta.",
       "O Raio-X roda sem administrador. A permissão só é pedida, pelo aviso do próprio Windows, nas poucas ações que precisam dela.",
     ],
   },

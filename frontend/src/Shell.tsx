@@ -9,6 +9,7 @@ import { api, isMock, onEvent } from "./api";
 import { useUi, useViz, type ThemeMode } from "./lib/ui";
 import { errMsg } from "./lib/format";
 import { getPreload, markUpdateChecked, updateCheckDue } from "./lib/prefs";
+import { useSelfUpdate } from "./lib/selfupdate";
 import { MENU_GAP, MENU_ITEM_MAX, menuItemHeight } from "./lib/menufit";
 import { HomeView } from "./views/HomeView";
 
@@ -149,6 +150,9 @@ export function Shell() {
   // avisa; baixar e trocar o programa fica com você. Falhas ficam em silêncio
   // (a tela Sobre tem o botão para consultar e ver o motivo).
   const { notification } = AntApp.useApp();
+  const selfUpdate = useSelfUpdate();
+  const installUpdate = useRef(selfUpdate.install);
+  installUpdate.current = selfUpdate.install;
   useEffect(() => {
     if (!updateCheckDue()) return;
     const t = window.setTimeout(async () => {
@@ -159,8 +163,13 @@ export function Shell() {
         notification.info({
           key: "update", duration: 0, placement: "bottomRight",
           title: `Versão nova do Raio-X: ${u.latest}`,
-          description: `Você está usando a ${u.current}. A versão nova pode ser baixada na página do GitHub.`,
-          actions: <Button type="primary" size="small" onClick={() => { notification.destroy("update"); api.OpenURL(u.url).catch(() => {}); }}>Ver a versão nova</Button>,
+          description: `Você está usando a ${u.current}. O Raio-X pode baixar e trocar o programa, sempre perguntando antes.`,
+          actions: (
+            <Flex gap={8}>
+              <Button size="small" onClick={() => { notification.destroy("update"); api.OpenURL(u.url).catch(() => {}); }}>Ver a página</Button>
+              <Button type="primary" size="small" onClick={() => { notification.destroy("update"); installUpdate.current(u); }}>Baixar e instalar</Button>
+            </Flex>
+          ),
         });
       } catch { /* sem internet ou sem acesso: tenta de novo na próxima abertura */ }
     }, 6000);
@@ -247,6 +256,7 @@ export function Shell() {
 
   return (
     <NavCtx.Provider value={nav}>
+      {selfUpdate.node}
       <Layout style={{ height: "100vh" }}>
         <Layout.Sider width={248} className="sider" theme={dark ? "dark" : "light"}>
           <div className="brand">

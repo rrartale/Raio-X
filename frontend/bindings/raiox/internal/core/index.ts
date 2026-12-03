@@ -91,6 +91,7 @@ export type {
     UndoResult,
     UninstallRecord,
     UpdateInfo,
+    UpdateReady,
     WindowsTool,
     WorkSuggestion
 } from "./models.js";

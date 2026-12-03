@@ -1746,6 +1746,30 @@ export interface UpdateInfo {
 }
 
 /**
+ * UpdateReady é uma versão nova já baixada e conferida, pronta para trocar.
+ */
+export interface UpdateReady {
+    "version": string;
+
+    /**
+     * arquivo baixado, ao lado do executável
+     */
+    "path": string;
+    "size": number;
+    "sha256": string;
+
+    /**
+     * executável que vai ser trocado
+     */
+    "exe": string;
+
+    /**
+     * nome que a versão atual vai receber
+     */
+    "backup": string;
+}
+
+/**
  * WindowsTool é uma ferramenta do próprio Windows aberta pelo Raio-X.
  */
 export interface WindowsTool {
