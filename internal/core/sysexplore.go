@@ -24,7 +24,8 @@ type SysEntry struct {
 	Root    string `json:"root"` // pasta da categoria onde o item está
 	IsDir   bool   `json:"isDir"`
 	Size    int64  `json:"size"`
-	Old     int64  `json:"old"` // sem uso há mais de AgeDays
+	Old     int64  `json:"old"`  // sem uso há mais de AgeDays: a Limpeza de Disco apaga
+	Kept    int64  `json:"kept"` // sem uso, mas fica (somente leitura etc.)
 	Files   int64  `json:"files"`
 	LastUse int64  `json:"lastUse"` // Unix ms; o uso mais recente lá dentro
 	Denied  bool   `json:"denied"`  // parte não pôde ser lida sem administrador
@@ -47,6 +48,8 @@ type SysExplore struct {
 	AgeDays    int        `json:"ageDays"`
 	Size       int64      `json:"size"`
 	Old        int64      `json:"old"`
+	Kept       int64      `json:"kept"`
+	KeptWhy    string     `json:"keptWhy"` // "somente leitura, ocultos ou do sistema"
 	Files      int64      `json:"files"`
 	Roots      []SysRoot  `json:"roots"`
 	Entries    []SysEntry `json:"entries"` // do maior para o menor
@@ -77,8 +80,11 @@ func exploreSysCategory(ctx context.Context, env sysEnv, id string) (*SysExplore
 		return nil, errors.New("só o Windows consegue ver o que há nesta categoria")
 	}
 	start := time.Now()
-	before := time.Now().AddDate(0, 0, -tempAgeDays)
-	x := &SysExplore{ID: def.id, Name: def.name, OlderOnly: def.olderOnly, AgeDays: tempAgeDays}
+	rule := cleanRule{}
+	if def.olderOnly {
+		rule = env.rule(time.Now())
+	}
+	x := &SysExplore{ID: def.id, Name: def.name, OlderOnly: def.olderOnly, AgeDays: rule.days, KeptWhy: rule.skipNames()}
 
 	for _, root := range def.dirs(env) {
 		r := SysRoot{Path: root}
@@ -90,12 +96,8 @@ func exploreSysCategory(ctx context.Context, env sysEnv, id string) (*SysExplore
 			r.Denied = true
 		case !fi.IsDir():
 			// um arquivo solto da categoria (ex.: MEMORY.DMP)
-			e := SysEntry{Name: fi.Name(), Path: root, Root: filepath.Dir(root), Size: fi.Size(), Files: 1}
-			last := lastUse(fi)
-			e.LastUse = last.UnixMilli()
-			if last.Before(before) {
-				e.Old = e.Size
-			}
+			e := SysEntry{Name: fi.Name(), Path: root, Root: filepath.Dir(root), Size: fi.Size(), Files: 1, LastUse: lastUse(fi).UnixMilli()}
+			e.setAge(rule, fi)
 			r.Size, r.Files = e.Size, 1
 			x.Entries = append(x.Entries, e)
 		default:
@@ -117,21 +119,18 @@ func exploreSysCategory(ctx context.Context, env sysEnv, id string) (*SysExplore
 					continue // junções e links: não são espaço desta pasta
 				}
 				if it.IsDir() {
-					var newest time.Time
-					e.Size, e.Old, e.Files, newest, e.Denied = measureTree(ctx, p, before)
-					if !newest.IsZero() {
-						e.LastUse = newest.UnixMilli()
+					t := measureTree(ctx, p, rule)
+					e.Size, e.Old, e.Kept, e.Files, e.Denied = t.total, t.old, t.kept, t.files, t.denied
+					if !t.newest.IsZero() {
+						e.LastUse = t.newest.UnixMilli()
 					}
 				} else {
 					info, err := it.Info()
 					if err != nil {
 						e.Denied = true
 					} else {
-						last := lastUse(info)
-						e.Size, e.Files, e.LastUse = info.Size(), 1, last.UnixMilli()
-						if last.Before(before) {
-							e.Old = e.Size
-						}
+						e.Size, e.Files, e.LastUse = info.Size(), 1, lastUse(info).UnixMilli()
+						e.setAge(rule, info)
 					}
 				}
 				r.Size += e.Size
@@ -146,6 +145,7 @@ func exploreSysCategory(ctx context.Context, env sysEnv, id string) (*SysExplore
 	for _, e := range x.Entries {
 		x.Size += e.Size
 		x.Old += e.Old
+		x.Kept += e.Kept
 		x.Files += e.Files
 	}
 	sort.SliceStable(x.Entries, func(i, j int) bool {
@@ -163,6 +163,16 @@ func exploreSysCategory(ctx context.Context, env sysEnv, id string) (*SysExplore
 	}
 	x.DurationMs = time.Since(start).Milliseconds()
 	return x, nil
+}
+
+// setAge classifica um arquivo solto pela regra da Limpeza de Disco.
+func (e *SysEntry) setAge(rule cleanRule, fi fs.FileInfo) {
+	switch old, kept := rule.classify(fi); {
+	case old:
+		e.Old = e.Size
+	case kept:
+		e.Kept = e.Size
+	}
 }
 
 // isThumbCache aceita só os bancos de miniaturas do Explorador.

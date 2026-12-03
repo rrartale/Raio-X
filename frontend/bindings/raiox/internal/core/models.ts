@@ -932,6 +932,12 @@ export interface OpSummary {
     "movesUndone": number;
     "regPending": number;
     "trashedBytes": number;
+
+    /**
+     * tarefas agendadas apagadas (cópia .xml)
+     */
+    "tasks": RegRecord[] | null;
+    "taskPending": number;
 }
 
 /**
@@ -1457,6 +1463,11 @@ export interface SysCategory {
     "total": number;
 
     /**
+     * sem uso, mas a Limpeza de Disco não apaga (somente leitura etc.)
+     */
+    "kept": number;
+
+    /**
      * arquivos medidos
      */
     "files": number;
@@ -1491,9 +1502,14 @@ export interface SysEntry {
     "size": number;
 
     /**
-     * sem uso há mais de AgeDays
+     * sem uso há mais de AgeDays: a Limpeza de Disco apaga
      */
     "old": number;
+
+    /**
+     * sem uso, mas fica (somente leitura etc.)
+     */
+    "kept": number;
     "files": number;
 
     /**
@@ -1521,6 +1537,12 @@ export interface SysExplore {
     "ageDays": number;
     "size": number;
     "old": number;
+    "kept": number;
+
+    /**
+     * "somente leitura, ocultos ou do sistema"
+     */
+    "keptWhy": string;
     "files": number;
     "roots": SysRoot[] | null;
 

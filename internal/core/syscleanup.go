@@ -32,6 +32,7 @@ type SysCategory struct {
 	Description string `json:"description"`
 	Size        int64  `json:"size"`      // estimativa do que será liberado
 	Total       int64  `json:"total"`     // tudo o que há nas pastas (quando difere)
+	Kept        int64  `json:"kept"`      // sem uso, mas a Limpeza de Disco não apaga (somente leitura etc.)
 	Files       int64  `json:"files"`     // arquivos medidos
 	SizeKnown   bool   `json:"sizeKnown"` // false: só o Windows consegue medir
 	Note        string `json:"note"`
@@ -131,6 +132,16 @@ type sysCatDef struct {
 
 type sysEnv struct {
 	windir, temp, local, programData, sysRoot string
+	// cleanRule substitui, nos testes, a regra lida do registro
+	cleanRule func(now time.Time) cleanRule
+}
+
+// rule é a regra de "Arquivos temporários" da Limpeza de Disco neste PC.
+func (env sysEnv) rule(now time.Time) cleanRule {
+	if env.cleanRule != nil {
+		return env.cleanRule(now)
+	}
+	return tempCleanRule(now)
 }
 
 func defaultSysEnv() sysEnv {
@@ -151,17 +162,26 @@ func defaultSysEnv() sysEnv {
 func sysCatalog() []sysCatDef {
 	measureDirs := func(dirs func(env sysEnv) []string, olderOnly bool) func(context.Context, sysEnv, *SysCategory) {
 		return func(ctx context.Context, env sysEnv, c *SysCategory) {
-			var total, old, files int64
-			denied := false
-			for _, d := range dirs(env) {
-				t, o, f, den := measureDir(ctx, d, time.Now().AddDate(0, 0, -tempAgeDays))
-				total, old, files, denied = total+t, old+o, files+f, denied || den
+			var sum treeSize
+			rule := cleanRule{}
+			if olderOnly {
+				rule = env.rule(time.Now())
 			}
+			for _, d := range dirs(env) {
+				sum.add(measureTree(ctx, d, rule))
+			}
+			total, old, files, denied := sum.total, sum.old, sum.files, sum.denied
 			c.SizeKnown, c.Files = true, files
 			if olderOnly {
-				c.Size, c.Total = old, total
+				c.Size, c.Total, c.Kept = old, total, sum.kept
 				if total > old {
-					c.Note = fmt.Sprintf("A Limpeza de Disco só apaga o que não é usado há mais de %d dias (%s de %s). O resto pode estar em uso agora.", tempAgeDays, FormatBytes(old), FormatBytes(total))
+					c.Note = fmt.Sprintf("A Limpeza de Disco só apaga o que não é usado há mais de %d dias (%s de %s).", rule.days, FormatBytes(old), FormatBytes(total))
+					if sum.kept > 0 {
+						c.Note += fmt.Sprintf(" Outros %s também estão sem uso, mas ficam: são arquivos %s, que ela não apaga (costumam ser caches de ferramentas como Go e git).", FormatBytes(sum.kept), rule.skipNames())
+					}
+					if total > old+sum.kept {
+						c.Note += " O resto foi usado há pouco e pode estar em uso agora."
+					}
 				}
 			} else {
 				c.Size, c.Total = total, total
@@ -201,7 +221,7 @@ func sysCatalog() []sysCatDef {
 		{id: "update", name: "Limpeza do Windows Update", handlers: []string{"Update Cleanup"}, recommended: true,
 			desc: "Versões antigas de atualizações já substituídas por outras mais novas.",
 			measure: func(ctx context.Context, env sysEnv, c *SysCategory) {
-				t, _, _, _ := measureDir(ctx, filepath.Join(env.windir, `SoftwareDistribution\Download`), time.Time{})
+				t := measureTree(ctx, filepath.Join(env.windir, `SoftwareDistribution\Download`), cleanRule{}).total
 				c.Note = "O Windows calcula o tamanho na hora (fica dentro da pasta de componentes, que não dá para medir sem administrador)."
 				if t > 0 {
 					c.Note += " Para referência: a pasta de downloads do Windows Update tem " + FormatBytes(t) + "; ela costuma esvaziar sozinha depois que as atualizações são instaladas."
@@ -275,11 +295,102 @@ func sysCatalog() []sysCatDef {
 	}
 }
 
-// measureDir soma os arquivos de uma pasta; "old" são os não usados nem
-// alterados desde 'before'. Não segue junções nem links.
-func measureDir(ctx context.Context, root string, before time.Time) (total, old, files int64, denied bool) {
-	total, old, files, _, denied = measureTree(ctx, root, before)
-	return
+// cleanRule é o que a Limpeza de Disco apaga numa categoria que só leva o
+// que está sem uso: arquivos sem uso desde 'before' e sem nenhum dos
+// atributos de skipAttrs (por padrão ela pula os somente leitura, os ocultos
+// e os do sistema). before zero: a categoria leva tudo.
+type cleanRule struct {
+	before    time.Time
+	days      int
+	skipAttrs uint32
+}
+
+// Bits de Flags do DataDrivenCleaner (VolumeCaches\<categoria>\Flags).
+const (
+	ddevcfRemoveReadonly = 0x04
+	ddevcfRemoveSystem   = 0x08
+	ddevcfRemoveHidden   = 0x10
+)
+
+// tempCleanRule lê do registro a regra de "Arquivos temporários": LastAccess
+// (dias) e Flags. Sem os valores, usa o padrão do Windows (7 dias, Flags 65).
+func tempCleanRule(now time.Time) cleanRule {
+	days, flags := uint64(tempAgeDays), uint64(0x41)
+	if k, err := registry.OpenKey(registry.LOCAL_MACHINE, volumeCaches+`\Temporary Files`, registry.QUERY_VALUE); err == nil {
+		if v, _, err := k.GetIntegerValue("LastAccess"); err == nil && v > 0 && v < 3650 {
+			days = v
+		}
+		if v, _, err := k.GetIntegerValue("Flags"); err == nil {
+			flags = v
+		}
+		k.Close()
+	}
+	return newCleanRule(now, int(days), flags)
+}
+
+func newCleanRule(now time.Time, days int, flags uint64) cleanRule {
+	r := cleanRule{before: now.AddDate(0, 0, -days), days: days}
+	if flags&ddevcfRemoveReadonly == 0 {
+		r.skipAttrs |= windows.FILE_ATTRIBUTE_READONLY
+	}
+	if flags&ddevcfRemoveHidden == 0 {
+		r.skipAttrs |= windows.FILE_ATTRIBUTE_HIDDEN
+	}
+	if flags&ddevcfRemoveSystem == 0 {
+		r.skipAttrs |= windows.FILE_ATTRIBUTE_SYSTEM
+	}
+	return r
+}
+
+// skipNames descreve os atributos que a Limpeza de Disco pula ("somente leitura, ocultos ou do sistema").
+func (r cleanRule) skipNames() string {
+	var n []string
+	if r.skipAttrs&windows.FILE_ATTRIBUTE_READONLY != 0 {
+		n = append(n, "somente leitura")
+	}
+	if r.skipAttrs&windows.FILE_ATTRIBUTE_HIDDEN != 0 {
+		n = append(n, "ocultos")
+	}
+	if r.skipAttrs&windows.FILE_ATTRIBUTE_SYSTEM != 0 {
+		n = append(n, "do sistema")
+	}
+	switch len(n) {
+	case 0:
+		return "protegidos"
+	case 1:
+		return n[0]
+	}
+	return strings.Join(n[:len(n)-1], ", ") + " ou " + n[len(n)-1]
+}
+
+// classify diz se um arquivo sem uso seria apagado (old) ou ficaria (kept).
+func (r cleanRule) classify(fi fs.FileInfo) (old, kept bool) {
+	if r.before.IsZero() || !lastUse(fi).Before(r.before) {
+		return false, false
+	}
+	if a, ok := fi.Sys().(*syscall.Win32FileAttributeData); ok && a.FileAttributes&r.skipAttrs != 0 {
+		return false, true
+	}
+	return true, false
+}
+
+// treeSize é a medição de uma pasta: total, o que a Limpeza de Disco apaga
+// (old), o que está sem uso mas fica (kept) e o uso mais recente.
+type treeSize struct {
+	total, old, kept, files int64
+	newest                  time.Time
+	denied                  bool
+}
+
+func (t *treeSize) add(o treeSize) {
+	t.total += o.total
+	t.old += o.old
+	t.kept += o.kept
+	t.files += o.files
+	t.denied = t.denied || o.denied
+	if o.newest.After(t.newest) {
+		t.newest = o.newest
+	}
 }
 
 // lastUse é a data mais recente entre a última alteração e o último acesso.
@@ -293,17 +404,19 @@ func lastUse(fi fs.FileInfo) time.Time {
 	return last
 }
 
-// measureTree é o measureDir que também devolve o uso mais recente.
-func measureTree(ctx context.Context, root string, before time.Time) (total, old, files int64, newest time.Time, denied bool) {
+// measureTree soma os arquivos de uma pasta e separa, pela regra, o que a
+// Limpeza de Disco apaga e o que fica. Não segue junções nem links.
+func measureTree(ctx context.Context, root string, rule cleanRule) (t treeSize) {
 	if _, err := os.Lstat(root); err != nil {
-		return 0, 0, 0, time.Time{}, !errors.Is(err, fs.ErrNotExist)
+		t.denied = !errors.Is(err, fs.ErrNotExist)
+		return
 	}
 	_ = filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
 		if err != nil {
-			denied = true
+			t.denied = true
 			if d != nil && d.IsDir() {
 				return fs.SkipDir
 			}
@@ -322,14 +435,16 @@ func measureTree(ctx context.Context, root string, before time.Time) (total, old
 		if err != nil {
 			return nil
 		}
-		total += fi.Size()
-		files++
-		last := lastUse(fi)
-		if last.After(newest) {
-			newest = last
+		t.total += fi.Size()
+		t.files++
+		if last := lastUse(fi); last.After(t.newest) {
+			t.newest = last
 		}
-		if !before.IsZero() && last.Before(before) {
-			old += fi.Size()
+		switch old, kept := rule.classify(fi); {
+		case old:
+			t.old += fi.Size()
+		case kept:
+			t.kept += fi.Size()
 		}
 		return nil
 	})

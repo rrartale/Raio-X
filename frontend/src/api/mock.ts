@@ -421,7 +421,7 @@ export async function ExecutePlan(_id: string, edits: T.PlanEdit[]): Promise<T.E
   OPS.unshift({
     id: nid(), type: "organize", folder: plan!.folder, created: Date.now(), description: "Organização de " + plan!.folder.split("\\").pop(),
     moves: moved.map((m, k) => ({ seq: k, from: m.source, to: m.destPath, size: m.size, undone: false, note: "" })), trashed: trashed.map((t) => ({ path: t.source, kept: t.keepPath, size: t.size, at: Date.now() })),
-    regKeys: [], movesPending: moved.length, movesUndone: 0, regPending: 0, trashedBytes: trashed.reduce((s, t) => s + t.size, 0),
+    regKeys: [], movesPending: moved.length, movesUndone: 0, regPending: 0, trashedBytes: trashed.reduce((s, t) => s + t.size, 0), tasks: [], taskPending: 0,
   });
   return { opId: OPS[0].id, moved: moved.length, trashed: trashed.length, movedBytes: moved.reduce((s, i) => s + i.size, 0), trashedBytes: trashed.reduce((s, i) => s + i.size, 0), preserved: 0, items: [] };
 }
@@ -431,11 +431,11 @@ const OPS: T.OpSummary[] = [
     id: "op-left", type: "leftovers", folder: "Sobras de Exemplo App", created: now - 2 * DAY, description: "Sobras removidas de Exemplo App", moves: [],
     trashed: [{ path: "C:\\Users\\voce\\AppData\\Local\\ExemploApp", kept: "", size: 412 * MB, at: now - 2 * DAY }],
     regKeys: [{ seq: 1, key: "HKCU\\Software\\ExemploApp", backup: "C:\\Users\\voce\\AppData\\Roaming\\RaioXDoDisco\\registro\\ExemploApp.reg", undone: false, note: "" }],
-    movesPending: 0, movesUndone: 0, regPending: 1, trashedBytes: 412 * MB,
+    movesPending: 0, movesUndone: 0, regPending: 1, trashedBytes: 412 * MB, tasks: [], taskPending: 0,
   },
   {
     id: "op-clean", type: "clean", folder: "D:\\Projetos", created: now - 9 * DAY, description: "Limpeza de pastas de projetos", moves: [],
-    trashed: [{ path: "D:\\Projetos\\loja-online\\node_modules", kept: "", size: 1.2 * GB, at: now - 9 * DAY }], regKeys: [], movesPending: 0, movesUndone: 0, regPending: 0, trashedBytes: 1.2 * GB,
+    trashed: [{ path: "D:\\Projetos\\loja-online\\node_modules", kept: "", size: 1.2 * GB, at: now - 9 * DAY }], regKeys: [], movesPending: 0, movesUndone: 0, regPending: 0, trashedBytes: 1.2 * GB, tasks: [], taskPending: 0,
   },
 ];
 export async function ListOperations() { return structuredClone(OPS); }
@@ -486,7 +486,7 @@ export async function CleanOrphan(id: string, _ids: string[] | null): Promise<T.
     id: nid(), type: "orphan", folder: p.dirs[0], created: Date.now(), description: "Limpeza do registro de " + p.name, moves: [],
     trashed: [{ path: p.items[2].path, kept: "", size: 0, at: Date.now() }],
     regKeys: keys.map((k, i) => ({ seq: i + 1, key: k.path, backup: backupDir + "\\0" + (i + 1) + ".reg", undone: false, note: "" })),
-    movesPending: 0, movesUndone: 0, regPending: keys.length, trashedBytes: 0,
+    movesPending: 0, movesUndone: 0, regPending: keys.length, trashedBytes: 0, tasks: [], taskPending: 0,
   });
   return {
     removed: 4, failed: 0, backupDir, opId: OPS[0].id,
@@ -497,8 +497,9 @@ export async function UndoOperation(id: string): Promise<T.UndoResult> {
   const op = OPS.find((o) => o.id === id)!;
   op.moves?.forEach((m) => { m.undone = true; });
   op.regKeys?.forEach((k) => { k.undone = true; });
-  const restored = (op.moves || []).length + (op.regKeys || []).length;
-  op.movesUndone = (op.moves || []).length; op.movesPending = 0; op.regPending = 0;
+  op.tasks?.forEach((k) => { k.undone = true; });
+  const restored = (op.moves || []).length + (op.regKeys || []).length + (op.tasks || []).length;
+  op.movesUndone = (op.moves || []).length; op.movesPending = 0; op.regPending = 0; op.taskPending = 0;
   return { restored, conflicts: 0, skipped: 0, items: [], trashed: op.type === "organize" ? op.trashed : [] };
 }
 
@@ -521,8 +522,8 @@ export async function CancelClaude() {}
 export async function ExploreSysCategory(id: string): Promise<T.SysExplore> {
   await wait(900);
   const day = 86400000, now = Date.now();
-  const e = (root: string, name: string, isDir: boolean, size: number, old: number, files: number, daysAgo: number, denied = false): T.SysEntry =>
-    ({ name, path: root + "\\" + name, root, isDir, size, old, files, lastUse: now - daysAgo * day, denied });
+  const e = (root: string, name: string, isDir: boolean, size: number, old: number, files: number, daysAgo: number, denied = false, kept = 0): T.SysEntry =>
+    ({ name, path: root + "\\" + name, root, isDir, size, old, kept, files, lastUse: now - daysAgo * day, denied });
   const userTemp = "C:\\Users\\voce\\AppData\\Local\\Temp", winTemp = "C:\\Windows\\Temp";
   const sets: Record<string, { name: string; olderOnly: boolean; roots: T.SysRoot[]; entries: T.SysEntry[] }> = {
     temp: {
@@ -534,6 +535,8 @@ export async function ExploreSysCategory(id: string): Promise<T.SysExplore> {
         e(userTemp, "ms-playwright", true, 1.6 * GB, 310 * MB, 2210, 3),
         e(winTemp, "MsEdgeCrashpad", true, 0.3 * GB, 96 * MB, 150, 12, true),
         e(userTemp, "npm-cache-tmp", true, 0.9 * GB, 0, 1200, 0),
+        e(userTemp, "pdu-modcache", true, 303 * MB, 0, 20029, 16, false, 303 * MB),
+        e(userTemp, "projeto-pilot-20260916", true, 161 * MB, 2 * MB, 29, 17, false, 95 * MB),
         e(userTemp, "instalador-antigo.msi", false, 45 * MB, 45 * MB, 1, 40),
         e(userTemp, "log-2026-11-27.txt", false, 2 * MB, 0, 1, 0),
       ],
@@ -548,7 +551,8 @@ export async function ExploreSysCategory(id: string): Promise<T.SysExplore> {
   const s = sets[id];
   if (!s) throw new Error("só o Windows consegue ver o que há nesta categoria");
   const sum = (f: (x: T.SysEntry) => number) => s.entries.reduce((a, x) => a + f(x), 0);
-  return { id, name: s.name, olderOnly: s.olderOnly, ageDays: 7, size: sum((x) => x.size), old: s.olderOnly ? sum((x) => x.old) : 0, files: sum((x) => x.files),
+  return { id, name: s.name, olderOnly: s.olderOnly, ageDays: 7, size: sum((x) => x.size), old: s.olderOnly ? sum((x) => x.old) : 0, kept: s.olderOnly ? sum((x) => x.kept) : 0,
+    keptWhy: "somente leitura, ocultos ou do sistema", files: sum((x) => x.files),
     roots: s.roots, entries: [...s.entries].sort((a, b) => b.size - a.size), hidden: 0, hiddenSize: 0, durationMs: 1430 };
 }
 
@@ -556,8 +560,8 @@ let hiber: "full" | "reduced" | "off" = "full";
 let sysFree = 49.6 * GB;
 export async function ScanSystemCleanup(): Promise<T.SysScan> {
   await wait(700);
-  const cat = (id: string, name: string, description: string, size: number, total: number, files: number, known: boolean, recommended: boolean, note = "", warning = "", slow = false, folder = ""): T.SysCategory =>
-    ({ id, name, description, size, total, files, sizeKnown: known, recommended, note, warning, slow, folder });
+  const cat = (id: string, name: string, description: string, size: number, total: number, files: number, known: boolean, recommended: boolean, note = "", warning = "", slow = false, folder = "", kept = 0): T.SysCategory =>
+    ({ id, name, description, size, total, kept, files, sizeKnown: known, recommended, note, warning, slow, folder });
   const hiberSize = hiber === "full" ? 25.5 * GB : hiber === "reduced" ? 12.7 * GB : 0;
   return {
     drive: "C:", free: sysFree, capacity: 951 * GB, durationMs: 2075,
@@ -567,7 +571,7 @@ export async function ScanSystemCleanup(): Promise<T.SysScan> {
       "Versões de arquivos do Histórico de Arquivos — são os seus backups.",
     ],
     categories: [
-      cat("temp", "Arquivos temporários", "Arquivos que os programas criam para uso passageiro e esquecem de apagar.", 571 * MB, 17.2 * GB, 27310, true, true, "A Limpeza de Disco só apaga o que não é usado há mais de 7 dias (571 MB de 17,2 GB). O resto pode estar em uso agora.", "", false, "C:\\Users\\voce\\AppData\\Local\\Temp"),
+      cat("temp", "Arquivos temporários", "Arquivos que os programas criam para uso passageiro e esquecem de apagar.", 571 * MB, 17.2 * GB, 27310, true, true, "A Limpeza de Disco só apaga o que não é usado há mais de 7 dias (571 MB de 17,2 GB). Outros 398 MB também estão sem uso, mas ficam: são arquivos somente leitura, ocultos ou do sistema, que ela não apaga (costumam ser caches de ferramentas como Go e git). O resto foi usado há pouco e pode estar em uso agora.", "", false, "C:\\Users\\voce\\AppData\\Local\\Temp", 398 * MB),
       cat("update", "Limpeza do Windows Update", "Versões antigas de atualizações já substituídas por outras mais novas.", 0, 0, 0, false, true, "O Windows calcula o tamanho na hora. Para referência: a pasta de downloads do Windows Update tem 2,4 GB."),
       cat("delivery", "Otimização de Entrega", "Cópias de atualizações guardadas para compartilhar com outros PCs da rede.", 0, 0, 0, false, true, "A pasta é do sistema e não pode ser lida sem administrador; o Windows calcula na hora."),
       cat("shader", "Cache de sombreamento do DirectX", "Gerado pelos jogos e programas gráficos; é recriado quando necessário.", 80 * 1024, 80 * 1024, 4, true, true),
@@ -632,14 +636,15 @@ const st = (p: Partial<T.StartupItem> & { id: string; name: string }): T.Startup
 });
 const STARTUP: T.StartupItem[] = [
   st({ id: "s1", name: "OneDrive", path: "C:\\Users\\voce\\AppData\\Local\\Microsoft\\OneDrive\\OneDrive.exe", publisher: "Microsoft Corporation", description: "Microsoft OneDrive", running: true, microsoft: true }),
-  st({ id: "s2", name: "Docker Desktop", path: "C:\\Program Files\\Docker\\Docker\\Docker Desktop.exe", publisher: "Docker Inc.", enabled: false, disabledAt: now - 20 * DAY }),
+  st({ id: "s2", name: "Docker Desktop", path: "C:\\Program Files\\Docker\\Docker\\Docker Desktop.exe", publisher: "Docker Inc.", enabled: false, disabledAt: 0 }),
   st({ id: "s3", name: "Spotify", path: "C:\\Users\\voce\\AppData\\Roaming\\Spotify\\Spotify.exe", publisher: "Spotify AB", description: "Spotify", running: true }),
   st({ id: "s4", name: "Atualizador Antigo", path: "C:\\Program Files (x86)\\Antiga\\updater.exe", fileState: "missing", canRemove: true, location: "HKLM\\SOFTWARE\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Run", scope: "machine", needsAdmin: true }),
   st({ id: "s5", name: "Ollama", source: "folder", location: "Pasta Inicializar (sua conta)", path: "C:\\Users\\voce\\AppData\\Local\\Programs\\Ollama\\ollama app.exe", running: true }),
   st({ id: "s6", name: "Ferramenta Removida", source: "folder", location: "Pasta Inicializar (sua conta)", path: "D:\\Apps\\Ferramenta\\tool.exe", fileState: "missing", canRemove: true }),
   st({ id: "s7", name: "SecurityHealth", path: "C:\\WINDOWS\\system32\\SecurityHealthSystray.exe", publisher: "Microsoft Corporation", description: "Windows Security notification icon", location: "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Run", scope: "machine", needsAdmin: true, running: true, microsoft: true }),
   st({ id: "t1", name: "GoogleUpdaterTaskUser", source: "task", location: "Agendador de Tarefas · \\GoogleSystem\\GoogleUpdater\\", path: "C:\\Users\\voce\\AppData\\Local\\Google\\GoogleUpdater\\updater.exe", publisher: "Google LLC", trigger: "ao entrar na conta" }),
-  st({ id: "t2", name: "McUpdaterModuleTask", source: "task", location: "Agendador de Tarefas · \\", path: "C:\\Program Files (x86)\\McAfee Security Scan\\McUpdaterModule.exe", fileState: "missing", scope: "machine", needsAdmin: true, trigger: "ao ligar o computador" }),
+  st({ id: "t2", name: "McUpdaterModuleTask", source: "task", location: "Agendador de Tarefas · \\", path: "C:\\Program Files (x86)\\McAfee Security Scan\\McUpdaterModule.exe", fileState: "missing", canRemove: true, scope: "machine", needsAdmin: true, trigger: "ao ligar o computador" }),
+  st({ id: "t3", name: "SecurityScannerScheduler", source: "task", location: "Agendador de Tarefas · \\", path: "C:\\Program Files (x86)\\McAfee Security Scan\\SSScheduler.exe", fileState: "missing", canRemove: true, scope: "machine", needsAdmin: true, trigger: "ao entrar na conta" }),
   st({ id: "v1", name: "PostgreSQL Server 18", source: "service", location: "Serviço · postgresql-x64-18", path: "C:\\Program Files\\PostgreSQL\\18\\bin\\pg_ctl.exe", publisher: "PostgreSQL Global Development Group", canToggle: false, scope: "machine", running: true, trigger: "ao ligar o computador" }),
   st({ id: "v2", name: "TeamViewer", source: "service", location: "Serviço · TeamViewer", path: "C:\\Program Files\\TeamViewer\\TeamViewer_Service.exe", publisher: "TeamViewer Germany GmbH", canToggle: false, scope: "machine", running: true, trigger: "ao ligar o computador" }),
 ];
@@ -651,7 +656,11 @@ export async function SetStartupEnabled(id: string, enable: boolean) {
 }
 export async function RemoveInvalidStartup(ids: string[]): Promise<T.StartupRemoveResult> {
   await wait(900);
-  const items = ids.map((id) => { const x = STARTUP.find((s) => s.id === id)!; return { id, name: x.name, ok: true, note: "", backup: x.source === "run" ? "C:\\Users\\voce\\AppData\\Roaming\\RaioXDoDisco\\registro\\01-x.reg" : "" }; });
+  const dir = "C:\\Users\\voce\\AppData\\Roaming\\RaioXDoDisco\\registro\\20261126-inicializacao";
+  const items = ids.map((id, i) => { const x = STARTUP.find((s) => s.id === id)!; return { id, name: x.name, ok: true, note: "", backup: x.source === "run" ? dir + "\\0" + (i + 1) + "-x.reg" : x.source === "task" ? dir + "\\0" + (i + 1) + "-" + x.name + ".xml" : "" }; });
+  const tasks = items.filter((x) => x.backup.endsWith(".xml"));
+  if (tasks.length) OPS.unshift({ id: nid(), type: "startup", folder: "Inicialização do Windows", created: Date.now(), description: "Inicialização: entradas inválidas removidas", moves: [], trashed: [], regKeys: [],
+    movesPending: 0, movesUndone: 0, regPending: 0, trashedBytes: 0, tasks: tasks.map((x, i) => ({ seq: i + 1, key: "\\" + x.name, backup: x.backup, undone: false, note: "" })), taskPending: tasks.length });
   for (const id of ids) { const i = STARTUP.findIndex((s) => s.id === id); if (i >= 0) STARTUP.splice(i, 1); }
   return { removed: items.length, failed: 0, items, backupDir: "C:\\Users\\voce\\AppData\\Roaming\\RaioXDoDisco\\registro\\20261126-inicializacao", opId: nid() };
 }
@@ -754,6 +763,7 @@ export async function MeasureRestoreSpace(): Promise<T.RestoreSpace> {
   };
   return structuredClone(restoreSpace);
 }
+
 
 // ---------- Pastas vazias ----------
 let emptyScan: T.EmptyScanResult | null = null;

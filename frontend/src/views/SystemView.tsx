@@ -292,7 +292,11 @@ function ExplorePanel({ cat, data, error }: { cat: SysCategory; data?: SysExplor
         headerName: "Sem uso há " + data!.ageDays + "+ dias", field: "old", width: 165, type: "rightAligned",
         headerTooltip: "É isto que a Limpeza de Disco apaga. O resto foi usado há pouco e fica.",
         cellRenderer: (p: { data: SysEntry }) => (p.data.old > 0 ? <b>{fmtBytes(p.data.old)}</b> : <span className="faint">—</span>),
-      } as ColDef<SysEntry>] : []),
+      } as ColDef<SysEntry>, ...((data!.kept || 0) > 0 ? [{
+        headerName: "Sem uso, mas fica", field: "kept", width: 150, type: "rightAligned",
+        headerTooltip: `Arquivos ${data!.keptWhy} sem uso há ${data!.ageDays}+ dias. A Limpeza de Disco não apaga esses arquivos.`,
+        cellRenderer: (p: { data: SysEntry }) => (p.data.kept > 0 ? <span className="warn-text">{fmtBytes(p.data.kept)}</span> : <span className="faint">—</span>),
+      } as ColDef<SysEntry>] : [])] : []),
       { headerName: "Arquivos", field: "files", width: 105, type: "rightAligned", valueFormatter: (p) => nf.format(p.value || 0) },
       {
         headerName: "Último uso", field: "lastUse", width: 150,
@@ -312,7 +316,8 @@ function ExplorePanel({ cat, data, error }: { cat: SysCategory; data?: SysExplor
         { label: "Ocupa", value: fmtBytes(data.size), sub: plural(data.files, "arquivo", "arquivos") },
         ...(data.olderOnly ? [
           { label: "Sem uso há mais de " + data.ageDays + " dias", value: fmtBytes(data.old), sub: "é o que a Limpeza de Disco apaga" },
-          { label: "Usado há pouco", value: fmtBytes(data.size - data.old), sub: "fica (pode estar em uso agora)" },
+          ...(data.kept > 0 ? [{ label: "Sem uso, mas fica", value: fmtBytes(data.kept), sub: `arquivos ${data.keptWhy}: ela não apaga` }] : []),
+          { label: "Usado há pouco", value: fmtBytes(data.size - data.old - data.kept), sub: "fica (pode estar em uso agora)" },
         ] : []),
         { label: "Lido em", value: fmtDuration(data.durationMs), sub: plural(roots.length, "pasta", "pastas") },
       ]} />

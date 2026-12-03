@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Alert, Button, Card, Checkbox, Flex, Input, Segmented, Switch, Tag, Tooltip } from "antd";
 import {
-  AppstoreOutlined, CheckCircleOutlined, ClearOutlined, ClockCircleOutlined, FolderOpenOutlined, KeyOutlined, PlayCircleOutlined,
+  AppstoreOutlined, CheckCircleOutlined, ClearOutlined, ClockCircleOutlined, FilterOutlined, FolderOpenOutlined, KeyOutlined, PlayCircleOutlined,
   ReloadOutlined, ScheduleOutlined, SearchOutlined, SettingOutlined, WarningOutlined,
 } from "@ant-design/icons";
 import type { ColDef, GridApi } from "ag-grid-community";
@@ -30,6 +30,7 @@ export function StartupView({ active }: { active: boolean }) {
   const [filter, setFilter] = useState<Filter>("apps");
   const [q, setQ] = useState("");
   const [showMs, setShowMs] = useState(true);
+  const [onlyInvalid, setOnlyInvalid] = useState(false);
   const gridApi = useRef<GridApi<StartupItem> | null>(null);
   const icons = useRef<Record<string, string>>({});
   const iconRun = useRef(0);
@@ -66,10 +67,10 @@ export function StartupView({ active }: { active: boolean }) {
   const rows = useMemo(() => {
     const nq = norm(q);
     return items.filter((x) =>
-      (filter === "all" || (filter === "apps" ? x.source === "run" || x.source === "folder" : x.source === filter)) &&
-      (showMs || !x.microsoft) &&
+      (onlyInvalid ? x.fileState === "missing"
+        : (filter === "all" || (filter === "apps" ? x.source === "run" || x.source === "folder" : x.source === filter)) && (showMs || !x.microsoft)) &&
       (!nq || norm(x.name + " " + x.publisher + " " + x.description + " " + x.path).includes(nq)));
-  }, [items, filter, q, showMs]);
+  }, [items, filter, q, showMs, onlyInvalid]);
 
   const patch = (id: string, p: Partial<StartupItem>) => setRes((r) => (r ? { ...r, items: (r.items || []).map((x) => (x.id === id ? { ...x, ...p } : x)) } : r));
 
@@ -88,9 +89,10 @@ export function StartupView({ active }: { active: boolean }) {
 
   const removeInvalid = useCallback(async (list: StartupItem[]) => {
     if (!list.length) return;
-    const admin = list.some((x) => x.scope === "machine");
+    const admin = list.some((x) => (x.source === "task" ? x.needsAdmin : x.scope === "machine"));
     const regs = list.filter((x) => x.source === "run").length;
-    const links = list.length - regs;
+    const tasks = list.filter((x) => x.source === "task").length;
+    const links = list.length - regs - tasks;
     const ok = await confirm({
       title: plural(list.length, "Remover entrada inválida", "Remover entradas inválidas"), danger: true, width: 760, icon: <ClearOutlined />,
       okText: admin ? "Remover (pede administrador)" : "Remover",
@@ -101,7 +103,12 @@ export function StartupView({ active }: { active: boolean }) {
             {list.map((x) => <div key={x.id}>{SOURCE[x.source]?.[1]} <b>{x.name}</b><div className="mono small muted">{x.path || x.command}</div></div>)}
           </div>
           <ul>
-            {regs > 0 && <li>{plural(regs, "valor do registro é copiado", "valores do registro são copiados")} para um arquivo <b>.reg</b> antes de ser(em) apagado(s); o <b>Histórico</b> permite restaurar.</li>}
+            {regs > 0 && <li>{regs === 1
+              ? <>1 valor do registro é copiado para um arquivo <b>.reg</b> antes de ser apagado; o <b>Histórico</b> permite restaurá-lo.</>
+              : <>{nf.format(regs)} valores do registro são copiados para arquivos <b>.reg</b> antes de serem apagados; o <b>Histórico</b> permite restaurá-los.</>}</li>}
+            {tasks > 0 && <li>{tasks === 1
+              ? <>1 tarefa agendada é copiada para um arquivo <b>.xml</b> antes de ser apagada; o <b>Histórico</b> permite recriá-la.</>
+              : <>{nf.format(tasks)} tarefas agendadas são copiadas para arquivos <b>.xml</b> antes de serem apagadas; o <b>Histórico</b> permite recriá-las.</>}</li>}
             {links > 0 && <li>{plural(links, "atalho vai", "atalhos vão")} para a <b>Lixeira</b>.</li>}
             {admin && <li>Alguns itens valem para todos os usuários: o Windows vai pedir <b>permissão de administrador</b> só para esta remoção.</li>}
           </ul>
@@ -122,10 +129,11 @@ export function StartupView({ active }: { active: boolean }) {
         <>
           <Kpis card={false} items={[{ label: "Removidas", value: nf.format(r.removed) }, { label: "Com problema", value: nf.format(r.failed) }]} />
           {problems.length > 0 && <div className="result-list">{problems.map((p) => <div key={p.id}><b>{p.name}</b><div className={"small " + (p.ok ? "muted" : "warn-text")}>{p.note}</div></div>)}</div>}
-          <p className="muted" style={{ marginTop: 12 }}>Para desfazer: valores do registro voltam em <b>Histórico e desfazer</b>; atalhos voltam pela Lixeira.</p>
+          <p className="muted" style={{ marginTop: 12 }}>Para desfazer: valores do registro e tarefas agendadas voltam em <b>Histórico e desfazer</b>; atalhos voltam pela Lixeira.</p>
         </>
       ),
     });
+    setOnlyInvalid(false);
     await load();
   }, [confirm, busy, showError, info, toast, load]);
 
@@ -228,21 +236,35 @@ export function StartupView({ active }: { active: boolean }) {
       {invalid.length > 0 && (
         <Alert type="warning" showIcon style={{ marginBottom: 16 }}
           title={plural(invalid.length, "entrada aponta para um arquivo que não existe mais", "entradas apontam para arquivos que não existem mais")}
-          description={removable.length < invalid.length
-            ? <>{removable.length > 0 && <>{plural(removable.length, "pode", "podem")} ser removida(s) aqui. </>}Tarefas agendadas inválidas podem ser desativadas aqui ou apagadas pelo Agendador de Tarefas.</>
-            : "Elas não fazem nada além de gerar erros escondidos ao ligar o computador."}
-          action={removable.length > 0 ? <Button icon={<ClearOutlined />} onClick={() => removeInvalid(removable)}>Revisar e remover ({nf.format(removable.length)})</Button> : undefined} />
+          description={
+            <>
+              <div className="invalid-list">
+                {invalid.map((x) => <span key={x.id}>{SOURCE[x.source]?.[1]} <b>{x.name}</b> <span className="muted small">· {SOURCE[x.source]?.[0]}</span></span>)}
+              </div>
+              {removable.length < invalid.length
+                ? "Serviços não são apagados por aqui; eles podem ser desativados na própria linha da lista."
+                : "Elas não fazem nada além de gerar erros escondidos ao ligar o computador. Removê-las não afeta nenhum programa instalado."}
+            </>
+          }
+          action={
+            <Flex vertical gap={8}>
+              {removable.length > 0 && <Button icon={<ClearOutlined />} onClick={() => removeInvalid(removable)}>Revisar e remover ({nf.format(removable.length)})</Button>}
+              <Button type="text" icon={<FilterOutlined />} onClick={() => setOnlyInvalid(true)}>Ver na lista</Button>
+            </Flex>
+          } />
       )}
       <Card>
         <Flex gap={12} wrap align="center" style={{ marginBottom: 12 }}>
-          <Segmented<Filter> value={filter} onChange={setFilter} options={[
+          <Segmented<Filter> value={filter} onChange={(v) => { setFilter(v); setOnlyInvalid(false); }} style={onlyInvalid ? { opacity: 0.55 } : undefined} options={[
             { value: "apps", label: `Programas (${apps.length})` },
             { value: "task", label: `Tarefas agendadas (${tasks.length})` },
             { value: "service", label: `Serviços (${svcs.length})` },
             { value: "all", label: `Tudo (${items.length})` },
           ]} />
           <Input data-hotkey="search" allowClear prefix={<SearchOutlined />} placeholder="Procurar por nome, editor ou arquivo" value={q} onChange={(e) => setQ(e.target.value)} style={{ width: 300 }} />
-          <Checkbox checked={showMs} onChange={(e) => setShowMs(e.target.checked)}>Mostrar itens da Microsoft</Checkbox>
+          {onlyInvalid
+            ? <Tag color="warning" closable onClose={(e) => { e.preventDefault(); setOnlyInvalid(false); }} style={{ padding: "3px 8px" }}><FilterOutlined /> Só as inválidas</Tag>
+            : <Checkbox checked={showMs} onChange={(e) => setShowMs(e.target.checked)}>Mostrar itens da Microsoft</Checkbox>}
           <span className="small muted" style={{ marginLeft: "auto" }}>{plural(rows.length, "item", "itens")} · lido em {fmtDuration(res.durationMs)}</span>
           <ColumnPicker api={() => gridApi.current} stateKey="startup" />
         </Flex>

@@ -11,9 +11,10 @@ import (
 func TestExploreSysCategory(t *testing.T) {
 	base := t.TempDir()
 	env := sysEnv{
-		windir: filepath.Join(base, "Windows"),
-		temp:   filepath.Join(base, "Temp"),
-		local:  filepath.Join(base, "Local"),
+		windir:    filepath.Join(base, "Windows"),
+		temp:      filepath.Join(base, "Temp"),
+		local:     filepath.Join(base, "Local"),
+		cleanRule: func(now time.Time) cleanRule { return newCleanRule(now, 7, 0x41) },
 	}
 	old := time.Now().AddDate(0, 0, -30)
 	age := func(p string) {
@@ -28,21 +29,29 @@ func TestExploreSysCategory(t *testing.T) {
 	age(filepath.Join(env.temp, "grande", "b.bin"))
 	write(t, filepath.Join(env.temp, "solto.tmp"), 100)
 	age(filepath.Join(env.temp, "solto.tmp"))
+	// somente leitura e sem uso: a Limpeza de Disco não apaga
+	ro := filepath.Join(env.temp, "grande", "c.mod")
+	write(t, ro, 200)
+	age(ro)
+	if err := os.Chmod(ro, 0o444); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(ro, 0o666) })
 
 	x, err := exploreSysCategory(context.Background(), env, "temp")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !x.OlderOnly || x.Size != 900 || x.Old != 400 || x.Files != 3 {
-		t.Fatalf("temp: olderOnly=%v size=%d old=%d files=%d", x.OlderOnly, x.Size, x.Old, x.Files)
+	if !x.OlderOnly || x.Size != 1100 || x.Old != 400 || x.Kept != 200 || x.Files != 4 || x.AgeDays != 7 || x.KeptWhy == "" {
+		t.Fatalf("temp: olderOnly=%v size=%d old=%d kept=%d files=%d", x.OlderOnly, x.Size, x.Old, x.Kept, x.Files)
 	}
-	if len(x.Entries) != 2 || x.Entries[0].Name != "grande" || !x.Entries[0].IsDir || x.Entries[0].Size != 800 || x.Entries[0].Old != 300 || x.Entries[0].Files != 2 {
+	if len(x.Entries) != 2 || x.Entries[0].Name != "grande" || !x.Entries[0].IsDir || x.Entries[0].Size != 1000 || x.Entries[0].Old != 300 || x.Entries[0].Kept != 200 || x.Entries[0].Files != 3 {
 		t.Fatalf("temp: itens = %+v", x.Entries)
 	}
 	if x.Entries[1].Name != "solto.tmp" || x.Entries[1].Old != 100 || x.Entries[1].Root != env.temp {
 		t.Fatalf("temp: arquivo solto = %+v", x.Entries[1])
 	}
-	if len(x.Roots) != 2 || x.Roots[0].Size != 900 || !x.Roots[1].Missing {
+	if len(x.Roots) != 2 || x.Roots[0].Size != 1100 || !x.Roots[1].Missing {
 		t.Fatalf("temp: pastas = %+v", x.Roots)
 	}
 

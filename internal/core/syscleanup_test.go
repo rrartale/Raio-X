@@ -43,20 +43,50 @@ func TestSysCatalogHandlersExist(t *testing.T) {
 	}
 }
 
-func TestMeasureDirAge(t *testing.T) {
+func TestMeasureTreeAge(t *testing.T) {
 	dir := t.TempDir()
 	write(t, filepath.Join(dir, "novo.tmp"), 100)
 	write(t, filepath.Join(dir, "sub", "velho.tmp"), 300)
+	write(t, filepath.Join(dir, "cache", "so-leitura.mod"), 200)
 	old := time.Now().AddDate(0, 0, -30)
-	if err := os.Chtimes(filepath.Join(dir, "sub", "velho.tmp"), old, old); err != nil {
+	for _, p := range []string{filepath.Join(dir, "sub", "velho.tmp"), filepath.Join(dir, "cache", "so-leitura.mod")} {
+		if err := os.Chtimes(p, old, old); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ro := filepath.Join(dir, "cache", "so-leitura.mod")
+	if err := os.Chmod(ro, 0o444); err != nil {
 		t.Fatal(err)
 	}
-	total, aged, files, denied := measureDir(context.Background(), dir, time.Now().AddDate(0, 0, -7))
-	if total != 400 || aged != 300 || files != 2 || denied {
-		t.Errorf("measureDir = %d %d %d %v", total, aged, files, denied)
+	t.Cleanup(func() { _ = os.Chmod(ro, 0o666) })
+
+	// regra padrão do Windows (Flags 65): pula somente leitura, ocultos e do sistema
+	m := measureTree(context.Background(), dir, newCleanRule(time.Now(), 7, 0x41))
+	if m.total != 600 || m.old != 300 || m.kept != 200 || m.files != 3 || m.denied {
+		t.Errorf("regra padrão: %+v", m)
 	}
-	if total, _, _, denied := measureDir(context.Background(), filepath.Join(dir, "nao"), time.Time{}); total != 0 || denied {
+	// com DDEVCF_REMOVEREADONLY, o somente leitura também é apagado
+	if m := measureTree(context.Background(), dir, newCleanRule(time.Now(), 7, 0x45)); m.old != 500 || m.kept != 0 {
+		t.Errorf("com REMOVEREADONLY: %+v", m)
+	}
+	// sem regra (categorias que levam tudo): nada é "sem uso"
+	if m := measureTree(context.Background(), dir, cleanRule{}); m.total != 600 || m.old != 0 || m.kept != 0 {
+		t.Errorf("sem regra: %+v", m)
+	}
+	if m := measureTree(context.Background(), filepath.Join(dir, "nao"), cleanRule{}); m.total != 0 || m.denied {
 		t.Error("pasta inexistente deveria dar zero, sem erro")
+	}
+}
+
+func TestCleanRuleNames(t *testing.T) {
+	if got := newCleanRule(time.Now(), 7, 0x41).skipNames(); got != "somente leitura, ocultos ou do sistema" {
+		t.Errorf("padrão: %q", got)
+	}
+	if got := newCleanRule(time.Now(), 7, 0x41|0x10|0x08).skipNames(); got != "somente leitura" {
+		t.Errorf("só leitura: %q", got)
+	}
+	if r := tempCleanRule(time.Now()); r.days <= 0 || r.before.IsZero() {
+		t.Errorf("regra do registro: %+v", r)
 	}
 }
 

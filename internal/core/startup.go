@@ -274,6 +274,7 @@ func ListStartup(ctx context.Context) StartupResult {
 			it.FileState = "unknown"
 			it.Command = "(ação que não abre um programa)"
 		}
+		it.CanRemove = it.FileState == "missing"
 		items = append(items, it)
 	}
 
@@ -319,10 +320,7 @@ func ListStartup(ctx context.Context) StartupResult {
 			if b, ok := m[strings.ToLower(it.value)]; ok && len(b) > 0 && b[0]&1 == 1 {
 				it.Enabled = false
 				if len(b) >= 12 {
-					ft := windows.Filetime{LowDateTime: le32(b[4:8]), HighDateTime: le32(b[8:12])}
-					if ns := ft.Nanoseconds(); ns > 0 {
-						it.DisabledAt = ns / 1e6
-					}
+					it.DisabledAt = approvedTime(b[4:12], time.Now())
 				}
 			}
 			it.CanRemove = it.FileState == "missing"
@@ -389,6 +387,21 @@ func readApproved(root registry.Key, sub string) map[string][]byte {
 		}
 	}
 	return m
+}
+
+// approvedTime lê a data de desativação gravada no StartupApproved (FILETIME).
+// Alguns programas gravam lixo ali (já apareceu "desde 2185"): datas antes de
+// 2000 ou depois de amanhã são ignoradas (0 = data desconhecida).
+func approvedTime(b []byte, now time.Time) int64 {
+	if len(b) < 8 {
+		return 0
+	}
+	ft := windows.Filetime{LowDateTime: le32(b[0:4]), HighDateTime: le32(b[4:8])}
+	t := time.Unix(0, ft.Nanoseconds())
+	if t.Year() < 2000 || t.After(now.Add(24*time.Hour)) {
+		return 0
+	}
+	return t.UnixMilli()
 }
 
 func le32(b []byte) uint32 {
@@ -704,6 +717,30 @@ func regFileKey(display, sid string) string {
 	return display
 }
 
+// deadTaskPS apaga uma tarefa agendada inválida: confere de novo que o
+// programa dela não existe, grava a tarefa num .xml (para recriá-la pelo
+// Histórico) e só então a apaga.
+const deadTaskPS = `function Remove-DeadTask($id, $path, $name, $bak) {
+  try {
+    $t = Get-ScheduledTask -TaskPath $path -TaskName $name -ErrorAction Stop
+    $a = @($t.Actions | Where-Object { $_.Execute }) | Select-Object -First 1
+    if ($a) {
+      $exe = [Environment]::ExpandEnvironmentVariables(([string]$a.Execute).Trim().Trim('"'))
+      if ([IO.Path]::IsPathRooted($exe) -and (Test-Path -LiteralPath $exe)) { Add-Res $id $false 'O programa da tarefa voltou a existir; ela foi mantida.' ''; return }
+    }
+    $x = Export-ScheduledTask -TaskPath $path -TaskName $name -ErrorAction Stop
+    [IO.File]::WriteAllText($bak, $x, [Text.Encoding]::Unicode)
+    if (-not (Test-Path -LiteralPath $bak) -or (Get-Item -LiteralPath $bak).Length -lt 32) { Add-Res $id $false 'A cópia de segurança não foi gravada; a tarefa foi mantida.' ''; return }
+    Unregister-ScheduledTask -TaskPath $path -TaskName $name -Confirm:$false -ErrorAction Stop
+    if (Get-ScheduledTask -TaskPath $path -TaskName $name -ErrorAction SilentlyContinue) { Add-Res $id $false 'A tarefa continua existindo.' ''; return }
+    Add-Res $id $true '' $bak
+  } catch [Microsoft.Management.Infrastructure.CimException] {
+    if (-not (Get-ScheduledTask -TaskPath $path -TaskName $name -ErrorAction SilentlyContinue)) { Add-Res $id $true 'A tarefa já não existia.' ''; return }
+    Add-Res $id $false $_.Exception.Message ''
+  } catch { Add-Res $id $false $_.Exception.Message '' }
+}
+`
+
 // RemoveInvalidStartup remove entradas que apontam para arquivos que não
 // existem mais. Valores do registro ganham uma cópia .reg antes; atalhos vão
 // para a Lixeira. Tudo fica no Histórico.
@@ -725,7 +762,7 @@ func RemoveInvalidStartup(items []StartupItem, j *Journal, backupRoot, logRoot s
 		elevate bool
 	}
 	var todo []pending
-	var elevated strings.Builder
+	var elevated, plain strings.Builder // scripts com e sem administrador
 	n := 0
 	for _, it := range items {
 		out := StartupOutcome{ID: it.ID, Name: it.Name}
@@ -784,6 +821,22 @@ func RemoveInvalidStartup(items []StartupItem, j *Journal, backupRoot, logRoot s
 					psq(it.file), psq(it.ID), psq(it.ID))
 			}
 			todo = append(todo, p)
+		case "task":
+			if it.Path == "" || !pathMissing(it.Path) {
+				out.Note = "O programa da tarefa existe; ela foi mantida."
+				res.Failed++
+				res.Items = append(res.Items, out)
+				continue
+			}
+			n++
+			bak := filepath.Join(backupDir, fmt.Sprintf("%02d-%s.xml", n, safeName(it.taskName)))
+			p := pending{it: it, backup: bak, elevate: it.NeedsAdmin}
+			b := &plain
+			if p.elevate {
+				b = &elevated
+			}
+			fmt.Fprintf(b, "Remove-DeadTask %s %s %s %s\n", psq(it.ID), psq(it.taskPath), psq(it.taskName), psq(bak))
+			todo = append(todo, p)
 		default:
 			out.Note = "Este tipo de entrada não é removido por aqui."
 			res.Failed++
@@ -792,21 +845,40 @@ func RemoveInvalidStartup(items []StartupItem, j *Journal, backupRoot, logRoot s
 	}
 
 	results := map[string]scriptResult{}
-	if elevated.Len() > 0 {
+	runScript := func(lines string, elevate bool) error {
 		dir, err := makeLogDir(logRoot, "inicializacao")
 		if err != nil {
-			return res, err
+			return err
 		}
-		out := filepath.Join(dir, "resultado.json")
-		script := filepath.Join(dir, "remover.ps1")
-		body := psPrelude + "Add-Type -AssemblyName Microsoft.VisualBasic\n" + elevated.String() + "Save-Res " + psq(out) + "\n"
+		suffix := ""
+		if elevate {
+			suffix = "-admin"
+		}
+		out := filepath.Join(dir, "resultado"+suffix+".json")
+		script := filepath.Join(dir, "remover"+suffix+".ps1")
+		body := psPrelude + "Add-Type -AssemblyName Microsoft.VisualBasic\n" + deadTaskPS + lines + "Save-Res " + psq(out) + "\n"
 		if err := writeScript(script, body); err != nil {
+			return err
+		}
+		if err := runPowerShellFileFor(script, elevate, 3*time.Minute, "a remoção"); err != nil {
+			return err
+		}
+		r, err := readScriptResults(out)
+		if err != nil {
+			return err
+		}
+		for k, v := range r {
+			results[k] = v
+		}
+		return nil
+	}
+	if plain.Len() > 0 {
+		if err := runScript(plain.String(), false); err != nil {
 			return res, err
 		}
-		if err := runPowerShellFileFor(script, true, 3*time.Minute, "a remoção"); err != nil {
-			return res, err
-		}
-		if results, err = readScriptResults(out); err != nil {
+	}
+	if elevated.Len() > 0 {
+		if err := runScript(elevated.String(), true); err != nil {
 			return res, err
 		}
 	}
@@ -822,11 +894,13 @@ func RemoveInvalidStartup(items []StartupItem, j *Journal, backupRoot, logRoot s
 	for _, p := range todo {
 		out := StartupOutcome{ID: p.it.ID, Name: p.it.Name, Backup: p.backup}
 		var err error
-		if p.elevate {
+		if p.elevate || p.it.Source == "task" {
 			if r, ok := results[p.it.ID]; !ok {
 				err = errors.New("o item não foi processado")
 			} else if !r.OK {
 				err = errors.New(cleanPSError(r.Msg))
+			} else if r.Msg != "" {
+				out.Note = r.Msg
 			}
 		} else if p.it.Source == "run" {
 			k, e := registry.OpenKey(registry.CURRENT_USER, p.it.regSub, registry.SET_VALUE)
@@ -839,8 +913,8 @@ func RemoveInvalidStartup(items []StartupItem, j *Journal, backupRoot, logRoot s
 		} else {
 			err = shellRecycle(p.it.file)
 		}
-		// confere de verdade
-		if err == nil {
+		// confere de verdade (as tarefas são conferidas pelo próprio script)
+		if err == nil && p.it.Source != "task" {
 			if p.it.Source == "run" {
 				if k, e := registry.OpenKey(p.it.regRoot, p.it.regSub, registry.QUERY_VALUE|p.it.regAccess); e == nil {
 					if _, _, e := k.GetStringValue(p.it.value); e == nil {
@@ -859,9 +933,18 @@ func RemoveInvalidStartup(items []StartupItem, j *Journal, backupRoot, logRoot s
 			out.OK = true
 			res.Removed++
 			if w != nil {
-				if p.it.Source == "run" {
+				switch p.it.Source {
+				case "run":
 					_ = w.Append(OpEntry{Kind: "regdelete", From: p.it.keyDisplay(), Kept: p.it.value, To: p.backup, Note: "value"})
-				} else {
+				case "task":
+					who := "user"
+					if p.elevate {
+						who = "admin"
+					}
+					if !pathMissing(p.backup) { // sem cópia, a tarefa já não existia
+						_ = w.Append(OpEntry{Kind: "taskdelete", From: p.it.taskPath, Kept: p.it.taskName, To: p.backup, Note: who})
+					}
+				default:
 					_ = w.Append(OpEntry{Kind: "trash", From: p.it.file})
 				}
 			}
@@ -871,8 +954,9 @@ func RemoveInvalidStartup(items []StartupItem, j *Journal, backupRoot, logRoot s
 	return res, nil
 }
 
-// undoStartup reimporta os valores removidos (pedindo administrador se algum
-// for do sistema). Atalhos voltam pela Lixeira.
+// undoStartup reimporta os valores removidos e recria as tarefas agendadas
+// apagadas (pedindo administrador se algum item for do sistema). Atalhos
+// voltam pela Lixeira.
 func (j *Journal) undoStartup(id string, h OpHeader, entries []OpEntry) (UndoResult, error) {
 	sum := summarize(h, entries)
 	res := UndoResult{Trashed: sum.Trashed}
@@ -898,7 +982,17 @@ func (j *Journal) undoStartup(id string, h OpHeader, entries []OpEntry) (UndoRes
 	var list []todo
 	elevate := false
 	for _, e := range entries {
-		if e.Kind != "regdelete" || undone[e.Seq] {
+		if (e.Kind != "regdelete" && e.Kind != "taskdelete") || undone[e.Seq] {
+			continue
+		}
+		if e.Kind == "taskdelete" {
+			if pathMissing(e.To) {
+				res.Skipped++
+				res.Items = append(res.Items, UndoOutcome{From: e.To, To: "Tarefa agendada " + e.From + e.Kept, Status: "skipped", Note: "A cópia de segurança não foi encontrada: " + e.To})
+				continue
+			}
+			list = append(list, todo{e: e})
+			elevate = elevate || e.Note == "admin"
 			continue
 		}
 		out := UndoOutcome{From: e.To, To: e.From + ` › ` + e.Kept}
@@ -926,6 +1020,11 @@ func (j *Journal) undoStartup(id string, h OpHeader, entries []OpEntry) (UndoRes
 	var b strings.Builder
 	b.WriteString(psPrelude)
 	for i, t := range list {
+		if t.e.Kind == "taskdelete" {
+			fmt.Fprintf(&b, "if (Get-ScheduledTask -TaskPath %[2]s -TaskName %[3]s -ErrorAction SilentlyContinue) { Add-Res '%[4]d' $false 'A tarefa já existe de novo; ela não foi sobrescrita.' '' } else { try { Register-ScheduledTask -Xml ([IO.File]::ReadAllText(%[1]s)) -TaskPath %[2]s -TaskName %[3]s -ErrorAction Stop | Out-Null; Add-Res '%[4]d' $true '' '' } catch { Add-Res '%[4]d' $false $_.Exception.Message '' } }\n",
+				psq(t.e.To), psq(t.e.From), psq(t.e.Kept), i)
+			continue
+		}
 		fmt.Fprintf(&b, "$o = & $reg import %s 2>&1\nif ($LASTEXITCODE -eq 0) { Add-Res '%d' $true '' '' } else { Add-Res '%d' $false (($o | Out-String).Trim()) '' }\n", psq(t.e.To), i, i)
 	}
 	fmt.Fprintf(&b, "Save-Res %s\n", psq(resultFile))
@@ -946,12 +1045,20 @@ func (j *Journal) undoStartup(id string, h OpHeader, entries []OpEntry) (UndoRes
 	}
 	defer w.Close()
 	for i, t := range list {
+		task := t.e.Kind == "taskdelete"
 		out := UndoOutcome{From: t.e.To, To: t.e.From + ` › ` + t.e.Kept}
+		if task {
+			out.To = "Tarefa agendada " + t.e.From + t.e.Kept
+		}
 		r := results[fmt.Sprint(i)]
-		if r.OK && valueExists(t.loc, t.e.Kept) {
+		if r.OK && (task || valueExists(t.loc, t.e.Kept)) {
 			out.Status = "restored"
 			res.Restored++
-			_ = w.Append(OpEntry{Kind: "undo", Ref: t.e.Seq, From: t.e.To, To: t.e.From, Note: "Entrada reimportada da cópia de segurança."})
+			note := "Entrada reimportada da cópia de segurança."
+			if task {
+				note = "Tarefa recriada da cópia de segurança."
+			}
+			_ = w.Append(OpEntry{Kind: "undo", Ref: t.e.Seq, From: t.e.To, To: t.e.From, Note: note})
 		} else {
 			out.Status, out.Note = "skipped", firstNonEmpty(r.Msg, "A entrada não foi restaurada.")
 			res.Skipped++

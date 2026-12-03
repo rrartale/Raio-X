@@ -216,6 +216,8 @@ type OpSummary struct {
 	MovesUndone  int           `json:"movesUndone"`
 	RegPending   int           `json:"regPending"`
 	TrashedBytes int64         `json:"trashedBytes"`
+	Tasks        []RegRecord   `json:"tasks"` // tarefas agendadas apagadas (cópia .xml)
+	TaskPending  int           `json:"taskPending"`
 }
 
 func summarize(h OpHeader, entries []OpEntry) OpSummary {
@@ -249,6 +251,12 @@ func summarize(h OpHeader, entries []OpEntry) OpSummary {
 			if !ok {
 				s.RegPending++
 			}
+		case "taskdelete":
+			note, ok := undone[e.Seq]
+			s.Tasks = append(s.Tasks, RegRecord{Seq: e.Seq, Key: e.From + e.Kept, Backup: e.To, Undone: ok, Note: note})
+			if !ok {
+				s.TaskPending++
+			}
 		}
 	}
 	return s
@@ -265,7 +273,7 @@ func (j *Journal) List() []OpSummary {
 			continue
 		}
 		s := summarize(h, entries)
-		if len(s.Moves) == 0 && len(s.Trashed) == 0 && len(s.RegKeys) == 0 {
+		if len(s.Moves) == 0 && len(s.Trashed) == 0 && len(s.RegKeys) == 0 && len(s.Tasks) == 0 {
 			continue
 		}
 		out = append(out, s)

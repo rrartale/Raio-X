@@ -7,16 +7,31 @@ import { EmptyState, Kpis } from "../components/common";
 import { baseName, dirName, errMsg, fmtBytes, fmtDate, nf, plural } from "../lib/format";
 import { useUi } from "../lib/ui";
 
+/** O que uma restauração do Histórico devolve: chaves do registro e/ou tarefas agendadas. */
+export type RestoreWhat = { regs: number; tasks: number };
+
+function restoreTitle(w: RestoreWhat, done: boolean) {
+  if (!w.tasks) return done ? "Chaves do registro restauradas" : "Restaurar chaves do registro";
+  if (!w.regs) return done ? "Tarefas agendadas recriadas" : "Recriar tarefas agendadas";
+  return done ? "Itens restaurados" : "Restaurar chaves do registro e tarefas agendadas";
+}
+
 /** Confirma e desfaz uma operação; devolve true se ela foi executada. */
 export function useUndo() {
   const { confirm, info, showError } = useUi();
-  return useCallback(async (id: string, reg = false) => {
+  return useCallback(async (id: string, what?: RestoreWhat) => {
     const ok = await confirm({
-      title: reg ? "Restaurar chaves do registro" : "Desfazer movimentações", icon: <UndoOutlined />, okText: reg ? "Restaurar" : "Desfazer",
-      content: reg ? (
+      title: what ? restoreTitle(what, false) : "Desfazer movimentações", icon: <UndoOutlined />, okText: what ? "Restaurar" : "Desfazer",
+      content: what ? (
         <>
-          <p>As chaves do registro apagadas nesta limpeza serão reimportadas das cópias de segurança (.reg).</p>
-          <ul><li>Se uma chave já tiver sido recriada (por exemplo, ao reinstalar o programa), ela não é sobrescrita.</li><li>Chaves do sistema (HKLM) e serviços pedem permissão de administrador; um serviço restaurado volta a valer depois de reiniciar o Windows.</li><li>As pastas e atalhos enviados à Lixeira são restaurados pela própria Lixeira.</li></ul>
+          {what.regs > 0 && <p>As chaves do registro apagadas nesta limpeza serão reimportadas das cópias de segurança (.reg).</p>}
+          {what.tasks > 0 && <p>As tarefas agendadas apagadas serão recriadas no Agendador de Tarefas a partir das cópias (.xml).</p>}
+          <ul>
+            <li>Se o item já tiver sido recriado (por exemplo, ao reinstalar o programa), ele não é sobrescrito.</li>
+            {what.regs > 0 && <li>Chaves do sistema (HKLM) e serviços pedem permissão de administrador; um serviço restaurado volta a valer depois de reiniciar o Windows.</li>}
+            {what.tasks > 0 && <li>Tarefas que rodavam com privilégios elevados pedem permissão de administrador para serem recriadas.</li>}
+            <li>As pastas e atalhos enviados à Lixeira são restaurados pela própria Lixeira.</li>
+          </ul>
         </>
       ) : (
         <>
@@ -31,7 +46,7 @@ export function useUndo() {
     const notes = (r.items || []).filter((i) => i.status !== "restored");
     const trashed = r.trashed || [];
     await info({
-      title: reg ? "Chaves do registro restauradas" : "Movimentações desfeitas", width: 720,
+      title: what ? restoreTitle(what, true) : "Movimentações desfeitas", width: 720,
       extra: trashed.length ? <Button icon={<DeleteOutlined />} onClick={() => api.OpenRecycleBin()}>Abrir Lixeira</Button> : undefined,
       content: (
         <>
@@ -47,6 +62,12 @@ export function useUndo() {
     });
     return true;
   }, [confirm, info, showError]);
+}
+
+function restoreLabel(regs: number, tasks: number) {
+  if (!tasks) return "Restaurar " + plural(regs, "chave do registro", "chaves do registro");
+  if (!regs) return "Recriar " + plural(tasks, "tarefa agendada", "tarefas agendadas");
+  return `Restaurar ${plural(regs, "chave", "chaves")} e ${plural(tasks, "tarefa", "tarefas")}`;
 }
 
 export function HistoryView({ active }: { active: boolean }) {
@@ -112,6 +133,10 @@ export function HistoryView({ active }: { active: boolean }) {
               key: "r", label: plural(op.regKeys.length, "chave do registro apagada", "chaves do registro apagadas") + " (com cópia de segurança)",
               children: <div className="result-list">{op.regKeys.map((k) => <div key={k.seq} className={k.undone ? "faint" : undefined}><span className="mono">{k.key}</span>{k.undone && <Tag style={{ marginLeft: 6 }}>restaurada</Tag>}<div className="small muted">Cópia: <span className="mono">{k.backup}</span></div></div>)}</div>,
             });
+            if (op.tasks && op.tasks.length) sections.push({
+              key: "k", label: plural(op.tasks.length, "tarefa agendada apagada", "tarefas agendadas apagadas") + " (com cópia .xml)",
+              children: <div className="result-list">{op.tasks.map((k) => <div key={k.seq} className={k.undone ? "faint" : undefined}><span className="mono">{k.key}</span>{k.undone && <Tag style={{ marginLeft: 6 }}>recriada</Tag>}<div className="small muted">Cópia: <span className="mono">{k.backup}</span></div></div>)}</div>,
+            });
             if (op.moves && op.moves.length) sections.push({
               key: "m", label: plural(op.moves.length, "movimentação", "movimentações") + (op.movesUndone ? ` · ${op.movesUndone} desfeita(s)` : ""),
               children: <div className="result-list">{op.moves.map((m) => <div key={m.seq} className={m.undone ? "faint" : undefined}><span className="mono">{m.from}</span> → <span className="mono">{m.to}</span>{m.undone && <Tag style={{ marginLeft: 6 }}>desfeita</Tag>}{m.note && <div className="small warn-text">{m.note}</div>}</div>)}</div>,
@@ -127,8 +152,8 @@ export function HistoryView({ active }: { active: boolean }) {
                 extra={<Flex gap={8}>
                   {isOrg && op.movesPending > 0 && <Button type="primary" icon={<UndoOutlined />} onClick={async () => { if (await undo(op.id)) load(); }}>Desfazer ({plural(op.movesPending, "arquivo", "arquivos")})</Button>}
                   {isOrg && !op.movesPending && op.movesUndone > 0 && <Tag color="success" icon={<CheckCircleOutlined />}>Movimentações desfeitas</Tag>}
-                  {isLeft && op.regPending > 0 && <Button type="primary" icon={<UndoOutlined />} onClick={async () => { if (await undo(op.id, true)) load(); }}>Restaurar {plural(op.regPending, "chave do registro", "chaves do registro")}</Button>}
-                  {isLeft && !op.regPending && (op.regKeys || []).length > 0 && <Tag color="success" icon={<CheckCircleOutlined />}>Chaves restauradas</Tag>}
+                  {isLeft && (op.regPending > 0 || op.taskPending > 0) && <Button type="primary" icon={<UndoOutlined />} onClick={async () => { if (await undo(op.id, { regs: op.regPending, tasks: op.taskPending })) load(); }}>{restoreLabel(op.regPending, op.taskPending)}</Button>}
+                  {isLeft && !op.regPending && !op.taskPending && ((op.regKeys || []).length > 0 || (op.tasks || []).length > 0) && <Tag color="success" icon={<CheckCircleOutlined />}>{!(op.tasks || []).length ? "Chaves restauradas" : !(op.regKeys || []).length ? "Tarefas recriadas" : "Itens restaurados"}</Tag>}
                   <Button icon={<CloseOutlined />} onClick={() => remove(op)}>Remover do histórico</Button>
                 </Flex>}>
                 {sections.length ? <Collapse ghost size="small" items={sections} /> : <Typography.Text type="secondary" style={{ display: "block", padding: "8px 16px" }}>Sem detalhes.</Typography.Text>}

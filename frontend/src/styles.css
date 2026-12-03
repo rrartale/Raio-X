@@ -74,6 +74,8 @@ body { -webkit-font-smoothing: antialiased; }
 .ag-cell-wrap-text { word-break: break-word; }
 
 .result-list { max-height: 300px; overflow: auto; border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; margin: 10px 0; display: flex; flex-direction: column; gap: 6px; }
+.invalid-list { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 4px 0 8px; }
+.invalid-list .anticon { margin-right: 2px; }
 .kind-group { border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; height: 100%; }
 .suggest-btn { height: auto !important; padding: 6px 12px !important; display: flex !important; gap: 8px; align-items: center; text-align: left; white-space: normal; }
 .legend-dot { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
