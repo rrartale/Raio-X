@@ -121,7 +121,7 @@ export function HistoryView({ active }: { active: boolean }) {
               children: <div className="result-list">{op.trashed.map((t, i) => <div key={i}><b>{baseName(t.path)}</b> · {fmtBytes(t.size)}<div className="small muted">Local original: <span className="mono">{dirName(t.path)}</span>{t.kept && <><br />Cópia preservada: <span className="mono">{t.kept}</span></>}</div></div>)}</div>,
             });
             return (
-              <Card key={op.id} style={{ marginBottom: 16 }}
+              <Card key={op.id} style={{ marginBottom: 16 }} styles={{ body: { padding: "4px 8px" } }}
                 title={<div style={{ padding: "12px 0", whiteSpace: "normal" }}><div style={{ fontSize: 16 }}>{icon} {op.description}</div>
                   <Typography.Text type="secondary" style={{ fontSize: 12, fontWeight: 400 }}>{fmtDate(op.created, true)} · <span className="mono">{op.folder}</span></Typography.Text></div>}
                 extra={<Flex gap={8}>
@@ -131,7 +131,7 @@ export function HistoryView({ active }: { active: boolean }) {
                   {isLeft && !op.regPending && (op.regKeys || []).length > 0 && <Tag color="success" icon={<CheckCircleOutlined />}>Chaves restauradas</Tag>}
                   <Button icon={<CloseOutlined />} onClick={() => remove(op)}>Remover do histórico</Button>
                 </Flex>}>
-                {sections.length ? <Collapse ghost items={sections} /> : <Typography.Text type="secondary">Sem detalhes.</Typography.Text>}
+                {sections.length ? <Collapse ghost size="small" items={sections} /> : <Typography.Text type="secondary" style={{ display: "block", padding: "8px 16px" }}>Sem detalhes.</Typography.Text>}
               </Card>
             );
           })}

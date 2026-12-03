@@ -171,9 +171,9 @@ export function ProjectsView() {
     { headerName: "Validação", field: "reason", flex: 1.6, minWidth: 180, wrapText: true, autoHeight: true, sortable: false, cellClass: "muted cell-2" },
     {
       headerName: "", colId: "act", width: 90, sortable: false, cellRenderer: (p: { data: Artifact }) => (
-        <Flex gap={2}>
-          <Tooltip title="Abrir o projeto no Explorador"><Button type="text" size="small" aria-label="Abrir o projeto no Explorador" icon={<ExportOutlined />} onClick={() => api.OpenFolder(p.data.projectPath).catch((e) => toast(errMsg(e), "error"))} /></Tooltip>
+        <Flex gap={2} align="center">
           <PathActions path={p.data.path} kind="copy" />
+          <Tooltip title="Abrir o projeto no Explorador"><Button type="text" size="small" aria-label="Abrir o projeto no Explorador" icon={<ExportOutlined />} onClick={() => api.OpenFolder(p.data.projectPath).catch((e) => toast(errMsg(e), "error"))} /></Tooltip>
         </Flex>
       ),
     },
