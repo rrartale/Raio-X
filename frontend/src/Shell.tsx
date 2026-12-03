@@ -1,7 +1,7 @@
 import { createContext, lazy, Suspense, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { App as AntApp, Button, ConfigProvider, Flex, Layout, Menu, Segmented, Spin, Typography } from "antd";
 import {
-  AppstoreOutlined, AuditOutlined, BarChartOutlined, BranchesOutlined, ClearOutlined, CodeOutlined, CopyOutlined, FileExclamationOutlined, FolderOpenOutlined, HddOutlined, HistoryOutlined, HomeOutlined, InfoCircleOutlined, PartitionOutlined, RocketOutlined, SettingOutlined, ToolOutlined,
+  AppstoreOutlined, AuditOutlined, BarChartOutlined, ScanOutlined, BranchesOutlined, ClearOutlined, CodeOutlined, CopyOutlined, FileExclamationOutlined, FolderOpenOutlined, HddOutlined, HistoryOutlined, HomeOutlined, InfoCircleOutlined, PartitionOutlined, RocketOutlined, SettingOutlined, ToolOutlined,
 } from "@ant-design/icons";
 import { HelpButton } from "./components/HelpDrawer";
 import { ErrorBoundary } from "./components/ErrorBoundary";
@@ -16,6 +16,7 @@ import { HomeView } from "./views/HomeView";
 // As outras telas carregam só quando são abertas pela primeira vez: o app
 // abre mais rápido, e tabelas e gráficos (os pacotes mais pesados) só vêm
 // com as telas que os usam.
+const CheckupView = lazy(() => import("./views/CheckupView").then((m) => ({ default: m.CheckupView })));
 const DrivesView = lazy(() => import("./views/DrivesView").then((m) => ({ default: m.DrivesView })));
 const ScanView = lazy(() => import("./views/ScanView").then((m) => ({ default: m.ScanView })));
 const AppsView = lazy(() => import("./views/AppsView").then((m) => ({ default: m.AppsView })));
@@ -33,10 +34,11 @@ const EmptyView = lazy(() => import("./views/EmptyView").then((m) => ({ default:
 const DupView = lazy(() => import("./views/DupView").then((m) => ({ default: m.DupView })));
 const MsiView = lazy(() => import("./views/MsiView").then((m) => ({ default: m.MsiView })));
 
-export type ViewKey = "home" | "drives" | "scan" | "apps" | "startup" | "system" | "junk" | "empty" | "dups" | "projects" | "repo" | "organize" | "tools" | "msi" | "history" | "settings" | "about";
+export type ViewKey = "home" | "checkup" | "drives" | "scan" | "apps" | "startup" | "system" | "junk" | "empty" | "dups" | "projects" | "repo" | "organize" | "tools" | "msi" | "history" | "settings" | "about";
 
 export const TITLES: Record<ViewKey, [string, string]> = {
   home: ["Início", "Descubra o que ocupa o seu disco e libere espaço com segurança."],
+  checkup: ["Check-up", "Uma varredura rápida que encontra problemas, pontos de atenção e espaço para liberar — só lê, nada é alterado."],
   drives: ["Unidades", "Veja o espaço de cada HD e SSD e escolha o que analisar."],
   scan: ["Análise de espaço", "O que ocupa espaço — somente leitura, nada é alterado."],
   apps: ["Programas instalados", "Todos os programas e apps da Store, com data de instalação, atualização e tamanho."],
@@ -99,9 +101,11 @@ export const GROUPS: { key: GroupKey; title: string; sub: string; color: string;
   { key: "safety", title: "Segurança e ajustes", sub: "O que foi feito, como desfazer e as preferências do Raio-X.", color: "#2f9e6e", views: ["history", "settings", "about"] },
 ];
 const NEUTRAL = "#6b7280";
+/** O Check-up fica fora dos grupos, com cor própria. */
+const CHECKUP_COLOR = "#1f9bb5";
 
 export const VIEW_ICON: Record<ViewKey, ReactNode> = {
-  home: <HomeOutlined />, drives: <HddOutlined />, scan: <BarChartOutlined />, apps: <AppstoreOutlined />, startup: <RocketOutlined />,
+  home: <HomeOutlined />, checkup: <ScanOutlined />, drives: <HddOutlined />, scan: <BarChartOutlined />, apps: <AppstoreOutlined />, startup: <RocketOutlined />,
   system: <ClearOutlined />, junk: <FileExclamationOutlined />, empty: <FolderOpenOutlined />, dups: <CopyOutlined />, projects: <CodeOutlined />,
   repo: <BranchesOutlined />, organize: <PartitionOutlined />, tools: <ToolOutlined />, msi: <AuditOutlined />, history: <HistoryOutlined />,
   settings: <SettingOutlined />, about: <InfoCircleOutlined />,
@@ -109,6 +113,7 @@ export const VIEW_ICON: Record<ViewKey, ReactNode> = {
 
 /** Cor do grupo da tela (a Auditoria do Windows Installer fica com a de Ferramentas). */
 export function viewColor(v: ViewKey): string {
+  if (v === "checkup") return CHECKUP_COLOR;
   const k = v === "msi" ? "tools" : v;
   return GROUPS.find((g) => g.views.includes(k))?.color ?? NEUTRAL;
 }
@@ -121,9 +126,10 @@ export function ViewIcon({ view, size = "sm" }: { view: ViewKey; size?: "sm" | "
 const item = (k: ViewKey) => ({ key: k, icon: <ViewIcon view={k} />, label: TITLES[k][0] });
 const MENU = [
   item("home"),
+  item("checkup"),
   ...GROUPS.map((g) => ({ type: "group" as const, key: "g-" + g.key, label: g.title, children: g.views.map(item) })),
 ];
-const MENU_VIEWS: ViewKey[] = ["home", ...GROUPS.flatMap((g) => g.views)];
+const MENU_VIEWS: ViewKey[] = ["home", "checkup", ...GROUPS.flatMap((g) => g.views)];
 /** Altura de cada título de grupo no menu (igual ao CSS de .sider .ant-menu-item-group-title). */
 const GROUP_TITLE_H = 26;
 
@@ -306,6 +312,7 @@ export function Shell() {
         <Layout.Content className="content">
           <div className="content-inner">
             {pane("home", <HomeView />)}
+            {pane("checkup", <CheckupView />)}
             {pane("drives", <DrivesView />)}
             {pane("scan", <ScanView active={view === "scan"} />)}
             {pane("apps", <AppsView active={on("apps")} />)}

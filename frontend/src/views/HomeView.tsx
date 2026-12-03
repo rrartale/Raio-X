@@ -1,7 +1,7 @@
 import {
   DeleteOutlined, EyeOutlined, FileProtectOutlined, LockOutlined, RightOutlined, ToolOutlined, UndoOutlined,
 } from "@ant-design/icons";
-import { GROUPS, PageHeader, TITLES, useNav, VIEW_ICON, VIEW_KEYS, type ViewKey } from "../Shell";
+import { GROUPS, PageHeader, TITLES, useNav, VIEW_ICON, VIEW_KEYS, ViewIcon, type ViewKey } from "../Shell";
 
 /** O que cada tela faz, numa frase (os cartões do Início). */
 const TEXT: Partial<Record<ViewKey, string>> = {
@@ -37,6 +37,15 @@ export function HomeView() {
   return (
     <div className="about">
       <PageHeader view="home" />
+
+      <button className="home-checkup" onClick={() => nav.go("checkup")}>
+        <ViewIcon view="checkup" size="lg" />
+        <span style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 2 }}>
+          <b style={{ fontSize: 16 }}>Fazer check-up</b>
+          <span className="small muted">Uma varredura rápida, só de leitura, que mostra problemas, pontos de atenção e quanto espaço dá para liberar.</span>
+        </span>
+        <RightOutlined className="about-feature-go" />
+      </button>
 
       {GROUPS.map((g, i) => (
         <section key={g.key} className="home-group" style={{ ["--accent" as string]: g.color, marginTop: i ? undefined : 4 }}>

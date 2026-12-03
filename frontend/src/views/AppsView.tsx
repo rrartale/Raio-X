@@ -8,6 +8,7 @@ import {
 import type { ColDef, GridApi } from "ag-grid-community";
 import { api, onEvent, type InstalledApp, type Leftover, type LeftoverView, type OrphanPlan, type RestoreStatus } from "../api";
 import { appsToCSV, appsToHTML } from "../lib/exportApps";
+import { appsIntent } from "../lib/navShared";
 import { PageHeader } from "../Shell";
 import { EmptyState, Kpis, PathActions, Section } from "../components/common";
 import { ColumnPicker, Grid } from "../components/Grid";
@@ -143,6 +144,20 @@ export function AppsView({ active }: { active: boolean }) {
     setQ(name); setKind("all"); setPeriod("");
     listTop.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   }, []);
+
+  // Pedido do Check-up: achar um programa na lista ou abrir as sobras de uma desinstalação.
+  useEffect(() => {
+    if (!active) return;
+    const { findName, leftoverRecord } = appsIntent;
+    delete appsIntent.findName; delete appsIntent.leftoverRecord;
+    if (findName) findApp(findName);
+    if (leftoverRecord) {
+      busy.open("Procurando sobras", "Procurando pastas, atalhos e chaves do registro (somente leitura)…");
+      api.ScanLeftovers(leftoverRecord)
+        .then((v) => { busy.close(); setLeft(v); setLeftSel([]); })
+        .catch((e) => { busy.close(); showError("Não foi possível procurar as sobras", e); });
+    }
+  }, [active, findApp, busy, showError]);
 
   // Ponto de restauração antes de desinstalar. Devolve false se o usuário preferir parar.
   const restorePoint = useCallback(async (name: string) => {

@@ -30,6 +30,32 @@ export const HELP: Record<ViewKey, HelpDoc> = {
     tips: ["Toda tela tem um botão “Ajuda” no canto de cima, à direita, como este. Use quando tiver dúvida sobre o que um botão faz."],
   },
 
+  checkup: {
+    intro: "Faz uma varredura rápida do computador, como os verificadores de celular: confere espaço livre, proteção, inicialização, limpezas e sobras de programas, dá uma nota de 0 a 100 e lista o que vale a pena resolver.",
+    steps: [
+      "Clique em “Fazer check-up”. As etapas vão sendo marcadas uma a uma e o “Parar” interrompe a qualquer momento.",
+      "No fim aparece a nota e quanto espaço pode ser liberado com segurança.",
+      "Os achados vêm em grupos: Problemas, Atenção, Ganhos de espaço e Sugestões. O que está certo fica em “Em ordem”.",
+      "Cada achado tem um botão que abre a tela que resolve. Lá você vê a prévia e confirma, como sempre.",
+      "Rode de novo depois de resolver: a tela mostra a nota do check-up anterior para comparar.",
+    ],
+    terms: [
+      ["Nota", "Começa em 100. Cada problema tira 20 pontos, cada ponto de atenção tira 8 e cada sugestão tira 2. Muito espaço para liberar tira até 8."],
+      ["Problemas", "Merecem cuidado logo: disco com menos de 10% livre, Proteção do Sistema desligada, antivírus desligado ou disco que o Windows aponta como falhando."],
+      ["Atenção", "Não são urgentes, mas pedem um olhar: disco com menos de 15% livre, atualização do Windows que falhou nos últimos 30 dias, Windows esperando reiniciar, mais de 45 dias sem atualizações, antivírus desatualizado, entradas inválidas na inicialização, ponto de restauração com mais de 30 dias."],
+      ["Saúde do Windows", "Lida sem administrador: o histórico do Windows Update (última atualização e as que falharam), se o Windows espera reiniciar, a saúde dos discos físicos e o antivírus registrado na Central de Segurança."],
+      ["Etapas da verificação", "Mostra o tempo de cada etapa e, embaixo dela, o que foi encontrado, com uma bolinha na cor do grupo."],
+      ["Ganhos de espaço", "Quanto dá para liberar. A Lixeira aparece como “opcional” e fica fora do total seguro, porque esvaziá-la não tem volta. Discos do WSL e do Docker e o arquivo de hibernação não entram no Check-up: são ajustes técnicos que ficam na tela Limpeza do sistema."],
+      ["Sugestões", "Melhorias simples: reiniciar depois de muitos dias, revisar sobras de programas, esvaziar a Lixeira (com o número de itens de cada disco), buscar arquivos inúteis, atualizar o Raio-X."],
+    ],
+    safety: [
+      "O Check-up só lê informações. Nada é apagado, movido ou alterado durante a verificação.",
+      "Os botões dos achados só abrem outras telas; qualquer mudança continua pedindo a sua confirmação lá.",
+      "A busca de arquivos inúteis não entra no Check-up porque leva alguns minutos; ele só lembra de fazê-la na tela Arquivos inúteis.",
+    ],
+    tips: ["A nota do último check-up fica guardada neste computador para comparar com o próximo."],
+  },
+
   drives: {
     intro: "Mostra todos os discos e unidades do computador (HD, SSD, pen drive, unidade de rede, Google Drive…) com o tamanho total, quanto está usado e quanto está livre. É o primeiro lugar para descobrir qual disco está ficando cheio.",
     steps: [

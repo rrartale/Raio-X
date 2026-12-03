@@ -827,6 +827,10 @@ func (a *App) StoreAppAction(id, action string) (core.StoreActionResult, error) 
 // GetRestoreStatus informa se a Proteção do Sistema está ligada.
 func (a *App) GetRestoreStatus() core.RestoreStatus { return core.GetRestoreStatus() }
 
+// GetWindowsHealth lê, para o Check-up, reinicialização pendente, saúde dos
+// discos, antivírus e atualizações do Windows (somente leitura).
+func (a *App) GetWindowsHealth() core.WinHealth { return core.ReadWinHealth(a.ctx) }
+
 // CreateRestorePoint pede ao Windows um ponto de restauração (com o aviso do
 // administrador). Se já houver um das últimas 24 horas, o Windows não cria outro.
 func (a *App) CreateRestorePoint(description string) (core.RestorePointResult, error) {

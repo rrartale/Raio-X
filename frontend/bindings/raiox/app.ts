@@ -366,6 +366,14 @@ export function GetTreemap(id: string, path: string): $CancellablePromise<core$0
 }
 
 /**
+ * GetWindowsHealth lê, para o Check-up, reinicialização pendente, saúde dos
+ * discos, antivírus e atualizações do Windows (somente leitura).
+ */
+export function GetWindowsHealth(): $CancellablePromise<core$0.WinHealth> {
+    return $Call.ByID(3120435426);
+}
+
+/**
  * InstallUpdate troca o executável pela versão já baixada e conferida,
  * abre a versão nova e fecha esta. A versão atual fica guardada ao lado,
  * com outro nome.

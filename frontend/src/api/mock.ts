@@ -173,6 +173,16 @@ export async function StoreAppAction(id: string, action: string): Promise<T.Stor
   return { action, ok: true, message: "2 processos do app foram encerrados.", count: 2 };
 }
 export async function GetRestoreStatus(): Promise<T.RestoreStatus> { return { enabled: true, frequencyMin: 1440 }; }
+export async function GetWindowsHealth(): Promise<T.WinHealth> {
+  await wait(1200);
+  return {
+    rebootPending: true, rebootReasons: ["atualizações do Windows instaladas"],
+    disks: [{ name: "Samsung SSD 990 PRO 1TB", media: "SSD", health: "Healthy", status: "OK", size: 1024 * GB }],
+    diskNote: "", antivirus: [{ name: "Microsoft Defender Antivirus", enabled: true, upToDate: true }], avNote: "",
+    lastUpdate: Date.now() - 6 * DAY, updateTitle: "2026-11 Atualização cumulativa para Windows 11 (KB5132061)",
+    failedUpdates: [{ title: "2026-11 Atualização Prévia (KB5132057)", at: Date.now() - 2 * DAY }], updateNote: "", durationMs: 2240,
+  };
+}
 let lastPoint = 0;
 export async function CreateRestorePoint(description: string): Promise<T.RestorePointResult> {
   await wait(2500);
