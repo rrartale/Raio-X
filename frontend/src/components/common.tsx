@@ -1,5 +1,5 @@
 import { type ReactNode, useEffect, useState } from "react";
-import { Button, Card, Col, Empty, Flex, Input, Row, Space, Statistic, Tooltip, Typography } from "antd";
+import { Button, Card, Empty, Flex, Input, Space, Statistic, Tooltip, Typography } from "antd";
 import { CopyOutlined, ExportOutlined, FolderOpenOutlined, KeyOutlined, PlayCircleOutlined } from "@ant-design/icons";
 import { api } from "../api";
 import { useUi, MONO } from "../lib/ui";
@@ -23,22 +23,27 @@ export function Section({ title, sub, extra, children, style }: { title?: ReactN
   );
 }
 
-export interface KpiItem { label: ReactNode; value: ReactNode; sub?: ReactNode; big?: boolean }
+/** tone: o bloco pede atenção (warn), indica problema (danger) ou confirma que está tudo certo (ok). */
+export interface KpiItem { label: ReactNode; value: ReactNode; sub?: ReactNode; big?: boolean; icon?: ReactNode; tone?: "warn" | "danger" | "ok" }
 
-/** Linha de indicadores (número em destaque + rótulo). */
+/** Indicadores em blocos: número em destaque, rótulo e, se houver, ícone na
+ *  cor do grupo da tela. Só o bloco com `tone` fica colorido. `card` = linha
+ *  de resumo da tela (com espaço embaixo); sem ele, fica dentro de um cartão. */
 export function Kpis({ items, card = true }: { items: KpiItem[]; card?: boolean }) {
-  const row = (
-    <Row gutter={[24, 16]}>
+  return (
+    <div className={"kpi-grid" + (card ? " page" : "")}>
       {items.map((k, i) => (
-        <Col key={i} flex={k.big ? "1 1 260px" : "1 1 170px"}>
-          <div className="kpi-label">{k.label}</div>
-          <div className={k.big ? "kpi-value big" : "kpi-value"}>{k.value}</div>
-          {k.sub && <Text type="secondary" style={{ fontSize: 12 }}>{k.sub}</Text>}
-        </Col>
+        <div key={i} className={"kpi-block" + (k.big ? " big" : "") + (k.tone ? " " + k.tone : "")}>
+          {k.icon && <span className="kpi-ico">{k.icon}</span>}
+          <div style={{ minWidth: 0, flex: 1 }}>
+            <div className="kpi-label">{k.label}</div>
+            <div className={k.big ? "kpi-value big" : "kpi-value"}>{k.value}</div>
+            {k.sub && <Text type="secondary" style={{ fontSize: 12 }}>{k.sub}</Text>}
+          </div>
+        </div>
       ))}
-    </Row>
+    </div>
   );
-  return card ? <Card style={{ marginBottom: 16 }}>{row}</Card> : row;
 }
 
 export function EmptyState({ text, icon }: { text: ReactNode; icon?: ReactNode }) {

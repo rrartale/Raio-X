@@ -3,7 +3,7 @@ import { Alert, Button, Col, Descriptions, Drawer, Dropdown, Flex, Input, Progre
 import {
   ArrowLeftOutlined, CheckCircleFilled, CloseCircleFilled, CopyOutlined, DisconnectOutlined, DownOutlined, ExportOutlined, EyeOutlined, FileExcelOutlined, FileTextOutlined,
   InfoCircleOutlined, LinkOutlined, LockOutlined, MinusCircleOutlined, QuestionCircleOutlined, ReadOutlined, ReloadOutlined, SafetyCertificateOutlined, SearchOutlined, StopOutlined,
-  WarningFilled, WarningOutlined,
+  WarningFilled, WarningOutlined, DatabaseOutlined,
 } from "@ant-design/icons";
 import type { ColDef, GridApi } from "ag-grid-community";
 import { api, onEvent, type MsiAuditResult, type MsiEntry, type MsiProgress, type MsiRef, type MsiSourceStatus } from "../api";
@@ -288,14 +288,14 @@ export function MsiView() {
           )}
 
           <Kpis items={[
-            { label: "Espaço total", value: fmtBytes(t.bytes), sub: plural(t.items, "item", "itens") + " na pasta" + (t.protectedBytes ? " · " + fmtBytes(t.protectedBytes) + " da estrutura protegida" : ""), big: true },
-            { label: "Quantidade de arquivos", value: nf.format(t.files) },
-            { label: <Tooltip title={CLASS.linked.hint}>Espaço vinculado</Tooltip>, value: fmtBytes(t.linkedBytes), sub: "em uso por programas instalados" },
-            { label: <Tooltip title={CLASS.orphan.hint}>Espaço sem vínculo</Tooltip>, value: fmtBytes(t.orphanBytes), sub: "possíveis órfãos; não é espaço liberável" },
-            { label: <Tooltip title={CLASS.unknown.hint}>Espaço indeterminado</Tooltip>, value: fmtBytes(t.unknownBytes + t.conflictBytes), sub: t.conflictBytes ? "inclui " + fmtBytes(t.conflictBytes) + " inconsistentes" : "sem conclusão" },
-            { label: <Tooltip title={CLASS.missing.hint}>Referências ausentes</Tooltip>, value: nf.format(t.missing), sub: "registradas, mas sem o arquivo" },
-            { label: "Cobertura do diagnóstico", value: covLabel, sub: nf.format(cov.ok) + " de " + nf.format(cov.total) + " fontes completas" },
-            { label: "Espaço autorizado para limpeza", value: fmtBytes(t.cleanableBytes), sub: "sempre zero nesta função" },
+            { icon: <DatabaseOutlined />, label: "Espaço total", value: fmtBytes(t.bytes), sub: plural(t.items, "item", "itens") + " na pasta" + (t.protectedBytes ? " · " + fmtBytes(t.protectedBytes) + " da estrutura protegida" : ""), big: true },
+            { icon: <FileTextOutlined />, label: "Quantidade de arquivos", value: nf.format(t.files) },
+            { icon: <LinkOutlined />, label: <Tooltip title={CLASS.linked.hint}>Espaço vinculado</Tooltip>, value: fmtBytes(t.linkedBytes), sub: "em uso por programas instalados" },
+            { icon: <DisconnectOutlined />, tone: t.orphanBytes > 0 ? "warn" : undefined, label: <Tooltip title={CLASS.orphan.hint}>Espaço sem vínculo</Tooltip>, value: fmtBytes(t.orphanBytes), sub: "possíveis órfãos; não é espaço liberável" },
+            { icon: <QuestionCircleOutlined />, label: <Tooltip title={CLASS.unknown.hint}>Espaço indeterminado</Tooltip>, value: fmtBytes(t.unknownBytes + t.conflictBytes), sub: t.conflictBytes ? "inclui " + fmtBytes(t.conflictBytes) + " inconsistentes" : "sem conclusão" },
+            { icon: <MinusCircleOutlined />, label: <Tooltip title={CLASS.missing.hint}>Referências ausentes</Tooltip>, value: nf.format(t.missing), sub: "registradas, mas sem o arquivo" },
+            { icon: <SafetyCertificateOutlined />, tone: cov.conclusive ? "ok" : "warn", label: "Cobertura do diagnóstico", value: covLabel, sub: nf.format(cov.ok) + " de " + nf.format(cov.total) + " fontes completas" },
+            { icon: <LockOutlined />, label: "Espaço autorizado para limpeza", value: fmtBytes(t.cleanableBytes), sub: "sempre zero nesta função" },
           ]} />
 
           <Row gutter={16}>

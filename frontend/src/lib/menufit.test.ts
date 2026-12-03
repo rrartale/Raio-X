@@ -26,6 +26,12 @@ describe("menuItemHeight", () => {
     expect(menuItemHeight(300, 16)).toBe(MENU_ITEM_MIN);
   });
 
+  it("desconta os títulos dos grupos", () => {
+    const h = menuItemHeight(700, 16, 104);
+    expect(h).toBeLessThan(menuItemHeight(700, 16));
+    expect(total(h, 16) + 104).toBeLessThanOrEqual(700);
+  });
+
   it("aguenta medida ainda desconhecida", () => {
     expect(menuItemHeight(0, 16)).toBe(MENU_ITEM_MAX);
     expect(menuItemHeight(600, 0)).toBe(MENU_ITEM_MAX);

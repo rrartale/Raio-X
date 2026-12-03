@@ -3,7 +3,7 @@ import { Alert, Button, Card, Checkbox, Dropdown, Flex, Input, Modal, Segmented,
 import {
   AppstoreOutlined, BarChartOutlined, ClearOutlined, CheckCircleOutlined, CloseOutlined, FileOutlined, FolderOpenOutlined, FolderOutlined,
   InfoCircleOutlined, KeyOutlined, ReloadOutlined, SearchOutlined, SettingOutlined, DeleteOutlined, WarningOutlined,
-  DownOutlined, ExportOutlined, FileExcelOutlined, GlobalOutlined, Html5Outlined, LinkOutlined, MoreOutlined, ToolOutlined, PoweroffOutlined, SafetyOutlined, UndoOutlined,
+  DatabaseOutlined, DownloadOutlined, ShopOutlined, SyncOutlined, DownOutlined, ExportOutlined, FileExcelOutlined, GlobalOutlined, Html5Outlined, LinkOutlined, MoreOutlined, ToolOutlined, PoweroffOutlined, SafetyOutlined, UndoOutlined,
 } from "@ant-design/icons";
 import type { ColDef, GridApi } from "ag-grid-community";
 import { api, onEvent, type InstalledApp, type Leftover, type LeftoverView, type OrphanPlan, type RestoreStatus } from "../api";
@@ -564,11 +564,11 @@ export function AppsView({ active }: { active: boolean }) {
       {header}
       {storeError && <Alert type="warning" showIcon style={{ marginBottom: 16 }} title={storeError + " Os programas tradicionais continuam listados."} />}
       <Kpis items={[
-        { label: "Programas", value: nf.format(win), sub: "instalados no Windows" },
-        { label: "Apps da Microsoft Store", value: nf.format(store), sub: showSystem ? "incluindo componentes do Windows" : "sem componentes do Windows" },
-        { label: "Programas instalados em 30 dias", value: nf.format(inst30), sub: <a onClick={() => { setKind("win32"); setPeriod("30"); appsApi.current?.applyColumnState({ state: [{ colId: "installed", sort: "desc" }], defaultState: { sort: null } }); }}>ver quais</a> },
-        { label: "Programas atualizados em 30 dias", value: nf.format(upd30), sub: store30 ? `+ ${plural(store30, "app da Store instalado ou atualizado", "apps da Store instalados ou atualizados")}` : "pelo registro do Windows" },
-        { label: "Espaço conhecido", value: fmtBytes(sizeKnown), sub: missing ? plural(missing, "programa sem tamanho", "programas sem tamanho") : "todos com tamanho" },
+        { icon: <AppstoreOutlined />, label: "Programas", value: nf.format(win), sub: "instalados no Windows" },
+        { icon: <ShopOutlined />, label: "Apps da Microsoft Store", value: nf.format(store), sub: showSystem ? "incluindo componentes do Windows" : "sem componentes do Windows" },
+        { icon: <DownloadOutlined />, label: "Programas instalados em 30 dias", value: nf.format(inst30), sub: <a onClick={() => { setKind("win32"); setPeriod("30"); appsApi.current?.applyColumnState({ state: [{ colId: "installed", sort: "desc" }], defaultState: { sort: null } }); }}>ver quais</a> },
+        { icon: <SyncOutlined />, label: "Programas atualizados em 30 dias", value: nf.format(upd30), sub: store30 ? `+ ${plural(store30, "app da Store instalado ou atualizado", "apps da Store instalados ou atualizados")}` : "pelo registro do Windows" },
+        { icon: <DatabaseOutlined />, label: "Espaço conhecido", value: fmtBytes(sizeKnown), sub: missing ? plural(missing, "programa sem tamanho", "programas sem tamanho") : "todos com tamanho" },
       ]} />
 
       <Modal open={!!left} width={1100} footer={null} onCancel={() => { setLeft(null); setLeftSel([]); }} destroyOnHidden

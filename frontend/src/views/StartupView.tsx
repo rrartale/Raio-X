@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Alert, Button, Card, Checkbox, Flex, Input, Segmented, Switch, Tag, Tooltip } from "antd";
 import {
-  AppstoreOutlined, CheckCircleOutlined, ClearOutlined, ClockCircleOutlined, FilterOutlined, FolderOpenOutlined, KeyOutlined, PlayCircleOutlined,
+  AppstoreOutlined, CheckCircleOutlined, ClearOutlined, ClockCircleOutlined, DesktopOutlined, FilterOutlined, FolderOpenOutlined, KeyOutlined, PauseCircleOutlined, PlayCircleOutlined,
   ReloadOutlined, ScheduleOutlined, SearchOutlined, SettingOutlined, WarningOutlined,
 } from "@ant-design/icons";
 import type { ColDef, GridApi } from "ag-grid-community";
@@ -227,11 +227,11 @@ export function StartupView({ active }: { active: boolean }) {
       {header}
       {res.warning && <Alert type="warning" showIcon style={{ marginBottom: 16 }} title={res.warning} />}
       <Kpis items={[
-        { label: "Abrem com o Windows", value: nf.format(on), sub: "programas e tarefas ativos" },
-        { label: "Desativados", value: nf.format(off), sub: "continuam instalados" },
-        { label: "Abertos agora", value: nf.format(runningNow), sub: "entre os programas e tarefas" },
-        { label: "Inválidos", value: nf.format(invalid.length), sub: invalid.length ? "apontam para arquivos apagados" : "nenhum arquivo faltando" },
-        { label: "Serviços de outros fabricantes", value: nf.format(svcs.length), sub: "iniciam automaticamente" },
+        { icon: <PlayCircleOutlined />, label: "Abrem com o Windows", value: nf.format(on), sub: "programas e tarefas ativos" },
+        { icon: <PauseCircleOutlined />, label: "Desativados", value: nf.format(off), sub: "continuam instalados" },
+        { icon: <DesktopOutlined />, label: "Abertos agora", value: nf.format(runningNow), sub: "entre os programas e tarefas" },
+        { icon: invalid.length ? <WarningOutlined /> : <CheckCircleOutlined />, tone: invalid.length ? "warn" : "ok", label: "Inválidos", value: nf.format(invalid.length), sub: invalid.length ? "apontam para arquivos apagados" : "nenhum arquivo faltando" },
+        { icon: <SettingOutlined />, label: "Serviços de outros fabricantes", value: nf.format(svcs.length), sub: "iniciam automaticamente" },
       ]} />
       {invalid.length > 0 && (
         <Alert type="warning" showIcon style={{ marginBottom: 16 }}

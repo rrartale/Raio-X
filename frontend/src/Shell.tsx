@@ -1,7 +1,7 @@
 import { createContext, lazy, Suspense, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { App as AntApp, Button, ConfigProvider, Flex, Layout, Menu, Segmented, Spin, Typography } from "antd";
 import {
-  AppstoreOutlined, BarChartOutlined, BranchesOutlined, ClearOutlined, CodeOutlined, CopyOutlined, FileExclamationOutlined, FolderOpenOutlined, HddOutlined, HistoryOutlined, HomeOutlined, InfoCircleOutlined, PartitionOutlined, RocketOutlined, SettingOutlined, ToolOutlined,
+  AppstoreOutlined, AuditOutlined, BarChartOutlined, BranchesOutlined, ClearOutlined, CodeOutlined, CopyOutlined, FileExclamationOutlined, FolderOpenOutlined, HddOutlined, HistoryOutlined, HomeOutlined, InfoCircleOutlined, PartitionOutlined, RocketOutlined, SettingOutlined, ToolOutlined,
 } from "@ant-design/icons";
 import { HelpButton } from "./components/HelpDrawer";
 import { ErrorBoundary } from "./components/ErrorBoundary";
@@ -74,10 +74,13 @@ export function PageHeader({ view, actions }: { view: ViewKey; actions?: ReactNo
     // O Ajuda fica sempre no canto superior direito: o título encolhe e
     // quebra linha, os botões da tela ficam à esquerda do Ajuda.
     <Flex align="flex-start" justify="space-between" gap={16} className="page-header">
-      <div style={{ flex: "1 1 auto", minWidth: 0 }}>
-        <Typography.Title level={3} style={{ margin: 0 }}>{TITLES[view][0]}</Typography.Title>
-        <Typography.Text type="secondary">{TITLES[view][1]}</Typography.Text>
-      </div>
+      <Flex gap={14} align="center" style={{ flex: "1 1 auto", minWidth: 0 }}>
+        <ViewIcon view={view} size="lg" />
+        <div style={{ minWidth: 0 }}>
+          <Typography.Title level={3} style={{ margin: 0 }}>{TITLES[view][0]}</Typography.Title>
+          <Typography.Text type="secondary">{TITLES[view][1]}</Typography.Text>
+        </div>
+      </Flex>
       <Flex gap={8} align="flex-start" style={{ flex: "0 1 auto", maxWidth: "65%" }}>
         {actions && <Flex gap={8} wrap justify="flex-end">{actions}</Flex>}
         <div style={{ flex: "none" }}><HelpButton view={view} title={TITLES[view][0]} /></div>
@@ -86,32 +89,51 @@ export function PageHeader({ view, actions }: { view: ViewKey; actions?: ReactNo
   );
 }
 
-const MENU = [
-  { key: "home", icon: <HomeOutlined />, label: "Início" },
-  { key: "drives", icon: <HddOutlined />, label: "Unidades" },
-  { key: "scan", icon: <BarChartOutlined />, label: "Análise de espaço" },
-  { key: "apps", icon: <AppstoreOutlined />, label: "Programas instalados" },
-  { key: "startup", icon: <RocketOutlined />, label: "Inicialização" },
-  { key: "system", icon: <ClearOutlined />, label: "Limpeza do sistema" },
-  { key: "junk", icon: <FileExclamationOutlined />, label: "Arquivos inúteis" },
-  { key: "empty", icon: <FolderOpenOutlined />, label: "Pastas vazias" },
-  { key: "dups", icon: <CopyOutlined />, label: "Arquivos repetidos" },
-  { key: "projects", icon: <CodeOutlined />, label: "Pastas de projetos" },
-  { key: "repo", icon: <BranchesOutlined />, label: "Sobras de repositório" },
-  { key: "organize", icon: <PartitionOutlined />, label: "Organizar pasta" },
-  { key: "tools", icon: <ToolOutlined />, label: "Ferramentas do Windows" },
-  { key: "history", icon: <HistoryOutlined />, label: "Histórico e desfazer" },
-  { key: "settings", icon: <SettingOutlined />, label: "Configurações" },
-  { key: "about", icon: <InfoCircleOutlined />, label: "Sobre" },
+/** Grupos do menu. Cada grupo tem uma cor fixa, que aparece no ícone do menu,
+ *  no título de cada tela e nos cartões do Início. */
+export type GroupKey = "space" | "clean" | "windows" | "safety";
+export const GROUPS: { key: GroupKey; title: string; sub: string; color: string; views: ViewKey[] }[] = [
+  { key: "space", title: "Espaço", sub: "Onde o espaço está e como organizar.", color: "#2a78d6", views: ["drives", "scan", "dups", "organize"] },
+  { key: "clean", title: "Limpeza", sub: "O que pode ir para a Lixeira com segurança.", color: "#d98a1e", views: ["system", "junk", "empty", "projects", "repo"] },
+  { key: "windows", title: "Windows", sub: "Programas, inicialização e ferramentas do sistema.", color: "#7c5cd6", views: ["apps", "startup", "tools"] },
+  { key: "safety", title: "Segurança e ajustes", sub: "O que foi feito, como desfazer e as preferências do Raio-X.", color: "#2f9e6e", views: ["history", "settings", "about"] },
 ];
+const NEUTRAL = "#6b7280";
+
+export const VIEW_ICON: Record<ViewKey, ReactNode> = {
+  home: <HomeOutlined />, drives: <HddOutlined />, scan: <BarChartOutlined />, apps: <AppstoreOutlined />, startup: <RocketOutlined />,
+  system: <ClearOutlined />, junk: <FileExclamationOutlined />, empty: <FolderOpenOutlined />, dups: <CopyOutlined />, projects: <CodeOutlined />,
+  repo: <BranchesOutlined />, organize: <PartitionOutlined />, tools: <ToolOutlined />, msi: <AuditOutlined />, history: <HistoryOutlined />,
+  settings: <SettingOutlined />, about: <InfoCircleOutlined />,
+};
+
+/** Cor do grupo da tela (a Auditoria do Windows Installer fica com a de Ferramentas). */
+export function viewColor(v: ViewKey): string {
+  const k = v === "msi" ? "tools" : v;
+  return GROUPS.find((g) => g.views.includes(k))?.color ?? NEUTRAL;
+}
+
+/** Ícone da tela num quadradinho com a cor do grupo. */
+export function ViewIcon({ view, size = "sm" }: { view: ViewKey; size?: "sm" | "lg" }) {
+  return <span className={"view-ico " + size} style={{ ["--accent" as string]: viewColor(view) }}>{VIEW_ICON[view]}</span>;
+}
+
+const item = (k: ViewKey) => ({ key: k, icon: <ViewIcon view={k} />, label: TITLES[k][0] });
+const MENU = [
+  item("home"),
+  ...GROUPS.map((g) => ({ type: "group" as const, key: "g-" + g.key, label: g.title, children: g.views.map(item) })),
+];
+const MENU_VIEWS: ViewKey[] = ["home", ...GROUPS.flatMap((g) => g.views)];
+/** Altura de cada título de grupo no menu (igual ao CSS de .sider .ant-menu-item-group-title). */
+const GROUP_TITLE_H = 26;
 
 // A Auditoria do Windows Installer ("msi") não tem item próprio: abre de dentro
 // de Ferramentas do Windows, que fica marcada no menu enquanto ela está aberta.
 
-/** Atalhos: Alt+1…9 e Alt+0 trocam entre as telas principais, na ordem do menu.
- *  Telas que entraram depois ficam sem número, para os atalhos antigos não mudarem. */
-const NO_ALT = new Set(["home", "empty", "dups"]);
-export const VIEW_KEYS = MENU.filter((m) => !NO_ALT.has(m.key)).slice(0, 10).map((m, i) => ({ view: m.key as ViewKey, label: m.label, key: "Alt+" + ((i + 1) % 10) }));
+/** Atalhos: Alt+1…9 e Alt+0 trocam entre as telas principais. A ordem é fixa
+ *  (a do menu antigo, antes dos grupos), para os atalhos de sempre não mudarem. */
+const ALT_ORDER: ViewKey[] = ["drives", "scan", "apps", "startup", "system", "junk", "projects", "repo", "organize", "tools"];
+export const VIEW_KEYS = ALT_ORDER.map((v, i) => ({ view: v, label: TITLES[v][0], key: "Alt+" + ((i + 1) % 10) }));
 
 /** Telas que buscam os próprios dados ao serem abertas: entram na pré-carga. */
 const PRELOAD: ViewKey[] = ["apps", "startup", "system", "tools", "history", "settings", "about"];
@@ -138,7 +160,7 @@ export function Shell() {
     const timers: number[] = [];
     timers.push(window.setTimeout(() => {
       if (!alive) return;
-      setVisited(new Set(MENU.map((m) => m.key as ViewKey)));
+      setVisited(new Set(MENU_VIEWS));
       PRELOAD.forEach((k, i) => timers.push(window.setTimeout(() => alive && setWarm(k), 400 + i * 700)));
       timers.push(window.setTimeout(() => alive && setWarm(null), 400 + PRELOAD.length * 700));
     }, 800));
@@ -192,7 +214,7 @@ export function Shell() {
   useEffect(() => {
     const el = menuBox.current;
     if (!el) return;
-    const fit = () => setItemH(menuItemHeight(el.clientHeight, MENU.length));
+    const fit = () => setItemH(menuItemHeight(el.clientHeight, MENU_VIEWS.length, GROUPS.length * GROUP_TITLE_H));
     const ro = new ResizeObserver(fit);
     ro.observe(el);
     fit();
@@ -252,7 +274,7 @@ export function Shell() {
   const nav: Nav = { view, go, startScan, scanReq, scanPath, setScanPath };
   // As telas ficam montadas depois da primeira visita (mantêm filtros, seleção e rolagem).
   // Cada tela tem a própria proteção: um erro numa delas não apaga a janela inteira.
-  const pane = (k: ViewKey, node: ReactNode) => (visited.has(k) || k === "scan" ? <div key={k} data-pane={k} style={{ display: view === k ? "block" : "none" }}><ErrorBoundary name={TITLES[k][0]}><Suspense fallback={<Flex justify="center" style={{ padding: 64 }}><Spin size="large" /></Flex>}>{node}</Suspense></ErrorBoundary></div> : null);
+  const pane = (k: ViewKey, node: ReactNode) => (visited.has(k) || k === "scan" ? <div key={k} data-pane={k} style={{ display: view === k ? "block" : "none", ["--accent" as string]: viewColor(k) }}><ErrorBoundary name={TITLES[k][0]}><Suspense fallback={<Flex justify="center" style={{ padding: 64 }}><Spin size="large" /></Flex>}>{node}</Suspense></ErrorBoundary></div> : null);
 
   return (
     <NavCtx.Provider value={nav}>

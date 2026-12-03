@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Alert, Button, Checkbox, Flex, Modal, Progress, Skeleton, Space, Spin, Tag, Tooltip, Typography } from "antd";
 import {
-  ClearOutlined, CloudServerOutlined, CompressOutlined, DatabaseOutlined, FileOutlined, FolderOutlined, InfoCircleOutlined, PoweroffOutlined, ReloadOutlined,
+  ClearOutlined, ClockCircleOutlined, CloudServerOutlined, CompressOutlined, DatabaseOutlined, FileOutlined, FolderOutlined, HddOutlined, InfoCircleOutlined, PoweroffOutlined, ReloadOutlined,
   SafetyCertificateOutlined, SearchOutlined, ThunderboltOutlined, WarningOutlined,
 } from "@ant-design/icons";
 import type { ColDef } from "ag-grid-community";
@@ -202,10 +202,10 @@ export function SystemView({ active }: { active: boolean }) {
     <>
       {header}
       <Kpis items={[
-        { label: "Espaço livre em " + scan.drive, value: fmtBytes(scan.free), sub: <Progress percent={Math.round(usedPct)} size="small" showInfo={false} status={usedPct > 90 ? "exception" : "normal"} style={{ width: 160, margin: 0 }} />, big: true },
-        { label: "Limpeza de Disco (selecionado)", value: fmtBytes(estimate), sub: unknownChosen ? "+ " + plural(unknownChosen, "categoria", "categorias") + " que o Windows mede na hora" : "estimativa medida pelo Raio-X" },
-        { label: "Grandes consumidores", value: fmtBytes(bigTotal), sub: "WSL, Docker e hibernação" },
-        { label: "Medido em", value: fmtDuration(scan.durationMs), sub: "somente leitura" },
+        { icon: <HddOutlined />, tone: usedPct > 90 ? "danger" : undefined, label: "Espaço livre em " + scan.drive, value: fmtBytes(scan.free), sub: <Progress percent={Math.round(usedPct)} size="small" showInfo={false} status={usedPct > 90 ? "exception" : "normal"} style={{ width: 160, margin: 0 }} />, big: true },
+        { icon: <ClearOutlined />, label: "Limpeza de Disco (selecionado)", value: fmtBytes(estimate), sub: unknownChosen ? "+ " + plural(unknownChosen, "categoria", "categorias") + " que o Windows mede na hora" : "estimativa medida pelo Raio-X" },
+        { icon: <DatabaseOutlined />, label: "Grandes consumidores", value: fmtBytes(bigTotal), sub: "WSL, Docker e hibernação" },
+        { icon: <ClockCircleOutlined />, label: "Medido em", value: fmtDuration(scan.durationMs), sub: "somente leitura" },
       ]} />
 
       <Section

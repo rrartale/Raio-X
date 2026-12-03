@@ -7,11 +7,12 @@ export const MENU_ITEM_MIN = 28;
 export const MENU_ITEM_MAX = 38;
 
 /**
- * Altura de cada item para `count` itens caberem em `avail` px. Abaixo de
+ * Altura de cada item para `count` itens caberem em `avail` px, descontando
+ * `fixed` px que não encolhem (os títulos dos grupos). Abaixo de
  * MENU_ITEM_MIN o texto ficaria apertado: aí o menu rola.
  */
-export function menuItemHeight(avail: number, count: number): number {
+export function menuItemHeight(avail: number, count: number, fixed = 0): number {
   if (!(avail > 0) || count <= 0) return MENU_ITEM_MAX;
-  const h = Math.floor((avail - MENU_GAP * (count + 1)) / count);
+  const h = Math.floor((avail - fixed - MENU_GAP * (count + 1)) / count);
   return Math.max(MENU_ITEM_MIN, Math.min(MENU_ITEM_MAX, h));
 }

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Alert, Breadcrumb, Button, Card, Col, Collapse, Flex, Input, Progress, Row, Segmented, Select, Spin, Tag, Typography } from "antd";
-import { ArrowDownOutlined, ArrowUpOutlined, BarChartOutlined, FolderOutlined, HistoryOutlined, InfoCircleOutlined, LayoutOutlined, LockOutlined, ReloadOutlined, SearchOutlined, StopOutlined } from "@ant-design/icons";
+import { ArrowDownOutlined, ArrowUpOutlined, BarChartOutlined, ClockCircleOutlined, DatabaseOutlined, FileOutlined, FolderOpenOutlined, FolderOutlined, HistoryOutlined, InfoCircleOutlined, LayoutOutlined, LockOutlined, ReloadOutlined, SearchOutlined, StopOutlined } from "@ant-design/icons";
 import type { ColDef, GridApi } from "ag-grid-community";
 import { api, onEvent, type FileEntry, type GrowthItem, type Level, type ScanGrowth, type ScanProgress, type ScanSummary, type TreeNode } from "../api";
 import { PageHeader, useNav } from "../Shell";
@@ -205,11 +205,11 @@ export function ScanView({ active }: { active: boolean }) {
       )}
       {summary.partial && <Alert type="warning" showIcon style={{ marginBottom: 16 }} title="Resultado parcial" description="A análise foi interrompida antes do fim; tamanhos e listas abaixo consideram só o que foi lido até o cancelamento." />}
       <Kpis items={[
-        { label: "Pasta analisada", value: <span className="kpi-value path">{summary.root}</span> },
-        { label: "Volume total", value: fmtBytes(summary.bytes) },
-        { label: "Arquivos", value: nf.format(summary.files) },
-        { label: "Pastas", value: nf.format(summary.dirs) },
-        { label: "Duração", value: fmtDuration(summary.durationMs) },
+        { icon: <FolderOpenOutlined />, label: "Pasta analisada", value: <span className="kpi-value path">{summary.root}</span> },
+        { icon: <DatabaseOutlined />, label: "Volume total", value: fmtBytes(summary.bytes) },
+        { icon: <FileOutlined />, label: "Arquivos", value: nf.format(summary.files) },
+        { icon: <FolderOutlined />, label: "Pastas", value: nf.format(summary.dirs) },
+        { icon: <ClockCircleOutlined />, label: "Duração", value: fmtDuration(summary.durationMs) },
       ]} />
       {growth && (
         <Section title={<><HistoryOutlined /> O que mudou desde a análise de {fmtDate(growth.prevAt, true)}</>}
