@@ -480,6 +480,7 @@ export const HELP: Record<ViewKey, HelpDoc> = {
       "“Abrir a Lixeira” leva direto à Lixeira do Windows.",
       "“Procurar versão nova” consulta no GitHub se existe uma versão mais nova do Raio-X. Se houver, “Baixar e instalar” baixa o programa novo, confere e pergunta antes de trocar; depois o Raio-X fecha e abre de novo já atualizado.",
       "“Versões no GitHub” abre a página com as versões publicadas.",
+      "No fim da tela fica a licença: o Raio-X é gratuito e pode ser copiado e redistribuído, desde que cite o autor, não seja cobrado e não seja modificado (Creative Commons CC BY-NC-ND 4.0). “Ler a licença” abre o texto oficial.",
     ],
     safety: [
       "As informações do computador são lidas aqui e não são enviadas para lugar nenhum.",

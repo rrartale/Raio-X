@@ -116,3 +116,7 @@ O script só mexe na pasta que ele mesmo criou (ela leva um arquivo-marcador) e 
 `npm --prefix frontend run mock` abre a interface em `http://localhost:9246` com um backend simulado (`frontend/src/api/mock.ts`). Nenhum arquivo, programa ou chave do registro é lido ou alterado nesse modo.
 
 O histórico do “Desfazer” e as configurações ficam em `%APPDATA%\RaioXDoDisco`.
+
+## Licença
+
+Gratuito, com distribuição livre, sob a licença [Creative Commons Atribuição-NãoComercial-SemDerivações 4.0](https://creativecommons.org/licenses/by-nc-nd/4.0/deed.pt-br) (CC BY-NC-ND 4.0): pode copiar e redistribuir, desde que cite o autor, não cobre e não distribua versões modificadas. Sem garantia de qualquer tipo. Detalhes em [LICENCA.txt](LICENCA.txt).

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState, version as reactVersion } from "react";
 import { Alert, Button, Flex, Skeleton, Tag, Tooltip, Typography, version as antdVersion } from "antd";
 import {
-  CheckCircleFilled, CloudDownloadOutlined, CloudServerOutlined, CopyOutlined, DeleteOutlined, FileProtectOutlined, GithubOutlined, SafetyCertificateOutlined, WarningFilled,
+  CheckCircleFilled, CloudDownloadOutlined, CloudServerOutlined, CopyOutlined, DeleteOutlined, ExportOutlined, FileProtectOutlined, GiftOutlined, GithubOutlined, SafetyCertificateOutlined, WarningFilled,
 } from "@ant-design/icons";
 import { api, type AboutInfo, type UpdateInfo } from "../api";
 import { PathActions } from "../components/common";
@@ -14,6 +14,7 @@ import pkg from "../../package.json";
 
 const { Title, Text } = Typography;
 const REPO = "https://github.com/rrartale/Raio-X";
+const LICENSE_URL = "https://creativecommons.org/licenses/by-nc-nd/4.0/deed.pt-br";
 
 export function AboutView({ active }: { active: boolean }) {
   const { toast } = useUi();
@@ -43,11 +44,6 @@ export function AboutView({ active }: { active: boolean }) {
 
   const b = info?.build, s = info?.system;
   const version = info?.version || pkg.version;
-  const stack: [string, string][] = [
-    ["Go", b?.goVersion || "…"], ["Wails", b?.wailsVersion || "3"], ["React", reactVersion], ["Ant Design", antdVersion],
-    ["AG Grid", pkg.dependencies["ag-grid-community"]], ["AG Charts", pkg.dependencies["ag-charts-community"]],
-    ["TypeScript", pkg.devDependencies.typescript.replace(/^\^/, "")], ["Vite", pkg.devDependencies.vite.replace(/^\^/, "")],
-  ];
   const sysRows: [string, React.ReactNode][] = s ? [
     ["Windows", <>{s.windows}{s.displayVer && <span className="muted"> · {s.displayVer}</span>}</>],
     ["Build do Windows", <span className="mono">{s.build}</span>],
@@ -137,14 +133,22 @@ export function AboutView({ active }: { active: boolean }) {
         </div>
       </div>
 
-      <h2 className="about-h">Feito com</h2>
-      <div className="about-stack">
-        {stack.map(([n, v]) => <span key={n} className="about-tech"><b>{n}</b><span className="mono">{v}</span></span>)}
-      </div>
+      <section className="about-license">
+        <span className="about-license-ico"><GiftOutlined /></span>
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <b style={{ fontSize: 15 }}>Gratuito, com distribuição livre</b>
+          <div style={{ marginTop: 4, lineHeight: 1.55 }}>
+            Licenciado sob <b>Creative Commons Atribuição-NãoComercial-SemDerivações 4.0</b> (CC BY-NC-ND 4.0).
+            Você pode copiar e redistribuir o programa em qualquer meio, desde que cite o autor, não cobre por ele e não distribua versões modificadas.
+          </div>
+          <div className="small muted" style={{ marginTop: 4 }}>O programa é fornecido “como está”, sem garantia de qualquer tipo.</div>
+        </div>
+        <Button icon={<ExportOutlined />} onClick={() => open(LICENSE_URL)}>Ler a licença</Button>
+      </section>
 
       <footer className="about-foot">
         <img src="/appicon.png" alt="" width={20} height={20} />
-        <span>Raio-X do Disco {version} · © {new Date().getFullYear()} rrartale · Feito no Brasil, em português</span>
+        <span>Raio-X do Disco {version} · © {new Date().getFullYear()} rrartale · Gratuito, licença CC BY-NC-ND 4.0 · Feito no Brasil, em português</span>
       </footer>
     </div>
   );
