@@ -8,7 +8,6 @@ import {
 import { api } from "../api";
 import { PageHeader, useNav, type CheckupTrip } from "../Shell";
 import { errMsg, fmtBytes, fmtDate, fmtDuration } from "../lib/format";
-import { markUpdateChecked } from "../lib/prefs";
 import { appsIntent } from "../lib/navShared";
 import {
   type CheckupDiff, type LeftoverCount, compare, evaluate, isPartialCheckup, tripOutcome, loadLastCheckup, safeGain, saveLastCheckup, score, scoreLabel, snapshot, type CheckupData, type CheckupSnapshot, type Finding, type Severity,
@@ -45,7 +44,7 @@ const SEV_ICON: Record<Severity, ReactNode> = {
 class Stopped extends Error {}
 
 export function CheckupView() {
-  const { goFromCheckup, recheck, clearRecheck } = useNav();
+  const { goFromCheckup, recheck, clearRecheck, noteUpdate } = useNav();
   const [steps, setSteps] = useState<Step[] | null>(null);
   const [running, setRunning] = useState(false);
   const [found, setFound] = useState<Finding[] | null>(null);
@@ -105,7 +104,7 @@ export function CheckupView() {
         const letters = (data.drives || []).filter((x) => x.ready && x.kind === "Disco local" && !x.virtual && x.letter).map((x) => x.letter);
         data.bins = await Promise.all((letters.length ? letters : ["C:"]).map((l) => api.GetRecycleBinStatus(l + "\\")));
       });
-      await step("update", async () => { data.update = await api.CheckUpdate(); markUpdateChecked(); });
+      await step("update", async () => { data.update = await api.CheckUpdate(); noteUpdate(data.update); });
       await step("scan", async () => { data.lastScan = await api.OpenLastScan(); });
     } catch (e) {
       if (!(e instanceof Stopped)) throw e;
@@ -121,7 +120,7 @@ export function CheckupView() {
       setPrev(loadLastCheckup());
       saveLastCheckup(snapshot(f, at, incompleteSteps));
     }
-  }, []);
+  }, [noteUpdate]);
 
   // Voltou pela faixa "Voltar e verificar de novo": verifica na hora.
   useEffect(() => {

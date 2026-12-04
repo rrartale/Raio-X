@@ -8,8 +8,7 @@ import { PathActions } from "../components/common";
 import { HelpButton } from "../components/HelpDrawer";
 import { errMsg, fmtBytes, fmtDate, nf } from "../lib/format";
 import { useUi } from "../lib/ui";
-import { markUpdateChecked } from "../lib/prefs";
-import { useSelfUpdate } from "../lib/selfupdate";
+import { useNav } from "../Shell";
 import pkg from "../../package.json";
 
 const { Title, Text } = Typography;
@@ -26,14 +25,16 @@ export function AboutView({ active }: { active: boolean }) {
   useEffect(() => { if (active) load(); }, [active, load]);
 
   const open = (url: string) => api.OpenURL(url).catch((e) => toast(errMsg(e), "error"));
+  // A versão nova (achada ao abrir, aqui ou no Check-up) aparece no cartão do
+  // topo; o alerta embaixo fica só para “já está na mais nova” e para erros.
+  const { update, noteUpdate, installUpdate } = useNav();
   const [upd, setUpd] = useState<{ busy: boolean; info?: UpdateInfo; error?: string }>({ busy: false });
-  const selfUpdate = useSelfUpdate();
   const checkUpdate = async () => {
     setUpd({ busy: true });
     try {
       const u = await api.CheckUpdate();
-      markUpdateChecked();
-      setUpd({ busy: false, info: u });
+      noteUpdate(u);
+      setUpd({ busy: false, info: u.newer ? undefined : u });
     } catch (e) { setUpd({ busy: false, error: errMsg(e) }); }
   };
   const copy = async () => {
@@ -64,7 +65,6 @@ export function AboutView({ active }: { active: boolean }) {
 
   return (
     <div className="about">
-      {selfUpdate.node}
       <section className="about-hero">
         <div className="about-hero-glow" />
         <img className="about-logo" src="/appicon.png" alt="" width={96} height={96} />
@@ -82,6 +82,20 @@ export function AboutView({ active }: { active: boolean }) {
             <Tag className="about-chip">Português do Brasil</Tag>
             {s && !s.elevated && <Tag className="about-chip ok" icon={<SafetyCertificateOutlined />}>Sem administrador</Tag>}
           </Flex>
+          {update && (
+            <div className="about-update" role="status">
+              <CloudDownloadOutlined className="about-update-ico" />
+              <div style={{ flex: "1 1 220px", minWidth: 0 }}>
+                <b>Versão {update.latest} disponível</b>
+                {update.published ? <span className="muted"> · publicada em {fmtDate(update.published)}</span> : null}
+                <div className="small muted">Você está usando a {update.current}. Baixar e trocar sempre pergunta antes; nada muda sozinho.</div>
+              </div>
+              <Flex gap={8} wrap>
+                <Button onClick={() => open(update.url)}>O que mudou</Button>
+                <Button type="primary" icon={<CloudDownloadOutlined />} onClick={() => installUpdate(update)}>Atualizar agora</Button>
+              </Flex>
+            </div>
+          )}
         </div>
         <Flex vertical gap={8} className="about-hero-actions">
           <Flex justify="flex-end"><HelpButton view="about" title="Sobre" /></Flex>
@@ -93,16 +107,8 @@ export function AboutView({ active }: { active: boolean }) {
 
       {upd.error && <Alert type="warning" showIcon closable onClose={() => setUpd({ busy: false })} style={{ marginBottom: 16 }}
         title="Não foi possível procurar uma versão nova" description={upd.error} />}
-      {upd.info && (upd.info.newer
-        ? <Alert type="info" showIcon style={{ marginBottom: 16 }}
-            title={<>Versão nova disponível: <b>{upd.info.latest}</b>{upd.info.published ? <span className="muted"> · publicada em {fmtDate(upd.info.published)}</span> : null}</>}
-            description={<>Você está usando a {upd.info.current}. “Baixar e instalar” baixa, confere e troca o programa, sempre perguntando antes. Nada é baixado nem trocado sozinho.</>}
-            action={<Flex vertical gap={6}>
-              <Button type="primary" icon={<CloudDownloadOutlined />} onClick={() => selfUpdate.install(upd.info!)}>Baixar e instalar</Button>
-              <Button onClick={() => open(upd.info!.url)}>Ver a página da versão</Button>
-            </Flex>} />
-        : <Alert type="success" showIcon closable onClose={() => setUpd({ busy: false })} style={{ marginBottom: 16 }}
-            title={<>Você já está com a versão mais nova{upd.info.latest ? <span className="muted"> (a última publicada é a {upd.info.latest})</span> : null}.</>} />)}
+      {upd.info && !update && <Alert type="success" showIcon closable onClose={() => setUpd({ busy: false })} style={{ marginBottom: 16 }}
+        title={<>Você já está com a versão mais nova{upd.info.latest ? <span className="muted"> (a última publicada é a {upd.info.latest})</span> : null}.</>} />}
 
       <div className="about-cols">
         <div className="about-card">

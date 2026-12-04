@@ -80,7 +80,7 @@ export function SettingsView({ active }: { active: boolean }) {
           <Switch checked={updates} aria-label="Avisar quando houver versão nova" onChange={(v) => { setUpdateCheck(v); setUpdates(v); toast(v ? "O Raio-X vai avisar quando houver versão nova." : "O Raio-X não vai mais procurar versão nova sozinho.", "ok"); }} />
           <div>
             <div><b>Avisar quando houver versão nova</b></div>
-            <Typography.Text type="secondary">Uma vez por dia, ao abrir, consulta as versões publicadas no GitHub. Só avisa: baixar e trocar o programa fica com você. Na tela Sobre dá para procurar na hora.</Typography.Text>
+            <Typography.Text type="secondary">Toda vez que o Raio-X abre, consulta as versões publicadas no GitHub e, se houver uma mais nova, mostra uma faixa no topo com “Atualizar agora”. Só avisa: baixar e trocar o programa fica com você. Na tela Sobre dá para procurar na hora.</Typography.Text>
           </div>
         </Flex>
       </Section>

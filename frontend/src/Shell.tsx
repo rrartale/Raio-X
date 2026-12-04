@@ -1,14 +1,14 @@
 import { createContext, lazy, Suspense, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { App as AntApp, Button, ConfigProvider, Flex, Layout, Menu, Segmented, Spin, Typography } from "antd";
 import {
-  AppstoreOutlined, AuditOutlined, BarChartOutlined, CloseOutlined, RollbackOutlined, ScanOutlined, BranchesOutlined, ClearOutlined, CodeOutlined, CopyOutlined, FileExclamationOutlined, FolderOpenOutlined, HddOutlined, HistoryOutlined, HomeOutlined, InfoCircleOutlined, PartitionOutlined, RocketOutlined, SettingOutlined, ToolOutlined,
+  AppstoreOutlined, AuditOutlined, BarChartOutlined, CloseOutlined, CloudDownloadOutlined, RollbackOutlined, ScanOutlined, BranchesOutlined, ClearOutlined, CodeOutlined, CopyOutlined, FileExclamationOutlined, FolderOpenOutlined, HddOutlined, HistoryOutlined, HomeOutlined, InfoCircleOutlined, PartitionOutlined, RocketOutlined, SettingOutlined, ToolOutlined,
 } from "@ant-design/icons";
 import { HelpButton } from "./components/HelpDrawer";
 import { ErrorBoundary } from "./components/ErrorBoundary";
-import { api, isMock, onEvent } from "./api";
+import { api, isMock, onEvent, type UpdateInfo } from "./api";
 import { useUi, useViz, type ThemeMode } from "./lib/ui";
 import { errMsg } from "./lib/format";
-import { getPreload, markUpdateChecked, updateCheckDue } from "./lib/prefs";
+import { getPreload, getUpdateCheck } from "./lib/prefs";
 import { useSelfUpdate } from "./lib/selfupdate";
 import { MENU_GAP, MENU_ITEM_MAX, menuItemHeight } from "./lib/menufit";
 import { HomeView } from "./views/HomeView";
@@ -74,6 +74,11 @@ interface Nav {
   /** Pedido de verificar de novo ao voltar ao Check-up (o Check-up atende e limpa). */
   recheck: CheckupTrip | null;
   clearRecheck: () => void;
+  /** Versão nova encontrada (ao abrir, no Sobre ou no Check-up); null se não há. */
+  update: UpdateInfo | null;
+  noteUpdate: (u: UpdateInfo) => void;
+  /** Baixa, confere e troca o programa, sempre perguntando antes. */
+  installUpdate: (u: UpdateInfo) => void;
 }
 const NavCtx = createContext<Nav | null>(null);
 export const useNav = () => useContext(NavCtx)!;
@@ -185,35 +190,22 @@ export function Shell() {
   }, []);
   const on = (k: ViewKey) => view === k || warm === k;
 
-  // Versão nova: uma consulta por dia, alguns segundos depois de abrir. Só
-  // avisa; baixar e trocar o programa fica com você. Falhas ficam em silêncio
-  // (a tela Sobre tem o botão para consultar e ver o motivo).
+  // Versão nova: consulta toda vez que o app abre (dá para desligar em
+  // Configurações). Só avisa, com uma faixa no topo de todas as telas; baixar
+  // e trocar o programa fica com você. Falhas ficam em silêncio (a tela Sobre
+  // tem o botão para consultar e ver o motivo).
   const { notification } = AntApp.useApp();
   const selfUpdate = useSelfUpdate();
-  const installUpdate = useRef(selfUpdate.install);
-  installUpdate.current = selfUpdate.install;
+  const [update, setUpdate] = useState<UpdateInfo | null>(null);
+  const [updateHidden, setUpdateHidden] = useState(false);
+  const noteUpdate = useCallback((u: UpdateInfo) => setUpdate(u.newer ? u : null), []);
   useEffect(() => {
-    if (!updateCheckDue()) return;
+    if (!getUpdateCheck()) return;
     const t = window.setTimeout(async () => {
-      try {
-        const u = await api.CheckUpdate();
-        markUpdateChecked();
-        if (!u.newer) return;
-        notification.info({
-          key: "update", duration: 0, placement: "bottomRight",
-          title: `Versão nova do Raio-X: ${u.latest}`,
-          description: `Você está usando a ${u.current}. O Raio-X pode baixar e trocar o programa, sempre perguntando antes.`,
-          actions: (
-            <Flex gap={8}>
-              <Button size="small" onClick={() => { notification.destroy("update"); api.OpenURL(u.url).catch(() => {}); }}>Ver a página</Button>
-              <Button type="primary" size="small" onClick={() => { notification.destroy("update"); installUpdate.current(u); }}>Baixar e instalar</Button>
-            </Flex>
-          ),
-        });
-      } catch { /* sem internet ou sem acesso: tenta de novo na próxima abertura */ }
-    }, 6000);
+      try { noteUpdate(await api.CheckUpdate()); } catch { /* sem internet ou sem acesso: tenta de novo na próxima abertura */ }
+    }, 2500);
     return () => clearTimeout(t);
-  }, [notification]);
+  }, [noteUpdate]);
 
   // O Histórico não gravou um passo já feito: avisa, porque esse passo não
   // poderá ser desfeito pelo aplicativo (o item continua na Lixeira).
@@ -299,7 +291,9 @@ export function Shell() {
   const backToCheckup = () => { setRecheck(trip); setTrip(null); go("checkup"); };
   const clearRecheck = useCallback(() => setRecheck(null), []);
 
-  const nav: Nav = { view, go, startScan, scanReq, scanPath, setScanPath, goFromCheckup, recheck, clearRecheck };
+  const nav: Nav = { view, go, startScan, scanReq, scanPath, setScanPath, goFromCheckup, recheck, clearRecheck, update, noteUpdate, installUpdate: selfUpdate.install };
+  const showUpdate = !!update && !updateHidden && view !== "about";
+  const showTrip = !!trip && view !== "checkup";
   // As telas ficam montadas depois da primeira visita (mantêm filtros, seleção e rolagem).
   // Cada tela tem a própria proteção: um erro numa delas não apaga a janela inteira.
   const pane = (k: ViewKey, node: ReactNode) => (visited.has(k) || k === "scan" ? <div key={k} data-pane={k} style={{ display: view === k ? "block" : "none", ["--accent" as string]: viewColor(k) }}><ErrorBoundary name={TITLES[k][0]}><Suspense fallback={<Flex justify="center" style={{ padding: 64 }}><Spin size="large" /></Flex>}>{node}</Suspense></ErrorBoundary></div> : null);
@@ -333,15 +327,32 @@ export function Shell() {
         </Layout.Sider>
         <Layout.Content className="content">
           <div className="content-inner">
-            {trip && view !== "checkup" && (
-              <div className="checkup-trip" style={{ ["--accent" as string]: viewColor("checkup") }}>
-                <ViewIcon view="checkup" />
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <b>Você veio do Check-up</b>
-                  <span className="muted"> para resolver: {trip.title}</span>
-                </div>
-                <Button type="primary" icon={<RollbackOutlined />} onClick={backToCheckup}>Voltar e verificar de novo</Button>
-                <Button type="text" aria-label="Fechar esta faixa" icon={<CloseOutlined />} onClick={() => setTrip(null)} />
+            {(showUpdate || showTrip) && (
+              <div className="top-bars">
+                {/* Na tela Sobre o aviso fica no cartão do topo, sem repetir aqui. */}
+                {showUpdate && update && (
+                  <div className="top-bar update-bar" role="status" style={{ ["--accent" as string]: "#2a78d6" }}>
+                    <span className="view-ico sm"><CloudDownloadOutlined /></span>
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <b>Versão nova do Raio-X: {update.latest}</b>
+                      <span className="muted"> · você está usando a {update.current}. Baixar e trocar sempre pergunta antes.</span>
+                    </div>
+                    <Button onClick={() => api.OpenURL(update.url).catch(() => {})}>O que mudou</Button>
+                    <Button type="primary" icon={<CloudDownloadOutlined />} onClick={() => selfUpdate.install(update)}>Atualizar agora</Button>
+                    <Button type="text" aria-label="Fechar este aviso" title="Fechar (volta na próxima abertura)" icon={<CloseOutlined />} onClick={() => setUpdateHidden(true)} />
+                  </div>
+                )}
+                {showTrip && trip && (
+                  <div className="top-bar" style={{ ["--accent" as string]: viewColor("checkup") }}>
+                    <ViewIcon view="checkup" />
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <b>Você veio do Check-up</b>
+                      <span className="muted"> para resolver: {trip.title}</span>
+                    </div>
+                    <Button type="primary" icon={<RollbackOutlined />} onClick={backToCheckup}>Voltar e verificar de novo</Button>
+                    <Button type="text" aria-label="Fechar esta faixa" icon={<CloseOutlined />} onClick={() => setTrip(null)} />
+                  </div>
+                )}
               </div>
             )}
             {pane("home", <HomeView />)}

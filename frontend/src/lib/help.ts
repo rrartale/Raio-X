@@ -484,7 +484,7 @@ export const HELP: Record<ViewKey, HelpDoc> = {
     intro: "Aqui você liga a integração opcional com o Claude (inteligência artificial da Anthropic), que dá sugestões melhores para o Organizar pasta, escolhe se as telas carregam ao abrir o app e vê as regras de proteção que o Raio-X segue.",
     steps: [
       "Em “Abertura do app”, deixe ligado para as telas já abrirem prontas, ou desligue para cada tela carregar só quando você entrar nela (vale na próxima abertura).",
-      "Também em “Abertura do app”, “Avisar quando houver versão nova” faz o Raio-X consultar o GitHub uma vez por dia ao abrir e mostrar um aviso se houver versão mais nova.",
+      "Também em “Abertura do app”, “Avisar quando houver versão nova” faz o Raio-X consultar o GitHub toda vez que abre e mostrar uma faixa no topo se houver versão mais nova.",
       "Crie uma chave de API em console.anthropic.com, em API Keys, com a sua própria conta.",
       "Cole a chave no campo e salve.",
       "Para tirar a integração, clique em “Remover chave”.",
@@ -492,7 +492,7 @@ export const HELP: Record<ViewKey, HelpDoc> = {
     terms: [
       ["Chave de API", "Uma senha que permite ao Raio-X usar o Claude pela sua conta. O uso pode ser cobrado pela Anthropic."],
       ["DPAPI", "Proteção do Windows que deixa só o seu usuário, neste computador, ler a chave guardada."],
-      ["Avisar quando houver versão nova", "Uma vez por dia, ao abrir, o Raio-X consulta a lista de versões no GitHub. Só avisa; o aviso tem “Baixar e instalar”, que sempre pergunta antes de trocar o programa."],
+      ["Avisar quando houver versão nova", "Toda vez que abre, o Raio-X consulta a lista de versões no GitHub. Se houver uma mais nova, aparece uma faixa no topo das telas (e um aviso no cartão da tela Sobre) com “Atualizar agora”, que sempre pergunta antes de trocar o programa. Fechar a faixa esconde o aviso até a próxima abertura."],
       ["Carregar as telas ao abrir", "Logo depois do Início, o Raio-X busca em segundo plano os dados das telas que se carregam sozinhas (Programas, Inicialização, Limpeza do sistema, Ferramentas, Histórico). Só lê: nada é alterado."],
     ],
     safety: [

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { getPreload, getScanView, getUpdateCheck, markUpdateChecked, setPreload, setScanView, setUpdateCheck, updateCheckDue } from "./prefs";
+import { getPreload, getScanView, getUpdateCheck, setPreload, setScanView, setUpdateCheck } from "./prefs";
 
 beforeEach(() => {
   const m = new Map<string, string>();
@@ -15,25 +15,10 @@ describe("pré-carga", () => {
 });
 
 describe("versão nova", () => {
-  const H = 3600e3;
-  it("vem ligada e consulta na primeira abertura", () => {
-    expect(getUpdateCheck()).toBe(true);
-    expect(updateCheckDue(1000 * H)).toBe(true);
-  });
-  it("só uma vez por dia", () => {
-    markUpdateChecked(1000 * H);
-    expect(updateCheckDue(1010 * H)).toBe(false);
-    expect(updateCheckDue(1025 * H)).toBe(true);
-  });
-  it("relógio que voltou no tempo não trava a consulta", () => {
-    markUpdateChecked(1000 * H);
-    expect(updateCheckDue(900 * H)).toBe(true);
-  });
-  it("desligada não consulta", () => {
-    setUpdateCheck(false);
-    expect(updateCheckDue(1000 * H)).toBe(false);
-    setUpdateCheck(true);
-    expect(updateCheckDue(1000 * H)).toBe(true);
+  it("vem ligada", () => expect(getUpdateCheck()).toBe(true));
+  it("desliga e liga", () => {
+    setUpdateCheck(false); expect(getUpdateCheck()).toBe(false);
+    setUpdateCheck(true); expect(getUpdateCheck()).toBe(true);
   });
 });
 
