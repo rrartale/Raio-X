@@ -374,6 +374,13 @@ export function GetWindowsHealth(): $CancellablePromise<core$0.WinHealth> {
 }
 
 /**
+ * GetWindowsUpdateRepair devolve o andamento do último reparo (nil se nunca rodou).
+ */
+export function GetWindowsUpdateRepair(): $CancellablePromise<core$0.WURepairStatus | null> {
+    return $Call.ByID(3564585092);
+}
+
+/**
  * InstallUpdate troca o executável pela versão já baixada e conferida,
  * abre a versão nova e fecha esta. A versão atual fica guardada ao lado,
  * com outro nome.
@@ -493,6 +500,14 @@ export function OpenURL(url: string): $CancellablePromise<void> {
 }
 
 /**
+ * OpenWindowsUpdateSettings abre o Windows Update, o histórico dele ou a
+ * Recuperação ("Corrigir problemas usando o Windows Update").
+ */
+export function OpenWindowsUpdateSettings(page: string): $CancellablePromise<void> {
+    return $Call.ByID(3618518850, page);
+}
+
+/**
  * PickFolder abre o seletor de pastas do Windows.
  */
 export function PickFolder(title: string): $CancellablePromise<string> {
@@ -537,6 +552,14 @@ export function RemoveLeftovers(scanID: string, ids: string[] | null): $Cancella
  */
 export function RemoveOperation(id: string): $CancellablePromise<void> {
     return $Call.ByID(1256599270, id);
+}
+
+/**
+ * RepairWindowsUpdate abre o reparo do Windows Update numa janela de
+ * administrador (o Windows pede a permissão). Não espera terminar.
+ */
+export function RepairWindowsUpdate(): $CancellablePromise<core$0.WURepairStatus> {
+    return $Call.ByID(4133465112);
 }
 
 /**

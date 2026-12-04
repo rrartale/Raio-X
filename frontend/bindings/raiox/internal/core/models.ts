@@ -1852,6 +1852,50 @@ export interface UpdateReady {
 }
 
 /**
+ * WURepairStatus é o andamento (ou o resultado) do último reparo.
+ */
+export interface WURepairStatus {
+    "dir": string;
+
+    /**
+     * ms
+     */
+    "started": number;
+
+    /**
+     * ms; 0 enquanto roda
+     */
+    "finished": number;
+    "done": boolean;
+    "steps": WURepairStep[] | null;
+
+    /**
+     * pastas antigas guardadas
+     */
+    "renamed": string[] | null;
+
+    /**
+     * Stale: não terminou e o arquivo não muda há muito tempo (a janela foi
+     * fechada no meio, ou o computador foi desligado).
+     */
+    "stale": boolean;
+}
+
+/**
+ * WURepairStep é uma etapa do reparo.
+ */
+export interface WURepairStep {
+    "key": string;
+    "title": string;
+
+    /**
+     * wait | run | ok | warn | fail
+     */
+    "state": string;
+    "note": string;
+}
+
+/**
  * WinHealth reúne as verificações. Cada parte tem sua nota de erro: uma que
  * falha não esconde as outras.
  */

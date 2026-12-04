@@ -956,6 +956,21 @@ func (a *App) ListWindowsTools() []core.WindowsTool { return core.ListWindowsToo
 // RunWindowsTool abre uma ferramenta da lista fixa.
 func (a *App) RunWindowsTool(id string) error { return core.RunWindowsTool(id) }
 
+// RepairWindowsUpdate abre o reparo do Windows Update numa janela de
+// administrador (o Windows pede a permissão). Não espera terminar.
+func (a *App) RepairWindowsUpdate() (core.WURepairStatus, error) {
+	return core.StartWindowsUpdateRepair(filepath.Join(a.dataDir, "sistema"))
+}
+
+// GetWindowsUpdateRepair devolve o andamento do último reparo (nil se nunca rodou).
+func (a *App) GetWindowsUpdateRepair() (*core.WURepairStatus, error) {
+	return core.WindowsUpdateRepairStatus(filepath.Join(a.dataDir, "sistema"))
+}
+
+// OpenWindowsUpdateSettings abre o Windows Update, o histórico dele ou a
+// Recuperação ("Corrigir problemas usando o Windows Update").
+func (a *App) OpenWindowsUpdateSettings(page string) error { return core.OpenWindowsUpdateSettings(page) }
+
 // ---------- Pastas críticas e Auditoria do Windows Installer ----------
 
 // GetProtectedDirs lista as pastas críticas do Windows, em que o Raio-X nunca

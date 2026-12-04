@@ -204,8 +204,8 @@ export function evaluate(d: CheckupData): Finding[] {
         title: plural(failed.length, "atualização do Windows falhou", "atualizações do Windows falharam"),
         detail: failed.map((x) => `${x.title} (${ago(days(d.now, x.at))})`).join(" · ") + (why ? `. Erro ${why}.` : ".")
           + (h.rebootPending ? " Reinicie primeiro: com uma reinicialização pendente, o Windows Update costuma travar." : "")
-          + " Depois tente de novo pelo Windows Update. Se continuar falhando, rode o DISM e o SFC, ou instale a atualização pelo Microsoft Update Catalog.",
-        go: "tools", action: "Reparar (DISM e SFC)", tool: { id: "events", label: "Ver no Visualizador de Eventos" },
+          + " “Reparar o Windows Update” limpa o cache de download e roda o DISM e o SFC; depois é só reiniciar e tentar de novo.",
+        go: "tools", action: "Reparar o Windows Update", tool: { id: "events", label: "Ver no Visualizador de Eventos" },
       });
     }
     const previews = recent.filter((x) => x.preview);

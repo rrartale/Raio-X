@@ -117,7 +117,7 @@ describe("check-up: regras", () => {
     expect(find(h({ lastUpdate: now - 60 * DAY }), "wu-old")?.severity).toBe("warn");
     expect(find(h({ lastUpdate: now - 2 * DAY, updateTitle: "KB1" }), "wu")).toMatchObject({ severity: "ok", title: "Última atualização do Windows: há 2 dias" });
     const fail = h({ failedUpdates: [{ title: "Segurança KB5132061", at: now - 2 * DAY, code: "0x80240034", preview: false }, { title: "KB-velha", at: now - 90 * DAY, code: "", preview: false }] });
-    expect(find(fail, "wu-failed")).toMatchObject({ severity: "warn", title: "1 atualização do Windows falhou", go: "tools", tool: { id: "events" } });
+    expect(find(fail, "wu-failed")).toMatchObject({ severity: "warn", title: "1 atualização do Windows falhou", go: "tools", action: "Reparar o Windows Update", tool: { id: "events" } });
     expect(find(fail, "wu-failed")!.detail).not.toContain("KB-velha");
     expect(find(fail, "wu-failed")!.detail).toContain("0x80240034: o download da atualização falhou");
     // com reinicialização pendente, o conselho é reiniciar primeiro

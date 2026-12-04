@@ -95,6 +95,8 @@ export type {
     UninstallRecord,
     UpdateInfo,
     UpdateReady,
+    WURepairStatus,
+    WURepairStep,
     WinHealth,
     WindowsTool,
     WorkSuggestion

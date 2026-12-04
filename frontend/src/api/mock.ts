@@ -704,6 +704,25 @@ export async function ListWindowsTools(): Promise<T.WindowsTool[]> {
 }
 export async function RunWindowsTool(_id: string) {}
 
+// Reparo do Windows Update: na prévia, as etapas só avançam no tempo (nada roda).
+const WU_STEPS = ["Parar os serviços do Windows Update", "Guardar o cache antigo do Windows Update", "Ligar os serviços de novo", "Reparar a imagem do Windows (DISM)", "Verificar os arquivos do sistema (SFC)"];
+const WU_NOTES = ["Serviços parados.", "SoftwareDistribution → SoftwareDistribution.raiox-20261204-120000 · catroot2 → catroot2.raiox-20261204-120000", "Serviços ligados.", "A imagem do Windows foi verificada e reparada.", "Os arquivos do sistema foram verificados."];
+let wuStarted = 0;
+function wuStatus(): T.WURepairStatus | null {
+  if (!wuStarted) return null;
+  const done = Math.min(WU_STEPS.length, Math.floor((Date.now() - wuStarted) / 3000));
+  const steps = WU_STEPS.map((title, i) => ({ key: String(i), title, state: i < done ? "ok" : i === done ? "run" : "wait", note: i < done ? WU_NOTES[i] : "" }));
+  const finished = done >= WU_STEPS.length;
+  return { dir: "C:\\Users\\voce\\AppData\\Roaming\\RaioXDoDisco\\sistema\\20261204-120000-windows-update", started: wuStarted, finished: finished ? wuStarted + 15000 : 0, done: finished, steps, renamed: done > 1 ? ["C:\\Windows\\SoftwareDistribution.raiox-20261204-120000", "C:\\Windows\\System32\\catroot2.raiox-20261204-120000"] : [], stale: false };
+}
+export async function RepairWindowsUpdate(): Promise<T.WURepairStatus> {
+  await wait(600);
+  wuStarted = Date.now();
+  return wuStatus()!;
+}
+export async function GetWindowsUpdateRepair(): Promise<T.WURepairStatus | null> { return wuStatus(); }
+export async function OpenWindowsUpdateSettings(_page: string) {}
+
 // ---------- Arquivos inúteis ----------
 let junkScan: T.JunkResult | null = null;
 function makeJunkItems(): T.JunkItem[] {

@@ -9,6 +9,7 @@ import { api, type RestoreStatus, type WindowsTool } from "../api";
 import { PageHeader, useNav } from "../Shell";
 import { errMsg, fmtDate } from "../lib/format";
 import { useBusy, useUi } from "../lib/ui";
+import { WindowsUpdateRepair } from "../components/WindowsUpdateRepair";
 
 const ICON: Record<string, React.ReactNode> = {
   protection: <SafetyOutlined />, restore: <HistoryOutlined />, services: <SettingOutlined />, tasks: <ScheduleOutlined />,
@@ -101,6 +102,7 @@ export function ToolsView({ active }: { active: boolean }) {
           <Button icon={<HistoryOutlined />} onClick={() => run(tools.find((t) => t.id === "restore")!)} disabled={!tools.some((t) => t.id === "restore")}>Voltar a um ponto 🛡</Button>
         </Flex>
       </div>
+      <WindowsUpdateRepair active={active} />
 
       {GROUPS.map((g) => {
         const list = tools.filter((t) => t.group === g.key);
