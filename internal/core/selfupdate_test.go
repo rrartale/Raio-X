@@ -55,6 +55,36 @@ func TestReleaseSHA256(t *testing.T) {
 	}
 }
 
+// O formato das notas descrito no README tem que funcionar também nas versões
+// até a 3.0.7, que pegam o primeiro hash do texto.
+func TestReleaseNotesFormat(t *testing.T) {
+	if p := os.Getenv("RAIOX_NOTAS"); p != "" {
+		b, err := os.ReadFile(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		m := shaInNotes.FindStringSubmatch(string(b))
+		if m == nil {
+			t.Fatal("as versões antigas não acham hash nas notas")
+		}
+		t.Logf("versões antigas leem %s; esta lê %s", strings.ToUpper(m[1]), releaseSHA256(string(b)))
+		if strings.ToUpper(m[1]) != releaseSHA256(string(b)) {
+			t.Fatal("versões antigas e novas leem hashes diferentes")
+		}
+		return
+	}
+	exe, setup := strings.Repeat("ab", 32), strings.Repeat("cd", 32)
+	notes := "Novidades\n\n`RaioXDoDisco.exe` **SHA-256:** `" + exe + "`\n\n" +
+		"`RaioXDoDisco-Setup-9.9.9.exe` (instalador) **SHA-256:** `" + setup + "`\n"
+	m := shaInNotes.FindStringSubmatch(notes)
+	if m == nil || strings.ToUpper(m[1]) != strings.ToUpper(exe) {
+		t.Fatalf("leitura das versões antigas: %v", m)
+	}
+	if got := releaseSHA256(notes); got != strings.ToUpper(exe) {
+		t.Fatalf("leu %q", got)
+	}
+}
+
 func TestSelfUpdateDownloadAndApply(t *testing.T) {
 	dir := t.TempDir()
 	exe := filepath.Join(dir, "RaioXDoDisco.exe")

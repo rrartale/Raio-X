@@ -90,7 +90,15 @@ O instalador é em português e não pede administrador. Ele instala só para o 
 - `RaioXDoDisco-Setup-x.y.z.exe`, para quem vai instalar;
 - `RaioXDoDisco.exe`, usado pela atualização pelo Sobre e por quem prefere a versão portátil.
 
-Nas notas da versão, o SHA-256 do `RaioXDoDisco.exe` vem **primeiro**, porque as versões até a 3.0.7 leem só o primeiro hash. Escreva “Setup” ou “instalador” na linha do hash do instalador.
+Nas notas da versão, o SHA-256 do `RaioXDoDisco.exe` vem **primeiro**, porque as versões até a 3.0.7 leem só o primeiro hash. Escreva “Setup” ou “instalador” na linha do hash do instalador. Entre “SHA-256” e o hash cabem no máximo 20 caracteres, sem letras de a a f, então o nome do arquivo vai **antes**:
+
+```
+`RaioXDoDisco.exe` **SHA-256:** `<hash do executável>`
+
+`RaioXDoDisco-Setup-x.y.z.exe` (instalador) **SHA-256:** `<hash do instalador>`
+```
+
+Para conferir as notas antes de publicar: `$env:RAIOX_NOTAS='notas.md'; go test ./internal/core -run TestReleaseNotesFormat -v`.
 
 Para gerar uma **versão candidata** (para testar antes de publicar) sem trocar o executável em uso, informe a versão e outro arquivo de saída:
 
