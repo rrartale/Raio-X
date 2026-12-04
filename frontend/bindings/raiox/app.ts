@@ -172,6 +172,13 @@ export function CreateRestorePoint(description: string): $CancellablePromise<cor
 }
 
 /**
+ * DeleteWUOldCaches apaga de vez as pastas antigas escolhidas (pede administrador).
+ */
+export function DeleteWUOldCaches(paths: string[] | null): $CancellablePromise<core$0.WUOldCacheResult> {
+    return $Call.ByID(1365771876, paths);
+}
+
+/**
  * DockerPrune roda "docker system prune" (nunca apaga volumes).
  */
 export function DockerPrune(all: boolean): $CancellablePromise<string> {
@@ -415,6 +422,13 @@ export function ListStartup(): $CancellablePromise<core$0.StartupResult> {
  */
 export function ListUninstalled(): $CancellablePromise<core$0.UninstallRecord[] | null> {
     return $Call.ByID(3133395292);
+}
+
+/**
+ * ListWUOldCaches lista as pastas antigas do cache que os reparos guardaram.
+ */
+export function ListWUOldCaches(): $CancellablePromise<core$0.WUOldCache[] | null> {
+    return $Call.ByID(3668261053);
 }
 
 /**

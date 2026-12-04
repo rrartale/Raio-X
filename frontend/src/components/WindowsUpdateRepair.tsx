@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Alert, Button, Flex, Spin, Tag } from "antd";
 import {
-  CheckCircleFilled, ClockCircleOutlined, CloseCircleFilled, ExportOutlined, HistoryOutlined, LoadingOutlined, MedicineBoxOutlined,
+  CheckCircleFilled, ClockCircleOutlined, CloseCircleFilled, DeleteOutlined, ExportOutlined, FolderOutlined, HistoryOutlined, LoadingOutlined, MedicineBoxOutlined,
   ReloadOutlined, SyncOutlined, WarningFilled,
 } from "@ant-design/icons";
-import { api, type FailedUpdate, type WURepairStatus } from "../api";
-import { errMsg, fmtDate } from "../lib/format";
+import { api, type FailedUpdate, type WUOldCache, type WURepairStatus } from "../api";
+import { errMsg, fmtBytes, fmtDate, nf } from "../lib/format";
 import { LIMITS, wuError } from "../lib/checkup";
 import { useUi } from "../lib/ui";
 
@@ -39,15 +39,20 @@ export function WindowsUpdateRepair({ active }: { active: boolean }) {
   const [failedErr, setFailedErr] = useState("");
   const [st, setSt] = useState<WURepairStatus | null>(null);
   const [starting, setStarting] = useState(false);
+  const [old, setOld] = useState<WUOldCache[]>([]);
+  const [deleting, setDeleting] = useState(false);
+  const [lastUpdate, setLastUpdate] = useState(0);
   const loadedHealth = useRef(false);
 
   const loadStatus = useCallback(async () => {
     try { setSt(await api.GetWindowsUpdateRepair()); } catch { /* sem pasta de dados: fica sem histórico */ }
+    try { setOld((await api.ListWUOldCaches()) || []); } catch { /* sem permissão de leitura: não mostra */ }
   }, []);
   const loadHealth = useCallback(async () => {
     setFailed(null); setFailedErr("");
     try {
       const h = await api.GetWindowsHealth();
+      setLastUpdate(h.lastUpdate || 0);
       if (h.updateNote) setFailedErr(h.updateNote);
       const now = Date.now();
       setFailed((h.failedUpdates || []).filter((x) => now - x.at <= LIMITS.failedUpdateDays * DAY));
@@ -93,6 +98,35 @@ export function WindowsUpdateRepair({ active }: { active: boolean }) {
   };
 
   const open = (page: string) => api.OpenWindowsUpdateSettings(page).catch((e) => toast(errMsg(e), "error"));
+
+  // Pastas antigas do cache: só depois que a pasta nova existe; o ideal é
+  // esperar uma atualização instalar depois do reparo.
+  const oldTotal = old.reduce((s, c) => s + c.size, 0);
+  const newestSaved = Math.max(0, ...old.map((c) => c.saved));
+  const updatedSince = lastUpdate > 0 && lastUpdate > newestSaved;
+  const deletable = old.filter((c) => c.live);
+  const removeOld = async () => {
+    const ok = await confirm({
+      title: "Apagar as pastas antigas do cache", icon: <DeleteOutlined />, okText: "Apagar de vez (pede administrador)", danger: true,
+      content: (
+        <>
+          <p>Estas pastas são o cache antigo do Windows Update que o reparo guardou. O Windows já criou pastas novas e não usa mais estas.</p>
+          <ul style={{ paddingLeft: 20 }}>{deletable.map((c) => <li key={c.path}><span className="mono">{c.path}</span> · {fmtBytes(c.size)}</li>)}</ul>
+          <p>Elas são <b>apagadas de vez, sem passar pela Lixeira</b>, e liberam {fmtBytes(deletable.reduce((s, c) => s + c.size, 0))}. Como ficam na pasta do Windows, o Windows pede permissão de administrador.</p>
+          {!updatedSince && <p className="warn-text"><WarningFilled /> Nenhuma atualização instalou depois do reparo ainda. O recomendado é apagar só depois que o Windows Update funcionar.</p>}
+        </>
+      ),
+    });
+    if (!ok) return;
+    setDeleting(true);
+    try {
+      const r = await api.DeleteWUOldCaches(deletable.map((c) => c.path));
+      if (r.failed) showError(`${r.removed} de ${r.removed + r.failed} pastas apagadas`, (r.items || []).filter((x) => !x.ok).map((x) => `${x.path}: ${x.note}`).join("\n"));
+      else toast(`Pastas antigas apagadas: ${fmtBytes(r.freed)} liberados.`, "ok");
+    } catch (e) { showError("As pastas antigas não foram apagadas", e); }
+    setDeleting(false);
+    loadStatus();
+  };
   const real = (failed || []).filter((x) => !x.preview);
   const kbs = [...new Set((failed || []).map((x) => kbOf(x.title)).filter(Boolean))];
 
@@ -153,7 +187,7 @@ export function WindowsUpdateRepair({ active }: { active: boolean }) {
       {st && (st.done ? (
         <Alert type="success" showIcon style={{ marginTop: 12 }}
           title={<>Reparo concluído em {fmtDate(st.finished || st.started, true)}. Agora <b>reinicie o computador</b> e clique em “Tentar novamente” no Windows Update.</>}
-          description={st.renamed?.length ? <>As pastas antigas do cache ficaram guardadas como {st.renamed.map((r, i) => <span key={r}>{i ? " e " : ""}<span className="mono">{r}</span></span>)}. Depois que as atualizações instalarem, elas podem ser apagadas (precisa de administrador).</> : undefined}
+          description={st.renamed?.length && old.length ? <>As pastas antigas do cache ficaram guardadas; depois que as atualizações instalarem, dá para apagá-las logo abaixo.</> : undefined}
           action={<Button onClick={() => open("windowsupdate")}>Abrir o Windows Update</Button>} />
       ) : st.stale ? (
         <Alert type="warning" showIcon style={{ marginTop: 12 }}
@@ -164,6 +198,29 @@ export function WindowsUpdateRepair({ active }: { active: boolean }) {
           title="Reparo rodando na janela de administrador"
           description="Acompanhe por lá ou aqui. Não feche a janela até aparecer “Pronto”. Se o aviso do Windows foi recusado, nada foi alterado." />
       ))}
+
+      {old.length > 0 && (
+        <div className="wu-old">
+          <Flex gap={12} align="flex-start" wrap>
+            <div style={{ flex: "1 1 320px", minWidth: 0 }}>
+              <b className="small">Pastas antigas do cache · {fmtBytes(oldTotal)}</b>
+              <div className="small" style={{ marginTop: 2 }}>
+                {updatedSince
+                  ? <span className="ok-text"><CheckCircleFilled /> Uma atualização já instalou depois do reparo: estas pastas não fazem mais falta.</span>
+                  : <span className="warn-text"><WarningFilled /> Nenhuma atualização instalou depois do reparo ainda. Apague depois que o Windows Update funcionar.</span>}
+              </div>
+              {old.map((c) => (
+                <div key={c.path} className="small wu-failed-item">
+                  <FolderOutlined className="muted" /> <span className="mono">{c.path}</span>
+                  <span className="muted"> · {fmtBytes(c.size)} em {nf.format(c.files)} {c.files === 1 ? "arquivo" : "arquivos"}{c.saved ? ` · guardada em ${fmtDate(c.saved, true)}` : ""}</span>
+                  {!c.live && <Tag color="warning" style={{ marginLeft: 6 }}>a pasta nova ainda não existe</Tag>}
+                </div>
+              ))}
+            </div>
+            <Button danger icon={<DeleteOutlined />} loading={deleting} disabled={!deletable.length || running} onClick={removeOld}>Apagar as pastas antigas 🛡</Button>
+          </Flex>
+        </div>
+      )}
 
       <div className="wu-more">
         <b className="small">Se ainda falhar depois de reiniciar</b>

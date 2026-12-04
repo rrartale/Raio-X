@@ -1852,6 +1852,52 @@ export interface UpdateReady {
 }
 
 /**
+ * WUOldCache é uma pasta do cache guardada por um reparo
+ * (SoftwareDistribution.raiox-<data> ou catroot2.raiox-<data>).
+ */
+export interface WUOldCache {
+    "path": string;
+
+    /**
+     * SoftwareDistribution | catroot2
+     */
+    "kind": string;
+    "size": number;
+    "files": number;
+
+    /**
+     * ms: quando o reparo guardou a pasta
+     */
+    "saved": number;
+
+    /**
+     * Live: a pasta nova que o Windows usa existe (sem ela, a antiga não é apagada).
+     */
+    "live": boolean;
+}
+
+/**
+ * WUOldCacheOutcome é o resultado de cada pasta.
+ */
+export interface WUOldCacheOutcome {
+    "path": string;
+    "ok": boolean;
+    "note": string;
+    "size": number;
+}
+
+/**
+ * WUOldCacheResult resume a remoção.
+ */
+export interface WUOldCacheResult {
+    "removed": number;
+    "failed": number;
+    "freed": number;
+    "items": WUOldCacheOutcome[] | null;
+    "logDir": string;
+}
+
+/**
  * WURepairStatus é o andamento (ou o resultado) do último reparo.
  */
 export interface WURepairStatus {

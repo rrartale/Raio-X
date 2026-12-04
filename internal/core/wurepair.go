@@ -19,9 +19,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -227,6 +230,208 @@ func WindowsUpdateRepairStatus(logRoot string) (*WURepairStatus, error) {
 		return &st, nil
 	}
 	return nil, nil
+}
+
+// ---------- pastas antigas do cache ----------
+
+// WUOldCache é uma pasta do cache guardada por um reparo
+// (SoftwareDistribution.raiox-<data> ou catroot2.raiox-<data>).
+type WUOldCache struct {
+	Path  string `json:"path"`
+	Kind  string `json:"kind"` // SoftwareDistribution | catroot2
+	Size  int64  `json:"size"`
+	Files int    `json:"files"`
+	Saved int64  `json:"saved"` // ms: quando o reparo guardou a pasta
+	// Live: a pasta nova que o Windows usa existe (sem ela, a antiga não é apagada).
+	Live bool `json:"live"`
+}
+
+// reOldCache só aceita o nome exato que o reparo dá às pastas.
+var reOldCache = regexp.MustCompile(`(?i)^(SoftwareDistribution|catroot2)\.raiox-(\d{8}-\d{6})$`)
+
+// wuWindowsDir é a pasta do Windows (os testes trocam por uma temporária).
+var wuWindowsDir = func() string {
+	d, err := windows.GetWindowsDirectory()
+	if err != nil {
+		return `C:\Windows`
+	}
+	return d
+}
+
+// wuCacheParent diz onde fica cada tipo de pasta.
+func wuCacheParent(kind string) string {
+	if strings.EqualFold(kind, "catroot2") {
+		return filepath.Join(wuWindowsDir(), "System32")
+	}
+	return wuWindowsDir()
+}
+
+// ListWUOldCaches procura as pastas antigas que os reparos deixaram (só lê).
+func ListWUOldCaches() []WUOldCache {
+	var out []WUOldCache
+	for _, kind := range []string{"SoftwareDistribution", "catroot2"} {
+		parent := wuCacheParent(kind)
+		entries, err := os.ReadDir(parent)
+		if err != nil {
+			continue
+		}
+		live := !pathMissing(filepath.Join(parent, kind))
+		for _, e := range entries {
+			m := reOldCache.FindStringSubmatch(e.Name())
+			if m == nil || !strings.EqualFold(m[1], kind) || !e.IsDir() || e.Type()&os.ModeSymlink != 0 {
+				continue
+			}
+			p := filepath.Join(parent, e.Name())
+			if isReparse(p) {
+				continue
+			}
+			c := WUOldCache{Path: p, Kind: kind, Live: live}
+			if t, err := time.ParseInLocation("20060102-150405", m[2], time.Local); err == nil {
+				c.Saved = t.UnixMilli()
+			}
+			_ = filepath.WalkDir(p, func(_ string, d fs.DirEntry, err error) error {
+				if err != nil {
+					return nil // sem permissão para ler uma parte: conta o resto
+				}
+				if d.Type()&os.ModeSymlink != 0 {
+					return filepath.SkipDir
+				}
+				if !d.IsDir() {
+					if fi, err := d.Info(); err == nil {
+						c.Size += fi.Size()
+						c.Files++
+					}
+				}
+				return nil
+			})
+			out = append(out, c)
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Saved > out[j].Saved })
+	return out
+}
+
+func isReparse(p string) bool {
+	u, err := windows.UTF16PtrFromString(p)
+	if err != nil {
+		return true
+	}
+	a, err := windows.GetFileAttributes(u)
+	return err != nil || a&windows.FILE_ATTRIBUTE_REPARSE_POINT != 0
+}
+
+// WUOldCacheOutcome é o resultado de cada pasta.
+type WUOldCacheOutcome struct {
+	Path string `json:"path"`
+	OK   bool   `json:"ok"`
+	Note string `json:"note"`
+	Size int64  `json:"size"`
+}
+
+// WUOldCacheResult resume a remoção.
+type WUOldCacheResult struct {
+	Removed int                 `json:"removed"`
+	Failed  int                 `json:"failed"`
+	Freed   int64               `json:"freed"`
+	Items   []WUOldCacheOutcome `json:"items"`
+	LogDir  string              `json:"logDir"`
+}
+
+// buildWUOldCacheScript apaga só as pastas da lista, conferindo de novo, já
+// como administrador, o nome e que não são links. Usa o rd do Windows, que
+// não entra em junções.
+func buildWUOldCacheScript(paths []string, resultFile string) string {
+	var b strings.Builder
+	b.WriteString(psResultHelpers)
+	b.WriteString("$ErrorActionPreference = 'Continue'\n$out = " + psq(resultFile) + "\n")
+	b.WriteString("$cmd = Join-Path $env:SystemRoot 'System32\\cmd.exe'\n")
+	for i, p := range paths {
+		id := psq(strconv.Itoa(i))
+		fmt.Fprintf(&b, `$p = %s
+if (-not (Test-Path -LiteralPath $p)) { Add-Res %s $true 'Já não existia.' '' }
+elseif ((Split-Path -Leaf $p) -notmatch '^(SoftwareDistribution|catroot2)\.raiox-\d{8}-\d{6}$') { Add-Res %s $false 'Nome inesperado; a pasta foi preservada.' '' }
+elseif ((Get-Item -LiteralPath $p -Force).Attributes -band [IO.FileAttributes]::ReparsePoint) { Add-Res %s $false 'A pasta é um link; foi preservada.' '' }
+else {
+  & $cmd /d /c rd /s /q "$p" 2>&1 | Out-Null
+  if (Test-Path -LiteralPath $p) { Add-Res %s $false 'O Windows não deixou apagar tudo (algum arquivo em uso); tente depois de reiniciar.' '' } else { Add-Res %s $true '' '' }
+}
+`, psq(p), id, id, id, id, id)
+	}
+	b.WriteString("Save-Res $out\n")
+	return b.String()
+}
+
+// DeleteWUOldCaches apaga de vez as pastas antigas escolhidas (precisa de
+// administrador). Só aceita pastas que ListWUOldCaches encontrou agora e cuja
+// pasta nova o Windows já recriou.
+func DeleteWUOldCaches(paths []string, logRoot string) (WUOldCacheResult, error) {
+	found := map[string]WUOldCache{}
+	for _, c := range ListWUOldCaches() {
+		found[strings.ToLower(c.Path)] = c
+	}
+	var list []WUOldCache
+	seen := map[string]bool{}
+	for _, p := range paths {
+		k := strings.ToLower(filepath.Clean(p))
+		c, ok := found[k]
+		if !ok {
+			return WUOldCacheResult{}, fmt.Errorf("%s não é uma pasta antiga do cache do Windows Update; nada foi apagado", p)
+		}
+		if !c.Live {
+			return WUOldCacheResult{}, fmt.Errorf("a pasta %s nova ainda não existe; mantenha a antiga até o Windows Update rodar de novo", c.Kind)
+		}
+		if !seen[k] {
+			seen[k] = true
+			list = append(list, c)
+		}
+	}
+	if len(list) == 0 {
+		return WUOldCacheResult{}, errors.New("nenhuma pasta escolhida")
+	}
+	dir, err := makeLogDir(logRoot, "cache-windows-update")
+	if err != nil {
+		return WUOldCacheResult{}, err
+	}
+	res := WUOldCacheResult{LogDir: dir}
+	out := filepath.Join(dir, "resultado.json")
+	script := filepath.Join(dir, "apagar.ps1")
+	ps := make([]string, len(list))
+	for i, c := range list {
+		ps[i] = c.Path
+	}
+	if err := writeScript(script, buildWUOldCacheScript(ps, out)); err != nil {
+		return res, err
+	}
+	if err := runPowerShellFileFor(script, true, 10*time.Minute, "a remoção das pastas antigas"); err != nil {
+		return res, err
+	}
+	r, err := readScriptResults(out)
+	if err != nil {
+		return res, err
+	}
+	for i, c := range list {
+		o := WUOldCacheOutcome{Path: c.Path, Size: c.Size}
+		v, ok := r[strconv.Itoa(i)]
+		switch {
+		case !ok:
+			o.Note = "A pasta não foi processada."
+		case !pathMissing(c.Path): // confere de verdade, sem confiar só no script
+			o.Note = cleanPSError(v.Msg)
+			if o.Note == "" {
+				o.Note = "A pasta continua existindo."
+			}
+		default:
+			o.OK, o.Note = true, v.Msg
+		}
+		if o.OK {
+			res.Removed++
+			res.Freed += c.Size
+		} else {
+			res.Failed++
+		}
+		res.Items = append(res.Items, o)
+	}
+	return res, nil
 }
 
 // wuSettingsPages são as páginas de Configurações que a tela pode abrir.

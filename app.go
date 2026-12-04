@@ -967,6 +967,19 @@ func (a *App) GetWindowsUpdateRepair() (*core.WURepairStatus, error) {
 	return core.WindowsUpdateRepairStatus(filepath.Join(a.dataDir, "sistema"))
 }
 
+// ListWUOldCaches lista as pastas antigas do cache que os reparos guardaram.
+func (a *App) ListWUOldCaches() []core.WUOldCache { return core.ListWUOldCaches() }
+
+// DeleteWUOldCaches apaga de vez as pastas antigas escolhidas (pede administrador).
+func (a *App) DeleteWUOldCaches(paths []string) (core.WUOldCacheResult, error) {
+	unlock, err := a.sysLock()
+	if err != nil {
+		return core.WUOldCacheResult{}, err
+	}
+	defer unlock()
+	return core.DeleteWUOldCaches(paths, filepath.Join(a.dataDir, "sistema"))
+}
+
 // OpenWindowsUpdateSettings abre o Windows Update, o histórico dele ou a
 // Recuperação ("Corrigir problemas usando o Windows Update").
 func (a *App) OpenWindowsUpdateSettings(page string) error { return core.OpenWindowsUpdateSettings(page) }

@@ -398,6 +398,7 @@ export const HELP: Record<ViewKey, HelpDoc> = {
       "Clique na ferramenta para abrir. Algumas pedem permissão de administrador (o ícone de escudo 🛡 avisa).",
       "Em Pontos de restauração, dá para ligar a Proteção do Sistema, criar um ponto agora ou voltar a um ponto anterior.",
       "Atualização do Windows falhando? Em “Reparar o Windows Update”, veja as que falharam e o que cada código quer dizer, e clique em “Reparar o Windows Update”. Uma janela de administrador para os serviços, guarda o cache de download (renomeando as pastas), liga os serviços de novo e roda o DISM e o SFC. O andamento aparece aqui. No fim, reinicie e clique em “Tentar novamente” no Windows Update.",
+      "Depois que as atualizações voltarem a instalar, “Pastas antigas do cache” mostra as pastas que o reparo guardou, com o tamanho, e “Apagar as pastas antigas” libera esse espaço. São apagadas de vez e o Windows pede administrador. O Raio-X avisa se nenhuma atualização instalou desde o reparo.",
       "Se ainda falhar, o mesmo cartão leva à Recuperação (“Corrigir problemas usando o Windows Update”, que reinstala o Windows mantendo tudo) e ao Microsoft Update Catalog, já com o número KB da atualização.",
       "Os comandos de Reparo (SFC, DISM, CHKDSK) abrem uma janela do Prompt de Comando como administrador. Acompanhe por ela; ao terminar, a janela continua aberta para você ler o resultado.",
     ],
@@ -415,6 +416,7 @@ export const HELP: Record<ViewKey, HelpDoc> = {
     safety: [
       "O Raio-X só abre as ferramentas, de uma lista fixa. Quem faz qualquer mudança é a ferramenta do Windows, e só quando você mandar.",
       "O reparo do Windows Update é um script fixo do Raio-X, conferido pela impressão digital antes de rodar como administrador. Ele não apaga o cache: renomeia as pastas (SoftwareDistribution.raiox-data e catroot2.raiox-data), que podem ser apagadas depois que as atualizações instalarem.",
+      "“Apagar as pastas antigas” só aceita pastas com o nome exato que o reparo deu (SoftwareDistribution.raiox-data e catroot2.raiox-data), e só quando a pasta nova do Windows já existe. Ela não entra em links e confere o nome de novo já como administrador. Essas pastas não vão para a Lixeira.",
       "SFC e DISM não mexem nos seus arquivos pessoais.",
       "O Windows cria no máximo um ponto de restauração a cada 24 horas por programa. Se já houver um recente, ele é mantido.",
     ],

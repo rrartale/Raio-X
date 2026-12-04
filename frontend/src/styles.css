@@ -252,8 +252,9 @@ body { -webkit-font-smoothing: antialiased; }
 .wu-step-n { width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; font-size: 11px; font-weight: 600; color: #2a78d6; background: rgba(42, 120, 214, 0.14); }
 .wu-step.run > div > div:first-child { font-weight: 600; }
 .wu-more { margin: 16px 0 0 58px; padding-top: 12px; border-top: 1px solid var(--line); }
+.wu-old { margin: 16px 0 0 58px; padding-top: 12px; border-top: 1px solid var(--line); }
 .wu-more-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; margin-top: 8px; }
-@media (max-width: 900px) { .wu-failed, .wu-steps, .wu-more { margin-left: 0; } }
+@media (max-width: 900px) { .wu-failed, .wu-steps, .wu-more, .wu-old { margin-left: 0; } }
 .cell-2 .one { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 /* O que mudou desde a última análise */

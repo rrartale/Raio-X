@@ -722,6 +722,17 @@ export async function RepairWindowsUpdate(): Promise<T.WURepairStatus> {
 }
 export async function GetWindowsUpdateRepair(): Promise<T.WURepairStatus | null> { return wuStatus(); }
 export async function OpenWindowsUpdateSettings(_page: string) {}
+let wuOld: T.WUOldCache[] = [
+  { path: "C:\\Windows\\SoftwareDistribution.raiox-20261204-113529", kind: "SoftwareDistribution", size: 2.47 * GB, files: 17275, saved: Date.now() - 3 * 3600e3, live: true },
+  { path: "C:\\Windows\\System32\\catroot2.raiox-20261204-113529", kind: "catroot2", size: 0.13 * GB, files: 7, saved: Date.now() - 3 * 3600e3, live: true },
+];
+export async function ListWUOldCaches(): Promise<T.WUOldCache[]> { await wait(300); return wuOld; }
+export async function DeleteWUOldCaches(paths: string[]): Promise<T.WUOldCacheResult> {
+  await wait(1800);
+  const gone = wuOld.filter((c) => paths.includes(c.path));
+  wuOld = wuOld.filter((c) => !paths.includes(c.path));
+  return { removed: gone.length, failed: 0, freed: gone.reduce((s, c) => s + c.size, 0), items: gone.map((c) => ({ path: c.path, ok: true, note: "", size: c.size })), logDir: "C:\\Users\\voce\\AppData\\Roaming\\RaioXDoDisco\\sistema\\20261204-150000-cache-windows-update" };
+}
 
 // ---------- Arquivos inúteis ----------
 let junkScan: T.JunkResult | null = null;

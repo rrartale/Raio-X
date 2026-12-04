@@ -12,7 +12,7 @@ import (
 
 // version é a versão publicada. O build-windows.ps1 -Version troca este valor
 // (-ldflags -X) para gerar uma versão candidata sem mexer no código.
-var version = "3.0.11"
+var version = "3.0.12"
 
 // Preenchidos pelo build-windows.ps1 (-ldflags -X) com o commit do Git.
 var (
