@@ -5,8 +5,10 @@
   --line: rgba(5, 5, 5, 0.08);
   --bar-bg: rgba(255, 255, 255, 0.86);
   --warn-text: #ad6800;
+  --home-color: #2e4aa8;
 }
 [data-theme='dark'], [data-theme='gray'] {
+  --home-color: #7b93ee;
   --muted: rgba(255, 255, 255, 0.6);
   --faint: rgba(255, 255, 255, 0.42);
   --line: rgba(255, 255, 255, 0.08);

@@ -111,6 +111,8 @@ export const GROUPS: { key: GroupKey; title: string; sub: string; color: string;
 const NEUTRAL = "#6b7280";
 /** O Check-up fica fora dos grupos, com cor própria. */
 const CHECKUP_COLOR = "#1f9bb5";
+/** O Início usa o azul-marinho do logo (mais claro nos temas escuros, em styles.css). */
+const HOME_COLOR = "var(--home-color)";
 
 export const VIEW_ICON: Record<ViewKey, ReactNode> = {
   home: <HomeOutlined />, checkup: <ScanOutlined />, drives: <HddOutlined />, scan: <BarChartOutlined />, apps: <AppstoreOutlined />, startup: <RocketOutlined />,
@@ -122,6 +124,7 @@ export const VIEW_ICON: Record<ViewKey, ReactNode> = {
 /** Cor do grupo da tela (a Auditoria do Windows Installer fica com a de Ferramentas). */
 export function viewColor(v: ViewKey): string {
   if (v === "checkup") return CHECKUP_COLOR;
+  if (v === "home") return HOME_COLOR;
   const k = v === "msi" ? "tools" : v;
   return GROUPS.find((g) => g.views.includes(k))?.color ?? NEUTRAL;
 }

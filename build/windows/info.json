@@ -1,12 +1,12 @@
 {
 	"fixed": {
-		"file_version": "3.0.7",
-		"product_version": "3.0.7"
+		"file_version": "3.0.8",
+		"product_version": "3.0.8"
 	},
 	"info": {
 		"0416": {
-			"FileVersion": "3.0.7",
-			"ProductVersion": "3.0.7",
+			"FileVersion": "3.0.8",
+			"ProductVersion": "3.0.8",
 			"CompanyName": "Raio-X do Disco",
 			"FileDescription": "Raio-X do Disco",
 			"LegalCopyright": "Raio-X do Disco",
