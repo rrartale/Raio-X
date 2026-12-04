@@ -1,17 +1,17 @@
-import { useCallback, useRef, useState, type ReactNode } from "react";
-import { Button, Collapse, Flex, Progress, Tag, Typography } from "antd";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { Alert, Button, Collapse, Flex, Progress, Tag, Typography } from "antd";
 import {
   AlertOutlined, AppstoreOutlined, BulbOutlined, CheckCircleFilled, CheckCircleOutlined, ClearOutlined, ClockCircleOutlined, CloseCircleFilled, CloudDownloadOutlined,
   DatabaseOutlined, DeleteOutlined, HddOutlined, MedicineBoxOutlined, LoadingOutlined, MinusCircleOutlined, RocketOutlined, SafetyOutlined,
-  ScanOutlined, StopOutlined, UserOutlined, WarningOutlined,
+  RiseOutlined, ScanOutlined, StopOutlined, UserOutlined, WarningOutlined,
 } from "@ant-design/icons";
 import { api } from "../api";
-import { PageHeader, useNav } from "../Shell";
+import { PageHeader, useNav, type CheckupTrip } from "../Shell";
 import { errMsg, fmtBytes, fmtDate, fmtDuration } from "../lib/format";
 import { markUpdateChecked } from "../lib/prefs";
 import { appsIntent } from "../lib/navShared";
 import {
-  type LeftoverCount, evaluate, loadLastCheckup, safeGain, saveLastCheckup, score, scoreLabel, snapshot, type CheckupData, type CheckupSnapshot, type Finding, type Severity,
+  type CheckupDiff, type LeftoverCount, compare, evaluate, isPartialCheckup, tripOutcome, loadLastCheckup, safeGain, saveLastCheckup, score, scoreLabel, snapshot, type CheckupData, type CheckupSnapshot, type Finding, type Severity,
 } from "../lib/checkup";
 
 type StepState = "wait" | "run" | "done" | "fail" | "skip";
@@ -33,41 +33,48 @@ const STEPS: Omit<Step, "state">[] = [
 const GROUPS: { sev: Severity; title: string; icon: ReactNode; cls: string }[] = [
   { sev: "problem", title: "Problemas", icon: <CloseCircleFilled />, cls: "danger" },
   { sev: "warn", title: "Atenção", icon: <WarningOutlined />, cls: "warn" },
+  { sev: "unverified", title: "Não verificado", icon: <ClockCircleOutlined />, cls: "warn" },
   { sev: "gain", title: "Ganhos de espaço", icon: <DatabaseOutlined />, cls: "gain" },
   { sev: "tip", title: "Sugestões", icon: <BulbOutlined />, cls: "tip" },
 ];
 
 const SEV_ICON: Record<Severity, ReactNode> = {
-  problem: <AlertOutlined />, warn: <WarningOutlined />, gain: <DatabaseOutlined />, tip: <BulbOutlined />, ok: <CheckCircleOutlined />,
+  problem: <AlertOutlined />, warn: <WarningOutlined />, gain: <DatabaseOutlined />, tip: <BulbOutlined />, unverified: <ClockCircleOutlined />, ok: <CheckCircleOutlined />,
 };
 
 class Stopped extends Error {}
 
 export function CheckupView() {
-  const { go } = useNav();
+  const { goFromCheckup, recheck, clearRecheck } = useNav();
   const [steps, setSteps] = useState<Step[] | null>(null);
   const [running, setRunning] = useState(false);
   const [found, setFound] = useState<Finding[] | null>(null);
   const [finishedAt, setFinishedAt] = useState(0);
   const [prev, setPrev] = useState<CheckupSnapshot | null>(() => loadLastCheckup());
+  // O que mudou desde a verificação anterior (e o item que você foi resolver).
+  const [diff, setDiff] = useState<{ d: CheckupDiff; trip: CheckupTrip | null; outcome: ReturnType<typeof tripOutcome> | null } | null>(null);
+  const lastFound = useRef<Finding[] | null>(null);
   const stop = useRef(false);
 
   const setStep = (key: string, patch: Partial<Step>) => setSteps((s) => s && s.map((x) => (x.key === key ? { ...x, ...patch } : x)));
 
-  const start = useCallback(async () => {
+  const start = useCallback(async (trip: CheckupTrip | null = null) => {
     stop.current = false;
-    setRunning(true); setFound(null);
+    setRunning(true); setFound(null); setDiff(null);
     setSteps(STEPS.map((s) => ({ ...s, state: "wait" })));
     const data: CheckupData = { now: Date.now() };
+    let incompleteSteps = 0;
     const step = async (key: string, fn: () => Promise<unknown>) => {
       if (stop.current) throw new Stopped();
       setStep(key, { state: "run" });
       const t0 = performance.now();
       try {
         const skipped = (await fn()) === "skip";
+        if (skipped) incompleteSteps++;
         setStep(key, { state: skipped ? "skip" : "done", ms: performance.now() - t0, note: skipped ? "pulada" : undefined });
       } catch (e) {
         if (e instanceof Stopped) throw e;
+        incompleteSteps++;
         setStep(key, { state: "fail", ms: performance.now() - t0, note: errMsg(e) });
       }
     };
@@ -95,7 +102,7 @@ export function CheckupView() {
         data.leftovers = found;
       });
       await step("bin", async () => {
-        const letters = (data.drives || []).filter((x) => x.ready && x.kind === "Disco local" && x.letter).map((x) => x.letter);
+        const letters = (data.drives || []).filter((x) => x.ready && x.kind === "Disco local" && !x.virtual && x.letter).map((x) => x.letter);
         data.bins = await Promise.all((letters.length ? letters : ["C:"]).map((l) => api.GetRecycleBinStatus(l + "\\")));
       });
       await step("update", async () => { data.update = await api.CheckUpdate(); markUpdateChecked(); });
@@ -108,16 +115,26 @@ export function CheckupView() {
     const at = Date.now();
     setFound(f); setFinishedAt(at); setRunning(false);
     if (!stop.current) {
+      const before = lastFound.current;
+      if (before) setDiff({ d: compare(before, f), trip, outcome: trip ? tripOutcome(trip.id, before, f) : null });
+      lastFound.current = f;
       setPrev(loadLastCheckup());
-      saveLastCheckup(snapshot(f, at));
+      saveLastCheckup(snapshot(f, at, incompleteSteps));
     }
   }, []);
+
+  // Voltou pela faixa "Voltar e verificar de novo": verifica na hora.
+  useEffect(() => {
+    if (!recheck || running) return;
+    clearRecheck();
+    start(recheck);
+  }, [recheck, running, clearRecheck, start]);
 
 
   const header = (
     <PageHeader view="checkup" actions={running
       ? <Button icon={<StopOutlined />} onClick={() => { stop.current = true; }}>Parar</Button>
-      : <Button type="primary" icon={<ScanOutlined />} data-hotkey="refresh" onClick={start}>{found ? "Verificar de novo" : "Fazer check-up"}</Button>} />
+      : <Button type="primary" icon={<ScanOutlined />} data-hotkey="refresh" onClick={() => start()}>{found ? "Verificar de novo" : "Fazer check-up"}</Button>} />
   );
 
   // Antes do primeiro check-up
@@ -133,9 +150,9 @@ export function CheckupView() {
               O Check-up passa por espaço livre, proteção, atualizações do Windows, antivírus, saúde dos discos, inicialização, limpezas, sobras de programas e Lixeira, dá uma nota de 0 a 100 e mostra o que vale a pena resolver.
               Ele só lê: nada é apagado nem alterado. Cada item leva à tela que resolve, com a prévia e a confirmação de sempre.
             </div>
-            {prev && <div className="small muted" style={{ marginTop: 8 }}>Último check-up: {fmtDate(prev.at, true)} · nota {prev.score}{prev.gain > 0 ? " · " + fmtBytes(prev.gain) + " para liberar" : ""}</div>}
+            {prev && <div className="small muted" style={{ marginTop: 8 }}>Último check-up: {fmtDate(prev.at, true)} · nota {prev.score}{prev.coverage === "partial" ? " (parcial)" : prev.coverage !== "complete" ? " (cobertura não registrada)" : ""}{prev.gain > 0 ? " · " + fmtBytes(prev.gain) + " para liberar" : ""}</div>}
           </div>
-          <Button type="primary" size="large" icon={<ScanOutlined />} onClick={start}>Fazer check-up</Button>
+          <Button type="primary" size="large" icon={<ScanOutlined />} onClick={() => start()}>Fazer check-up</Button>
         </section>
       </>
     );
@@ -148,23 +165,27 @@ export function CheckupView() {
   // Na lista de etapas, cada etapa mostra o que achou (depois de concluída).
   const stepList = (
     <div className="checkup-steps">
-      {steps.map((s) => (
-        <div key={s.key} className={"checkup-step " + s.state}>
-          <span className="checkup-step-ico">
-            {s.state === "run" ? <LoadingOutlined /> : s.state === "done" ? <CheckCircleFilled /> : s.state === "fail" ? <CloseCircleFilled /> : s.state === "skip" ? <MinusCircleOutlined /> : s.icon}
-          </span>
-          <span style={{ flex: 1, minWidth: 0 }}>
-            {s.label}
-            {s.state === "fail" && s.note && <span className="small warn-text" style={{ display: "block" }}>Não foi possível verificar: {s.note}</span>}
-            {found && s.state === "done" && (
-              <span className="checkup-step-found">
-                {found.filter((f) => f.step === s.key).map((f) => <span key={f.id} className={"checkup-dot " + f.severity}>{f.title}</span>)}
-              </span>
-            )}
-          </span>
-          {s.ms != null && s.state !== "run" && <span className="small faint">{s.note === "pulada" ? "pulada" : s.ms < 950 ? "menos de 1 s" : fmtDuration(Math.round(s.ms))}</span>}
-        </div>
-      ))}
+      {steps.map((s) => {
+        const findings = found?.filter((f) => f.step === s.key) || [];
+        const partial = s.state === "done" && findings.some((f) => f.severity === "unverified");
+        return (
+          <div key={s.key} className={"checkup-step " + (partial ? "partial" : s.state)}>
+            <span className="checkup-step-ico">
+              {s.state === "run" ? <LoadingOutlined /> : partial ? <ClockCircleOutlined /> : s.state === "done" ? <CheckCircleFilled /> : s.state === "fail" ? <CloseCircleFilled /> : s.state === "skip" ? <MinusCircleOutlined /> : s.icon}
+            </span>
+            <span style={{ flex: 1, minWidth: 0 }}>
+              {s.label}{partial && <span className="small warn-text"> (parcial)</span>}
+              {s.state === "fail" && s.note && <span className="small warn-text" style={{ display: "block" }}>Não foi possível verificar: {s.note}</span>}
+              {found && s.state === "done" && (
+                <span className="checkup-step-found">
+                  {findings.map((f) => <span key={f.id} className={"checkup-dot " + f.severity}>{f.title}</span>)}
+                </span>
+              )}
+            </span>
+            {s.ms != null && s.state !== "run" && <span className="small faint">{s.note === "pulada" ? "pulada" : s.ms < 950 ? "menos de 1 s" : fmtDuration(Math.round(s.ms))}</span>}
+          </div>
+        );
+      })}
     </div>
   );
 
@@ -190,8 +211,10 @@ export function CheckupView() {
   const gain = safeGain(found);
   const ok = found.filter((f) => f.severity === "ok");
   const pending = found.filter((f) => f.severity === "problem" || f.severity === "warn" || f.severity === "tip").length;
-  const failed = steps.filter((s) => s.state === "fail" || s.state === "skip");
-  const color = lab.tone === "ok" ? "#2f9e6e" : lab.tone === "warn" ? "#d98a1e" : "#d33f3f";
+  const failed = steps.filter((s) => s.state !== "done");
+  const unverified = found.filter((f) => f.severity === "unverified");
+  const partial = isPartialCheckup(found, failed.length);
+  const color = partial ? "var(--warn-text)" : lab.tone === "ok" ? "#2f9e6e" : lab.tone === "warn" ? "#d98a1e" : "#d33f3f";
 
   const item = (f: Finding) => (
     <div key={f.id} className={"checkup-item " + f.severity}>
@@ -204,24 +227,54 @@ export function CheckupView() {
       {f.go && <Button onClick={() => {
         if (f.leftover) appsIntent.leftoverRecord = f.leftover;
         if (f.find) appsIntent.findName = f.find;
-        go(f.go!);
+        goFromCheckup(f.go!, f);
       }}>{f.action || "Ver"}</Button>}
       {f.openBin && <Button onClick={() => api.OpenRecycleBin()}>Abrir a Lixeira</Button>}
+      {f.tool && <Button onClick={() => api.RunWindowsTool(f.tool!.id).catch(() => {})}>{f.tool.label}</Button>}
     </div>
   );
+
+  // Depois de verificar de novo: o item que você foi resolver e o que mudou.
+  const diffBox = diff && (() => {
+    const { trip, outcome } = diff;
+    // o item que você foi resolver já está no título; a lista mostra só o resto
+    const other = (l: Finding[]) => l.filter((x) => x.id !== trip?.id);
+    const d = { resolved: other(diff.d.resolved), improved: other(diff.d.improved), appeared: other(diff.d.appeared) };
+    const nothing = !d.resolved.length && !d.improved.length && !d.appeared.length;
+    const head = trip && outcome
+      ? outcome === "resolved" ? { type: "success" as const, text: <>Resolvido: <b>{trip.title}</b> não aparece mais.</> }
+        : outcome === "improved" ? { type: "info" as const, text: <>Melhorou: <b>{trip.title}</b> ficou menos grave, mas ainda aparece.</> }
+        : outcome === "always" ? { type: "info" as const, text: <><b>{trip.title}</b> é um lembrete que sempre aparece: os programas voltam a criar esses arquivos. Se você limpou, está feito.</> }
+        : { type: "warning" as const, text: <>Ainda aparece: <b>{trip.title}</b>. Se você não concluiu na outra tela, é só voltar a ela pelo botão do item.</> }
+      : { type: nothing ? "info" as const : "success" as const, text: nothing ? <>Nada mudou desde a verificação anterior.</> : <>Desde a verificação anterior:</> };
+    return (
+      <Alert type={head.type} showIcon closable onClose={() => setDiff(null)} style={{ marginBottom: 16 }}
+        title={<>{head.text}{trip && !nothing && <span className="muted"> Também mudou desde a verificação anterior:</span>}</>}
+        description={nothing ? undefined : (
+          <div className="checkup-diff">
+            {d.resolved.length > 0 && <div><CheckCircleFilled className="ok-text" /> Resolvido{d.resolved.length > 1 ? "s" : ""}: {d.resolved.map((x) => x.title).join(" · ")}</div>}
+            {d.improved.length > 0 && <div><RiseOutlined /> Melhorou: {d.improved.map((x) => x.title).join(" · ")}</div>}
+            {d.appeared.length > 0 && <div><WarningOutlined className="warn-text" /> Novo: {d.appeared.map((x) => x.title).join(" · ")}</div>}
+          </div>
+        )} />
+    );
+  })();
 
   return (
     <>
       {header}
+      {diffBox}
       <section className="checkup-score" style={{ ["--score" as string]: color }}>
         <Progress type="dashboard" percent={n} size={130} strokeColor={color} format={() => <span style={{ fontSize: 34, fontWeight: 700, color }}>{n}</span>} />
         <div style={{ flex: 1, minWidth: 0 }}>
-          <Typography.Title level={3} style={{ margin: 0 }}>{lab.text}{pending ? `, com ${pending} ${pending === 1 ? "ponto" : "pontos"} para melhorar` : ""}</Typography.Title>
+          <Typography.Title level={3} style={{ margin: 0 }}>{partial ? "Nota parcial" : lab.text}{!partial && pending ? `, com ${pending} ${pending === 1 ? "ponto" : "pontos"} para melhorar` : ""}</Typography.Title>
           {gain > 0 && <div style={{ fontSize: 15, marginTop: 4 }}>Até <b>{fmtBytes(gain)}</b> podem ser liberados com segurança.</div>}
           <div className="small muted" style={{ marginTop: 6 }}>
             Verificado em {fmtDate(finishedAt, true)}
-            {prev && prev.at < finishedAt && <> · no check-up anterior ({fmtDate(prev.at, true)}) a nota era <b>{prev.score}</b>{n !== prev.score && <> ({n > prev.score ? "+" : ""}{n - prev.score})</>}</>}
+            {!partial && prev?.coverage === "complete" && prev.at < finishedAt && <> · no check-up anterior ({fmtDate(prev.at, true)}) a nota era <b>{prev.score}</b>{n !== prev.score && <> ({n > prev.score ? "+" : ""}{n - prev.score})</>}</>}
           </div>
+          {partial && <div className="small warn-text" style={{ marginTop: 4 }}>A nota considera apenas as verificações concluídas e não é comparável à de um Check-up completo.</div>}
+          {unverified.length > 0 && <div className="small warn-text" style={{ marginTop: 4 }}>Cobertura parcial: {unverified.map((f) => f.title).join(" · ")}.</div>}
           {failed.length > 0 && <div className="small warn-text" style={{ marginTop: 4 }}><ClockCircleOutlined /> Não verificado: {failed.map((s) => s.label).join(", ")}.</div>}
         </div>
       </section>

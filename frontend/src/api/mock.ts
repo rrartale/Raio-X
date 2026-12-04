@@ -26,10 +26,11 @@ export async function GetAppInfo(): Promise<T.AppInfo> {
 export async function GetDrives(): Promise<T.Drive[]> {
   await wait(300);
   return [
-    { letter: "C:", root: "C:\\", label: "Windows", fileSystem: "NTFS", kind: "Disco local", media: "SSD", bus: "NVMe", total: 953 * GB, free: 88 * GB, used: 865 * GB, ready: true, readyNote: "" },
-    { letter: "D:", root: "D:\\", label: "Dados", fileSystem: "NTFS", kind: "Disco local", media: "HD", bus: "SATA", total: 1863 * GB, free: 702 * GB, used: 1161 * GB, ready: true, readyNote: "" },
-    { letter: "E:", root: "E:\\", label: "Pendrive", fileSystem: "exFAT", kind: "Unidade removível", media: "Tipo não identificado", bus: "USB", total: 58 * GB, free: 12 * GB, used: 46 * GB, ready: true, readyNote: "" },
-    { letter: "Z:", root: "Z:\\", label: "Rede", fileSystem: "", kind: "Unidade de rede", media: "Tipo não identificado", bus: "", total: 0, free: 0, used: 0, ready: false, readyNote: "A unidade de rede não respondeu." },
+    { letter: "C:", root: "C:\\", label: "Windows", fileSystem: "NTFS", kind: "Disco local", media: "SSD", bus: "NVMe", total: 953 * GB, free: 88 * GB, used: 865 * GB, ready: true, virtual: false, readyNote: "" },
+    { letter: "D:", root: "D:\\", label: "Dados", fileSystem: "NTFS", kind: "Disco local", media: "HD", bus: "SATA", total: 1863 * GB, free: 702 * GB, used: 1161 * GB, ready: true, virtual: false, readyNote: "" },
+    { letter: "E:", root: "E:\\", label: "Pendrive", fileSystem: "exFAT", kind: "Unidade removível", media: "Tipo não identificado", bus: "USB", total: 58 * GB, free: 12 * GB, used: 46 * GB, ready: true, virtual: false, readyNote: "" },
+    { letter: "G:", root: "G:\\", label: "Google Drive", fileSystem: "FAT32", kind: "Disco local", media: "Tipo não identificado", bus: "", total: 15 * GB, free: 0.5 * GB, used: 14.5 * GB, ready: true, virtual: true, readyNote: "" },
+    { letter: "Z:", root: "Z:\\", label: "Rede", fileSystem: "", kind: "Unidade de rede", media: "Tipo não identificado", bus: "", total: 0, free: 0, used: 0, ready: false, virtual: false, readyNote: "A unidade de rede não respondeu." },
   ];
 }
 export async function PickFolder(_t: string) { return "D:\\Projetos"; }
@@ -180,7 +181,10 @@ export async function GetWindowsHealth(): Promise<T.WinHealth> {
     disks: [{ name: "Samsung SSD 990 PRO 1TB", media: "SSD", health: "Healthy", status: "OK", size: 1024 * GB }],
     diskNote: "", antivirus: [{ name: "Microsoft Defender Antivirus", enabled: true, upToDate: true }], avNote: "",
     lastUpdate: Date.now() - 6 * DAY, updateTitle: "2026-11 Atualização cumulativa para Windows 11 (KB5132061)",
-    failedUpdates: [{ title: "2026-11 Atualização Prévia (KB5132057)", at: Date.now() - 2 * DAY }], updateNote: "", durationMs: 2240,
+    failedUpdates: [
+      { title: "2026-11 Atualização Prévia (KB5132057)", at: Date.now() - 2 * DAY, code: "0x80240034", preview: true },
+      { title: "2026-11 Atualização de Segurança (KB5132061)", at: Date.now() - 17 * DAY, code: "0x80240034", preview: false },
+    ], updateNote: "", durationMs: 2240,
   };
 }
 let lastPoint = 0;

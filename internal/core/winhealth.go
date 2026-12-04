@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"syscall"
 	"time"
@@ -77,7 +78,11 @@ try {
   $n = $q.GetTotalHistoryCount()
   if ($n -gt 0) {
     $ms = { param($d) ([DateTimeOffset][DateTime]::SpecifyKind($d, 'Utc')).ToUnixTimeMilliseconds() }
-    $hist = @($q.QueryHistory(0, [Math]::Min($n, 100)) | Where-Object { $_.Operation -eq 1 } | Sort-Object Date -Descending)
+    # definições e plataforma do antivírus chegam quase todo dia pelo Windows
+    # Update, mas não são atualizações do Windows: ficam de fora
+    $av = 'Security Intelligence|Inteligência de Segurança|Windows Security platform|Plataforma de Segurança|Antimalware|Defender|Malicious Software Removal|Remoção de Software Mal-Intencionado'
+    # e drivers também não: só contam as atualizações do Windows (as que têm número KB)
+    $hist = @($q.QueryHistory(0, [Math]::Min($n, 200)) | Where-Object { $_.Operation -eq 1 -and [string]$_.Title -match 'KB\d{6,}' -and [string]$_.Title -notmatch $av } | Sort-Object Date -Descending)
     $ok = $hist | Where-Object { $_.ResultCode -eq 2 } | Select-Object -First 1
     if ($ok) { $r.lastUpdate = [int64](& $ms $ok.Date); $r.updateTitle = [string]$ok.Title }
     # a última tentativa de cada atualização: se falhou (4) e não houve sucesso depois
@@ -86,7 +91,7 @@ try {
       $t = [string]$u.Title
       if ($seen.ContainsKey($t)) { continue }
       $seen[$t] = $true
-      if ($u.ResultCode -eq 4) { [ordered]@{ title = $t; at = [int64](& $ms $u.Date) } }
+      if ($u.ResultCode -eq 4) { [ordered]@{ title = $t; at = [int64](& $ms $u.Date); hr = [int64]$u.HResult } }
     })
   }
 } catch { $r.updErr = $_.Exception.Message }
@@ -99,17 +104,43 @@ type winHealthRaw struct {
 		Name  string `json:"name"`
 		State int64  `json:"state"`
 	} `json:"av"`
-	AVErr       string         `json:"avErr"`
-	LastUpdate  int64          `json:"lastUpdate"`
-	UpdateTitle string         `json:"updateTitle"`
-	Failed      []FailedUpdate `json:"failed"`
-	UpdErr      string         `json:"updErr"`
+	AVErr       string      `json:"avErr"`
+	LastUpdate  int64       `json:"lastUpdate"`
+	UpdateTitle string      `json:"updateTitle"`
+	Failed      []failedRaw `json:"failed"`
+	UpdErr      string      `json:"updErr"`
 }
 
 // FailedUpdate é uma atualização do Windows cuja última tentativa falhou.
 type FailedUpdate struct {
 	Title string `json:"title"`
 	At    int64  `json:"at"` // ms
+	// Code: o código de erro do Windows Update, como "0x80240034".
+	Code string `json:"code"`
+	// Preview: atualização prévia (opcional), que o Windows não exige.
+	Preview bool `json:"preview"`
+}
+
+// failedRaw é como o script devolve cada falha (HRESULT em número).
+type failedRaw struct {
+	Title string `json:"title"`
+	At    int64  `json:"at"`
+	HR    int64  `json:"hr"`
+}
+
+var previewTitle = regexp.MustCompile(`(?i)(prévia|previa|preview)`)
+
+// fillFailed põe o código de erro em hexadecimal e marca as prévias.
+func fillFailed(list []failedRaw) []FailedUpdate {
+	out := make([]FailedUpdate, 0, len(list))
+	for _, r := range list {
+		f := FailedUpdate{Title: r.Title, At: r.At, Preview: previewTitle.MatchString(r.Title)}
+		if r.HR != 0 {
+			f.Code = fmt.Sprintf("0x%08X", uint32(r.HR))
+		}
+		out = append(out, f)
+	}
+	return out
 }
 
 // avState decodifica o productState da Central de Segurança: o 2º byte diz se
@@ -145,7 +176,7 @@ func parseWinHealth(out []byte, h *WinHealth) error {
 		idx[a.Name] = len(h.Antivirus)
 		h.Antivirus = append(h.Antivirus, AVProduct{Name: a.Name, Enabled: en, UpToDate: ok})
 	}
-	h.FailedUpdates = raw.Failed
+	h.FailedUpdates = fillFailed(raw.Failed)
 	if raw.AVErr != "" {
 		h.AVNote = "A Central de Segurança do Windows não respondeu."
 	}

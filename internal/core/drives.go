@@ -9,17 +9,20 @@ import (
 
 // Drive descreve uma unidade detectada.
 type Drive struct {
-	Letter    string `json:"letter"`
-	Root      string `json:"root"`
-	Label     string `json:"label"`
-	FileSys   string `json:"fileSystem"`
-	Kind      string `json:"kind"`  // Local, Removível, Rede...
-	Media     string `json:"media"` // HD, SSD ou "Tipo não identificado"
-	Bus       string `json:"bus"`
-	Total     int64  `json:"total"`
-	Free      int64  `json:"free"`
-	Used      int64  `json:"used"`
-	Ready     bool   `json:"ready"`
+	Letter  string `json:"letter"`
+	Root    string `json:"root"`
+	Label   string `json:"label"`
+	FileSys string `json:"fileSystem"`
+	Kind    string `json:"kind"`  // Local, Removível, Rede...
+	Media   string `json:"media"` // HD, SSD ou "Tipo não identificado"
+	Bus     string `json:"bus"`
+	Total   int64  `json:"total"`
+	Free    int64  `json:"free"`
+	Used    int64  `json:"used"`
+	Ready   bool   `json:"ready"`
+	// Virtual: aparece como disco local, mas é criado por um programa (Google
+	// Drive e outros) e não é um volume do Windows.
+	Virtual   bool   `json:"virtual"`
 	ReadyNote string `json:"readyNote"`
 }
 
@@ -109,6 +112,11 @@ func ListDrives() ([]Drive, error) {
 		}
 		if t == windows.DRIVE_FIXED || t == windows.DRIVE_REMOVABLE {
 			d.Media, d.Bus = mediaType(letter)
+		}
+		// Unidades "locais" criadas por programas (Google Drive e outros) não
+		// têm um disco de verdade por trás: o Windows não informa o barramento.
+		if t == windows.DRIVE_FIXED {
+			d.Virtual = d.Bus == ""
 		}
 		out = append(out, d)
 	}

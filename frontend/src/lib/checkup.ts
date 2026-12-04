@@ -13,8 +13,9 @@ const DAY = 24 * 3600e3;
 const GB = 1024 ** 3;
 
 /** problem: precisa de cuidado · warn: atenção · gain: espaço que pode ser
- *  liberado · tip: melhoria ou sugestão · ok: está em ordem. */
-export type Severity = "problem" | "warn" | "gain" | "tip" | "ok";
+ *  liberado · tip: melhoria ou sugestão · unverified: verificação incompleta
+ *  · ok: está em ordem. */
+export type Severity = "problem" | "warn" | "gain" | "tip" | "unverified" | "ok";
 
 /** Etapas do check-up (cada achado diz de qual etapa veio). */
 export type StepKey = "drives" | "restore" | "about" | "health" | "startup" | "sys" | "apps" | "bin" | "update" | "scan" | "junk";
@@ -38,6 +39,34 @@ export interface Finding {
   find?: string;
   /** Botão "Abrir a Lixeira". */
   openBin?: boolean;
+  /** Botão que abre uma ferramenta do Windows direto (só as que não alteram nada). */
+  tool?: { id: string; label: string };
+}
+
+/** O que significam os erros mais comuns do Windows Update. */
+const WU_ERRORS: Record<string, string> = {
+  "0x80240034": "o download da atualização falhou (VPN, antivírus ou cache do Windows Update costumam causar)",
+  "0x8024200D": "o download ficou incompleto",
+  "0x8024402C": "sem conexão com o servidor de atualizações",
+  "0x8024401C": "o servidor de atualizações demorou para responder",
+  "0x8024401F": "sem conexão com o servidor de atualizações",
+  "0x80072EE2": "a conexão com a internet expirou",
+  "0x80072EFD": "não conseguiu se conectar à internet",
+  "0x80070002": "faltam arquivos da atualização (o cache do Windows Update pode estar corrompido)",
+  "0x80070003": "faltam arquivos da atualização (o cache do Windows Update pode estar corrompido)",
+  "0x80070070": "falta espaço em disco",
+  "0x80070643": "a instalação falhou",
+  "0x800F0922": "a instalação falhou (falta espaço na partição reservada ou conexão interrompida)",
+  "0x800F081F": "faltam arquivos de componentes do Windows (o DISM costuma resolver)",
+  "0x800F0831": "faltam arquivos de componentes do Windows (o DISM costuma resolver)",
+  "0x80073712": "componentes do Windows danificados (o DISM costuma resolver)",
+  "0x8007000D": "dados da atualização inválidos (o cache do Windows Update pode estar corrompido)",
+  "0x80240017": "a atualização não serve para esta versão do Windows",
+  "0x8024000B": "a atualização foi cancelada",
+};
+
+export function wuError(code: string): string {
+  return WU_ERRORS[code.toUpperCase().replace("0X", "0x")] || "erro do Windows Update";
 }
 
 /** Sobras encontradas de um programa desinstalado. */
@@ -75,11 +104,11 @@ const ago = (n: number) => (n === 0 ? "hoje" : n === 1 ? "ontem" : `há ${n} dia
 /** Limites usados nas regras (exportados para os testes e a Ajuda). */
 export const LIMITS = {
   freeProblem: 0.10, freeWarn: 0.15, restoreAgeDays: 30, uptimeDays: 7,
-  binGain: 1 * GB, minGain: 100 * 1024 ** 2, scanAgeDays: 30,
+  binGain: 1 * GB, binTip: 100 * 1024 ** 2, minGain: 100 * 1024 ** 2, scanAgeDays: 30,
   updateAgeDays: 45, failedUpdateDays: 30,
 };
 
-const HEALTH_PT: Record<string, string> = { Healthy: "saudável", Warning: "com alerta", Unhealthy: "com defeito", Unknown: "sem informação" };
+const HEALTH_PT: Record<string, string> = { Warning: "com alerta", Unhealthy: "com defeito" };
 
 export function evaluate(d: CheckupData): Finding[] {
   const out: Finding[] = [];
@@ -87,7 +116,8 @@ export function evaluate(d: CheckupData): Finding[] {
 
   // Espaço livre em cada disco local
   if (d.drives) {
-    const local = d.drives.filter((x) => x.ready && x.total > 0 && x.kind === "Disco local");
+    // Unidades virtuais (Google Drive e outras) ficam de fora: o espaço delas é da nuvem.
+    const local = d.drives.filter((x) => x.ready && x.total > 0 && x.kind === "Disco local" && !x.virtual);
     let bad = 0;
     for (const x of local) {
       const free = x.free / x.total;
@@ -138,27 +168,48 @@ export function evaluate(d: CheckupData): Finding[] {
     else add({ id: "reboot", step: "health", severity: "ok", title: "Nenhuma reinicialização pendente" });
 
     const disks = h.disks || [];
-    const sick = disks.filter((x) => x.health && x.health !== "Healthy" && x.health !== "Unknown");
+    const healthy = disks.filter((x) => x.health === "Healthy");
+    const sick = disks.filter((x) => x.health === "Warning" || x.health === "Unhealthy");
+    const unknown = disks.filter((x) => x.health !== "Healthy" && x.health !== "Warning" && x.health !== "Unhealthy");
     for (const x of sick)
       add({ id: "disk-" + x.name, step: "health", severity: "problem", title: `Disco ${x.name} ${HEALTH_PT[x.health] || x.health}`, detail: `O Windows avisa que este ${x.media || "disco"} pode estar falhando (estado: ${x.status || x.health}). Faça uma cópia de segurança dos seus arquivos o quanto antes.` });
-    if (disks.length && !sick.length) add({ id: "disks", step: "health", severity: "ok", title: plural(disks.length, "disco saudável", "discos saudáveis"), detail: disks.map((x) => `${x.name}${x.media && x.media !== "Unspecified" ? " (" + x.media + ")" : ""}`).join(" · ") });
+    if (healthy.length) add({ id: "disks", step: "health", severity: "ok", title: plural(healthy.length, "disco saudável", "discos saudáveis"), detail: healthy.map((x) => `${x.name}${x.media && x.media !== "Unspecified" ? " (" + x.media + ")" : ""}`).join(" · ") });
+    if (unknown.length) add({ id: "disks-unknown", step: "health", severity: "unverified", title: plural(unknown.length, "disco não verificado", "discos não verificados"), detail: "O Windows não informou um estado de saúde conclusivo: " + unknown.map((x) => x.name).join(" · ") + "." });
+    if (h.diskNote) add({ id: "disks-query", step: "health", severity: "unverified", title: "Consulta à saúde dos discos incompleta", detail: h.diskNote });
 
     const av = h.antivirus || [];
     const on = av.filter((x) => x.enabled);
-    if (!h.avNote) {
+    if (h.avNote) add({ id: "av-unverified", step: "health", severity: "unverified", title: "Antivírus não verificado", detail: h.avNote });
+    else {
       if (!av.length) add({ id: "av", step: "health", severity: "warn", title: "Nenhum antivírus registrado no Windows", detail: "A Central de Segurança do Windows não lista nenhum antivírus." });
       else if (!on.length) add({ id: "av", step: "health", severity: "problem", title: "Antivírus desligado", detail: av.map((x) => x.name).join(", ") + ": a proteção em tempo real está desligada." });
       else if (!on.some((x) => x.upToDate)) add({ id: "av", step: "health", severity: "warn", title: `${on[0].name} desatualizado`, detail: "As definições de vírus não estão em dia. Abra o antivírus e atualize." });
       else add({ id: "av", step: "health", severity: "ok", title: `Antivírus ativo: ${on.map((x) => x.name).join(", ")}`, detail: "Proteção em tempo real ligada e definições em dia." });
     }
 
-    if (h.lastUpdate) {
+    if (h.updateNote) add({ id: "wu-unverified", step: "health", severity: "unverified", title: "Windows Update não verificado", detail: h.updateNote });
+    else if (h.lastUpdate) {
       const n = days(d.now, h.lastUpdate);
       if (n > LIMITS.updateAgeDays) add({ id: "wu-old", step: "health", severity: "warn", title: `Windows sem atualizações há ${n} dias`, detail: "Abra Configurações › Windows Update e procure atualizações." });
       else add({ id: "wu", step: "health", severity: "ok", title: `Última atualização do Windows: ${ago(n)}`, detail: h.updateTitle || undefined });
     }
-    const failed = (h.failedUpdates || []).filter((x) => d.now - x.at <= LIMITS.failedUpdateDays * DAY);
-    if (failed.length) add({ id: "wu-failed", step: "health", severity: "warn", title: plural(failed.length, "atualização do Windows falhou", "atualizações do Windows falharam"), detail: failed.map((x) => `${x.title} (${ago(days(d.now, x.at))})`).join(" · ") + ". Em Configurações › Windows Update, clique em “Tentar novamente”; se a mesma falhar de novo, reiniciar antes costuma resolver." });
+    // Atualizações prévias são opcionais: falhar nelas não é problema.
+    const recent = (h.failedUpdates || []).filter((x) => d.now - x.at <= LIMITS.failedUpdateDays * DAY);
+    const failed = recent.filter((x) => !x.preview);
+    if (failed.length) {
+      const codes = [...new Set(failed.map((x) => x.code).filter(Boolean))];
+      const why = codes.map((c) => `${c}: ${wuError(c)}`).join(" · ");
+      add({
+        id: "wu-failed", step: "health", severity: "warn",
+        title: plural(failed.length, "atualização do Windows falhou", "atualizações do Windows falharam"),
+        detail: failed.map((x) => `${x.title} (${ago(days(d.now, x.at))})`).join(" · ") + (why ? `. Erro ${why}.` : ".")
+          + (h.rebootPending ? " Reinicie primeiro: com uma reinicialização pendente, o Windows Update costuma travar." : "")
+          + " Depois tente de novo pelo Windows Update. Se continuar falhando, rode o DISM e o SFC, ou instale a atualização pelo Microsoft Update Catalog.",
+        go: "tools", action: "Reparar (DISM e SFC)", tool: { id: "events", label: "Ver no Visualizador de Eventos" },
+      });
+    }
+    const previews = recent.filter((x) => x.preview);
+    if (previews.length && !failed.length) add({ id: "wu-preview", step: "health", severity: "ok", title: plural(previews.length, "atualização prévia falhou", "atualizações prévias falharam") + " (opcional)", detail: "Prévias são opcionais e não fazem falta: a próxima atualização obrigatória já traz as correções." });
   }
 
   // Inicialização
@@ -209,7 +260,9 @@ export function evaluate(d: CheckupData): Finding[] {
     if (!bins.length) { /* nenhuma Lixeira disponível: nada a dizer */ }
     else if (!items) add({ id: "bin", step: "bin", severity: "ok", title: "Lixeira vazia" });
     else if (used >= LIMITS.binGain) add({ id: "bin", step: "bin", severity: "gain", optional: true, bytes: used, title: text, detail: (bins.length > 1 ? where + ". " : "") + why, openBin: true });
-    else add({ id: "bin", step: "bin", severity: "tip", title: text, detail: (bins.length > 1 ? where + ". " : "") + why, openBin: true });
+    else if (used >= LIMITS.binTip) add({ id: "bin", step: "bin", severity: "tip", title: text, detail: (bins.length > 1 ? where + ". " : "") + why, openBin: true });
+    // pouca coisa: só informa, sem tirar ponto
+    else add({ id: "bin", step: "bin", severity: "ok", title: text, detail: (bins.length > 1 ? where + ". " : "") + "Pouco espaço; esvaziar não faz diferença agora.", openBin: true });
   }
 
   // Raio-X e análise
@@ -229,6 +282,40 @@ export function evaluate(d: CheckupData): Finding[] {
   add({ id: "junk", step: "junk", severity: "tip", title: "Arquivos inúteis", detail: "Os programas sempre deixam logs antigos, temporários esquecidos e relatórios de falha. A busca leva alguns minutos, por isso fica na tela própria.", go: "junk", action: "Buscar" });
 
   return out;
+}
+
+const RANK: Record<Severity, number> = { problem: 4, warn: 3, gain: 2, tip: 1, unverified: 0, ok: 0 };
+// "Não verificado" fala da consulta, não do computador: fica fora da comparação.
+const pending = (f: Finding[]) => new Map(f.filter((x) => x.severity !== "ok" && x.severity !== "unverified").map((x) => [x.id, x]));
+
+/** Lembretes que aparecem sempre (não dá para "resolver" de vez). */
+export const ALWAYS = new Set(["junk"]);
+
+export interface CheckupDiff {
+  /** Estavam pendentes e sumiram (ou ficaram em ordem). */
+  resolved: Finding[];
+  /** Continuam pendentes, mas ficaram menos graves. */
+  improved: Finding[];
+  /** Não estavam pendentes antes. */
+  appeared: Finding[];
+}
+
+/** O que mudou entre duas verificações (só os achados pendentes contam). */
+export function compare(before: Finding[], after: Finding[]): CheckupDiff {
+  const a = pending(before), b = pending(after);
+  const resolved = [...a.values()].filter((x) => !b.has(x.id) && !ALWAYS.has(x.id));
+  const improved = [...b.values()].filter((x) => a.has(x.id) && RANK[x.severity] < RANK[a.get(x.id)!.severity]);
+  const appeared = [...b.values()].filter((x) => !a.has(x.id));
+  return { resolved, improved, appeared };
+}
+
+/** Situação do achado que você foi resolver: resolvido, melhorou ou continua. */
+export function tripOutcome(id: string, before: Finding[], after: Finding[]): "resolved" | "improved" | "same" | "always" {
+  if (ALWAYS.has(id)) return "always";
+  const was = pending(before).get(id), now = pending(after).get(id);
+  if (!now) return "resolved";
+  if (was && RANK[now.severity] < RANK[was.severity]) return "improved";
+  return "same";
 }
 
 /** Espaço que pode ser liberado com segurança (sem os ganhos opcionais). */
@@ -260,10 +347,14 @@ export function scoreLabel(n: number): { text: string; tone: "ok" | "warn" | "da
 
 const LAST_KEY = "raiox.checkup.last";
 
-export interface CheckupSnapshot { at: number; score: number; gain: number; problems: number; warns: number }
+export interface CheckupSnapshot { at: number; score: number; gain: number; problems: number; warns: number; coverage?: "complete" | "partial" }
 
-export function snapshot(f: Finding[], at: number): CheckupSnapshot {
-  return { at, score: score(f), gain: safeGain(f), problems: f.filter((x) => x.severity === "problem").length, warns: f.filter((x) => x.severity === "warn").length };
+export function isPartialCheckup(f: Finding[], incompleteSteps: number): boolean {
+  return incompleteSteps > 0 || f.some((x) => x.severity === "unverified");
+}
+
+export function snapshot(f: Finding[], at: number, incompleteSteps: number): CheckupSnapshot {
+  return { at, score: score(f), gain: safeGain(f), problems: f.filter((x) => x.severity === "problem").length, warns: f.filter((x) => x.severity === "warn").length, coverage: isPartialCheckup(f, incompleteSteps) ? "partial" : "complete" };
 }
 
 export function loadLastCheckup(): CheckupSnapshot | null {

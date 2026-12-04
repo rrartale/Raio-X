@@ -6,6 +6,12 @@
       "runtimeExecutable": "npm",
       "runtimeArgs": ["--prefix", "frontend", "run", "mock"],
       "port": 9246
+    },
+    {
+      "name": "ui-mock-2",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["--prefix", "frontend", "exec", "--", "vite", "frontend", "--mode", "mock", "--port", "9247", "--strictPort", "--bypass-lock"],
+      "port": 9247
     }
   ]
 }

@@ -254,6 +254,12 @@ export interface Drive {
     "free": number;
     "used": number;
     "ready": boolean;
+
+    /**
+     * Virtual: aparece como disco local, mas é criado por um programa (Google
+     * Drive e outros) e não é um volume do Windows.
+     */
+    "virtual": boolean;
     "readyNote": string;
 }
 
@@ -463,6 +469,16 @@ export interface FailedUpdate {
      * ms
      */
     "at": number;
+
+    /**
+     * Code: o código de erro do Windows Update, como "0x80240034".
+     */
+    "code": string;
+
+    /**
+     * Preview: atualização prévia (opcional), que o Windows não exige.
+     */
+    "preview": boolean;
 }
 
 /**

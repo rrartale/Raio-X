@@ -1,7 +1,7 @@
 import { createContext, lazy, Suspense, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { App as AntApp, Button, ConfigProvider, Flex, Layout, Menu, Segmented, Spin, Typography } from "antd";
 import {
-  AppstoreOutlined, AuditOutlined, BarChartOutlined, ScanOutlined, BranchesOutlined, ClearOutlined, CodeOutlined, CopyOutlined, FileExclamationOutlined, FolderOpenOutlined, HddOutlined, HistoryOutlined, HomeOutlined, InfoCircleOutlined, PartitionOutlined, RocketOutlined, SettingOutlined, ToolOutlined,
+  AppstoreOutlined, AuditOutlined, BarChartOutlined, CloseOutlined, RollbackOutlined, ScanOutlined, BranchesOutlined, ClearOutlined, CodeOutlined, CopyOutlined, FileExclamationOutlined, FolderOpenOutlined, HddOutlined, HistoryOutlined, HomeOutlined, InfoCircleOutlined, PartitionOutlined, RocketOutlined, SettingOutlined, ToolOutlined,
 } from "@ant-design/icons";
 import { HelpButton } from "./components/HelpDrawer";
 import { ErrorBoundary } from "./components/ErrorBoundary";
@@ -59,6 +59,9 @@ export const TITLES: Record<ViewKey, [string, string]> = {
 
 export interface ScanRequest { id: string; root: string; seq: number }
 
+/** Um achado do Check-up que você foi resolver em outra tela. */
+export interface CheckupTrip { id: string; title: string; seq: number }
+
 interface Nav {
   view: ViewKey;
   go: (v: ViewKey) => void;
@@ -66,6 +69,11 @@ interface Nav {
   scanReq: ScanRequest | null;
   scanPath: string;
   setScanPath: (p: string) => void;
+  /** Sai do Check-up para resolver um achado: as outras telas mostram a faixa de volta. */
+  goFromCheckup: (v: ViewKey, finding: { id: string; title: string }) => void;
+  /** Pedido de verificar de novo ao voltar ao Check-up (o Check-up atende e limpa). */
+  recheck: CheckupTrip | null;
+  clearRecheck: () => void;
 }
 const NavCtx = createContext<Nav | null>(null);
 export const useNav = () => useContext(NavCtx)!;
@@ -277,7 +285,18 @@ export function Shell() {
     return () => window.removeEventListener("keydown", onKey);
   }, [view, go]);
 
-  const nav: Nav = { view, go, startScan, scanReq, scanPath, setScanPath };
+  // Ida e volta do Check-up: a faixa aparece nas outras telas até você voltar
+  // (ou fechar); ao voltar por ela, o Check-up verifica de novo.
+  const [trip, setTrip] = useState<CheckupTrip | null>(null);
+  const [recheck, setRecheck] = useState<CheckupTrip | null>(null);
+  const goFromCheckup = useCallback((v: ViewKey, f: { id: string; title: string }) => {
+    setTrip((t) => ({ id: f.id, title: f.title, seq: (t?.seq ?? 0) + 1 }));
+    go(v);
+  }, [go]);
+  const backToCheckup = () => { setRecheck(trip); setTrip(null); go("checkup"); };
+  const clearRecheck = useCallback(() => setRecheck(null), []);
+
+  const nav: Nav = { view, go, startScan, scanReq, scanPath, setScanPath, goFromCheckup, recheck, clearRecheck };
   // As telas ficam montadas depois da primeira visita (mantêm filtros, seleção e rolagem).
   // Cada tela tem a própria proteção: um erro numa delas não apaga a janela inteira.
   const pane = (k: ViewKey, node: ReactNode) => (visited.has(k) || k === "scan" ? <div key={k} data-pane={k} style={{ display: view === k ? "block" : "none", ["--accent" as string]: viewColor(k) }}><ErrorBoundary name={TITLES[k][0]}><Suspense fallback={<Flex justify="center" style={{ padding: 64 }}><Spin size="large" /></Flex>}>{node}</Suspense></ErrorBoundary></div> : null);
@@ -311,6 +330,17 @@ export function Shell() {
         </Layout.Sider>
         <Layout.Content className="content">
           <div className="content-inner">
+            {trip && view !== "checkup" && (
+              <div className="checkup-trip" style={{ ["--accent" as string]: viewColor("checkup") }}>
+                <ViewIcon view="checkup" />
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <b>Você veio do Check-up</b>
+                  <span className="muted"> para resolver: {trip.title}</span>
+                </div>
+                <Button type="primary" icon={<RollbackOutlined />} onClick={backToCheckup}>Voltar e verificar de novo</Button>
+                <Button type="text" aria-label="Fechar esta faixa" icon={<CloseOutlined />} onClick={() => setTrip(null)} />
+              </div>
+            )}
             {pane("home", <HomeView />)}
             {pane("checkup", <CheckupView />)}
             {pane("drives", <DrivesView />)}
