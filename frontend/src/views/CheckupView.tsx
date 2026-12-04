@@ -131,9 +131,12 @@ export function CheckupView() {
   }, [recheck, running, clearRecheck, start]);
 
 
-  const header = (
+  // Antes do primeiro check-up o botão fica só no cartão de abertura (sem
+  // repetir no topo); depois, o do topo vira “Parar” ou “Verificar de novo”.
+  const header = (hero: boolean) => (
     <PageHeader view="checkup" actions={running
       ? <Button icon={<StopOutlined />} onClick={() => { stop.current = true; }}>Parar</Button>
+      : hero ? undefined
       : <Button type="primary" icon={<ScanOutlined />} data-hotkey="refresh" onClick={() => start()}>{found ? "Verificar de novo" : "Fazer check-up"}</Button>} />
   );
 
@@ -141,7 +144,7 @@ export function CheckupView() {
   if (!steps) {
     return (
       <>
-        {header}
+        {header(true)}
         <section className="checkup-hero">
           <span className="checkup-hero-ico"><ScanOutlined /></span>
           <div style={{ flex: 1, minWidth: 0 }}>
@@ -152,7 +155,7 @@ export function CheckupView() {
             </div>
             {prev && <div className="small muted" style={{ marginTop: 8 }}>Último check-up: {fmtDate(prev.at, true)} · nota {prev.score}{prev.coverage === "partial" ? " (parcial)" : prev.coverage !== "complete" ? " (cobertura não registrada)" : ""}{prev.gain > 0 ? " · " + fmtBytes(prev.gain) + " para liberar" : ""}</div>}
           </div>
-          <Button type="primary" size="large" icon={<ScanOutlined />} onClick={() => start()}>Fazer check-up</Button>
+          <Button type="primary" size="large" icon={<ScanOutlined />} data-hotkey="refresh" disabled={running} onClick={() => start()}>Fazer check-up</Button>
         </section>
       </>
     );
@@ -192,7 +195,7 @@ export function CheckupView() {
   if (running || !found) {
     return (
       <>
-        {header}
+        {header(false)}
         <section className="checkup-run">
           <Flex vertical align="center" gap={10} style={{ minWidth: 220 }}>
             <Progress type="circle" percent={pct} size={150} strokeColor="var(--accent)" format={(p) => <span style={{ fontSize: 30, fontWeight: 650 }}>{p}%</span>} />
@@ -262,7 +265,7 @@ export function CheckupView() {
 
   return (
     <>
-      {header}
+      {header(false)}
       {diffBox}
       <section className="checkup-score" style={{ ["--score" as string]: color }}>
         <Progress type="dashboard" percent={n} size={130} strokeColor={color} format={() => <span style={{ fontSize: 34, fontWeight: 700, color }}>{n}</span>} />
