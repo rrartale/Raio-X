@@ -62,7 +62,8 @@ frontend/dist/               interface compilada pelo Vite (embutida no .exe)
 tools/genicon/               gera build/appicon.png e build/windows/icon.ico (desenho em código)
 tools/teste-pastas-vazias.ps1  bateria de teste manual da tela Pastas vazias (prepara, confere e limpa)
 build/windows/               ícone, manifesto e dados de versão do .exe
-build-windows.ps1            testes + bindings + interface + executável
+build-windows.ps1            testes + bindings + interface + executável (+ instalador com -Installer)
+installer/RaioXDoDisco.iss   script do instalador (Inno Setup 6)
 docs/                        documentação de funções específicas (auditoria do Windows Installer e pastas críticas)
 ```
 
@@ -74,7 +75,22 @@ Pré-requisitos: Go 1.27 ou mais recente, Node.js 22 ou mais recente e o runtime
 .\build-windows.ps1
 ```
 
-O script gera `build\bin\RaioXDoDisco.exe`, o aplicativo portátil. Não precisa de instalação: basta copiar e executar. Para ter um atalho, clique com o botão direito no arquivo e escolha “Fixar no Iniciar”.
+O script gera `build\bin\RaioXDoDisco.exe`, o aplicativo portátil, que também roda sem instalação.
+
+### Instalador
+
+Com `-Installer`, o script também gera `build\bin\instalador\RaioXDoDisco-Setup-<versão>.exe` ([installer/RaioXDoDisco.iss](installer/RaioXDoDisco.iss)). Ele precisa do Inno Setup 6 (`winget install JRSoftware.InnoSetup`).
+
+```powershell
+.\build-windows.ps1 -Installer
+```
+
+O instalador é em português e não pede administrador. Ele instala só para o usuário em `%LOCALAPPDATA%\Programs\Raio-X do Disco` e cria o atalho no menu Iniciar. O atalho na Área de Trabalho é opcional e vem marcado. O programa aparece em Configurações › Aplicativos, com desinstalador. Como a pasta é do usuário, a atualização pelo Sobre continua trocando o executável sozinha. Ao abrir, o Raio-X acerta a versão mostrada em Aplicativos (`internal/core/installer.go`). Para outra pessoa, a versão no GitHub publica os dois arquivos:
+
+- `RaioXDoDisco-Setup-x.y.z.exe`, para quem vai instalar;
+- `RaioXDoDisco.exe`, usado pela atualização pelo Sobre e por quem prefere a versão portátil.
+
+Nas notas da versão, o SHA-256 do `RaioXDoDisco.exe` vem **primeiro**, porque as versões até a 3.0.7 leem só o primeiro hash. Escreva “Setup” ou “instalador” na linha do hash do instalador.
 
 Para gerar uma **versão candidata** (para testar antes de publicar) sem trocar o executável em uso, informe a versão e outro arquivo de saída:
 

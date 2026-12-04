@@ -5,7 +5,10 @@
 #   .\build-windows.ps1 -Version 2.5.0-rc.1 -OutFile build\bin\homologacao\RaioXDoDisco-2.5.0-rc.1.exe
 #       versão candidata para homologação: outro nome e outra pasta, sem trocar
 #       o build\bin\RaioXDoDisco.exe que está em uso
-param([switch]$SkipTests, [string]$Version = '', [string]$OutFile = 'build\bin\RaioXDoDisco.exe')
+#   .\build-windows.ps1 -Installer  # também gera o instalador (Inno Setup 6) em
+#       build\bin\instalador\RaioXDoDisco-Setup-<versão>.exe
+#       Para instalar o Inno Setup: winget install JRSoftware.InnoSetup
+param([switch]$SkipTests, [switch]$Installer, [string]$Version = '', [string]$OutFile = 'build\bin\RaioXDoDisco.exe')
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
 
@@ -16,6 +19,16 @@ function Check($what) { if ($LASTEXITCODE -ne 0) { throw "Falha: $what." } }
 
 Need go 'Instale o Go 1.25+ em https://go.dev/dl/'
 Need npm 'Instale o Node.js 22+ em https://nodejs.org/'
+if ($Installer) {
+    # Procurado antes de compilar, para não descobrir a falta só no fim.
+    $iscc = (Get-Command iscc -ErrorAction SilentlyContinue).Source
+    if (-not $iscc) {
+        $iscc = @("$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe",
+                  "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe",
+                  "$env:ProgramFiles\Inno Setup 6\ISCC.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
+    }
+    if (-not $iscc) { throw 'Inno Setup 6 não encontrado. Instale com: winget install JRSoftware.InnoSetup' }
+}
 $gobin = Join-Path (go env GOPATH) 'bin'
 $env:PATH = "$gobin;$env:PATH"
 
@@ -81,3 +94,31 @@ try {
 
 Get-Item $OutFile | ForEach-Object { Write-Host ('  {0}  ({1} MB)' -f $_.Name, [math]::Round($_.Length / 1MB, 1)) }
 Write-Host "Pronto. Aplicativo em $OutFile"
+
+if ($Installer) {
+    Write-Host '> Gerando o instalador...'
+    $appVersion = $Version
+    if (-not $appVersion) {
+        $m = Select-String -Path main.go -Pattern '^var version = "([^"]+)"' | Select-Object -First 1
+        if (-not $m) { throw 'Não achei a versão em main.go.' }
+        $appVersion = $m.Matches[0].Groups[1].Value
+    }
+    # O Inno Setup só lê a licença em UTF-8 se ela tiver BOM; vai uma cópia com BOM.
+    $tmp = Join-Path ([IO.Path]::GetTempPath()) "raiox-instalador-$PID"
+    New-Item -ItemType Directory -Force $tmp | Out-Null
+    try {
+        $lic = Join-Path $tmp 'LICENCA.txt'
+        [IO.File]::WriteAllText($lic, [IO.File]::ReadAllText((Resolve-Path 'LICENCA.txt')), [Text.UTF8Encoding]::new($true))
+        $setupDir = Join-Path $PSScriptRoot 'build\bin\instalador'
+        New-Item -ItemType Directory -Force $setupDir | Out-Null
+        & $iscc /Q "/DAppVersion=$appVersion" "/DExeFile=$((Resolve-Path $OutFile).Path)" "/DLicenseFile=$lic" "/DOutDir=$setupDir" 'installer\RaioXDoDisco.iss'
+        Check 'geração do instalador'
+    } finally { Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue }
+    $setup = Join-Path $setupDir "RaioXDoDisco-Setup-$appVersion.exe"
+    Write-Host "Instalador em $setup"
+    # Os dois arquivos vão para a versão no GitHub: o instalador para quem chega
+    # agora e o .exe para a atualização pelo Sobre (que confere este SHA-256).
+    foreach ($f in @($OutFile, $setup)) {
+        Write-Host ('  SHA-256 {0}: {1}' -f (Split-Path -Leaf $f), (Get-FileHash $f -Algorithm SHA256).Hash)
+    }
+}

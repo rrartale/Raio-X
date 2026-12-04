@@ -44,6 +44,15 @@ func TestReleaseSHA256(t *testing.T) {
 	if releaseSHA256("sem hash") != "" || releaseSHA256("SHA-256: 1234") != "" {
 		t.Fatal("não podia achar hash")
 	}
+	setup := strings.Repeat("cd", 32)
+	both := "**Instalador** (`RaioXDoDisco-Setup-9.9.9.exe`) SHA-256: `" + setup + "`\n" +
+		"**Executável** (`RaioXDoDisco.exe`) SHA-256: `" + sha + "`\n"
+	if got := releaseSHA256(both); got != strings.ToUpper(sha) {
+		t.Fatalf("pegou o hash do instalador: %q", got)
+	}
+	if releaseSHA256("Setup SHA-256: `"+setup+"`") != "" {
+		t.Fatal("só há o hash do instalador")
+	}
 }
 
 func TestSelfUpdateDownloadAndApply(t *testing.T) {

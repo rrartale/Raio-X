@@ -37,13 +37,19 @@ type UpdateReady struct {
 
 var shaInNotes = regexp.MustCompile("(?i)SHA-?256[^0-9a-f]{0,20}([0-9a-f]{64})")
 
-// releaseSHA256 lê o SHA-256 que as notas da versão publicam.
+// releaseSHA256 lê o SHA-256 do executável que as notas da versão publicam.
+// As notas também trazem o do instalador (RaioXDoDisco-Setup-x.y.z.exe): a
+// linha que fala em Setup ou instalador é pulada. As versões até a 3.0.7 leem
+// só o primeiro hash, por isso o do executável vem sempre primeiro nas notas.
 func releaseSHA256(notes string) string {
-	m := shaInNotes.FindStringSubmatch(notes)
-	if m == nil {
-		return ""
+	for _, m := range shaInNotes.FindAllStringSubmatchIndex(notes, -1) {
+		line := notes[strings.LastIndexByte(notes[:m[0]], '\n')+1 : m[1]]
+		if l := strings.ToLower(line); strings.Contains(l, "setup") || strings.Contains(l, "instalador") {
+			continue
+		}
+		return strings.ToUpper(notes[m[2]:m[3]])
 	}
-	return strings.ToUpper(m[1])
+	return ""
 }
 
 // Trocados nos testes.

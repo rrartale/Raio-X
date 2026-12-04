@@ -31,6 +31,11 @@ func main() {
 	// Depois de uma atualização, a versão nova espera a anterior fechar antes
 	// de abrir (o Raio-X só abre uma vez).
 	core.WaitForPrevious(os.Args[1:])
+	// Instalado pelo instalador e atualizado pelo Sobre: a versão em
+	// Configurações › Aplicativos acompanha a do executável.
+	if exe, err := os.Executable(); err == nil {
+		core.SyncInstalledVersion(exe, version)
+	}
 	var win *application.WebviewWindow
 	app := application.New(application.Options{
 		Name:        "Raio-X do Disco",
