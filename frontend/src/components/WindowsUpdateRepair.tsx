@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Alert, Button, Flex, Spin, Tag } from "antd";
 import {
-  CheckCircleFilled, ClockCircleOutlined, CloseCircleFilled, DeleteOutlined, ExportOutlined, FolderOutlined, HistoryOutlined, LoadingOutlined, MedicineBoxOutlined,
-  ReloadOutlined, SyncOutlined, WarningFilled,
+  CheckCircleFilled, ClockCircleOutlined, CloseCircleFilled, DeleteOutlined, DownOutlined, ExportOutlined, FolderOutlined, HistoryOutlined, LoadingOutlined,
+  MedicineBoxOutlined, OrderedListOutlined, QuestionCircleOutlined, ReloadOutlined, SyncOutlined, UpOutlined, WarningFilled,
 } from "@ant-design/icons";
 import { api, type FailedUpdate, type WUOldCache, type WURepairStatus } from "../api";
 import { errMsg, fmtBytes, fmtDate, nf } from "../lib/format";
@@ -26,6 +26,8 @@ const STATE_ICON: Record<string, React.ReactNode> = {
   ok: <CheckCircleFilled className="ok-text" />, warn: <WarningFilled className="warn-text" />, fail: <CloseCircleFilled style={{ color: "#d33f3f" }} />,
 };
 
+type Panel = "steps" | "old" | "more" | null;
+
 const kbOf = (title: string) => /KB\d{6,}/i.exec(title)?.[0].toUpperCase() || "";
 
 /**
@@ -43,6 +45,7 @@ export function WindowsUpdateRepair({ active }: { active: boolean }) {
   const [deleting, setDeleting] = useState(false);
   const [lastUpdate, setLastUpdate] = useState(0);
   const loadedHealth = useRef(false);
+  const [panel, setPanel] = useState<Panel>(null);
 
   const loadStatus = useCallback(async () => {
     try { setSt(await api.GetWindowsUpdateRepair()); } catch { /* sem pasta de dados: fica sem histórico */ }
@@ -67,6 +70,8 @@ export function WindowsUpdateRepair({ active }: { active: boolean }) {
 
   // Enquanto o reparo roda, relê o andamento.
   const running = !!st && !st.done && !st.stale;
+  // Com o reparo rodando ou interrompido, as etapas aparecem abertas.
+  useEffect(() => { if (running || st?.stale) setPanel("steps"); }, [running, st?.stale]);
   useEffect(() => {
     if (!active || !running) return;
     const t = window.setInterval(loadStatus, 4000);
@@ -127,6 +132,13 @@ export function WindowsUpdateRepair({ active }: { active: boolean }) {
     setDeleting(false);
     loadStatus();
   };
+  /** Botão que abre um painel e fecha o que estiver aberto. */
+  const toggle = (p: Exclude<Panel, null>, icon: React.ReactNode, label: string, dot = false) => (
+    <Button size="small" icon={icon} type={panel === p ? "primary" : "default"} ghost={panel === p}
+      onClick={() => setPanel(panel === p ? null : p)}>
+      {label}{dot && <span className="wu-dot" title="Já dá para apagar" />} {panel === p ? <UpOutlined style={{ fontSize: 10 }} /> : <DownOutlined style={{ fontSize: 10 }} />}
+    </Button>
+  );
   const real = (failed || []).filter((x) => !x.preview);
   const kbs = [...new Set((failed || []).map((x) => kbOf(x.title)).filter(Boolean))];
 
@@ -169,27 +181,36 @@ export function WindowsUpdateRepair({ active }: { active: boolean }) {
           )}
       </div>
 
-      <ol className="wu-steps">
-        {STEPS.map(([title, sub], i) => {
-          const s = st?.steps?.[i];
-          return (
-            <li key={title} className={s ? "wu-step " + s.state : "wu-step"}>
-              <span className="wu-step-ico">{s ? STATE_ICON[s.state] || STATE_ICON.wait : <span className="wu-step-n">{i + 1}</span>}</span>
-              <div style={{ minWidth: 0 }}>
-                <div>{title}</div>
-                {(s?.note || sub) && <div className="small muted">{s?.note || sub}</div>}
-              </div>
-            </li>
-          );
-        })}
-      </ol>
+      {st?.done && (
+        <div className="small ok-text wu-line">
+          <CheckCircleFilled /> Reparo concluído em {fmtDate(st.finished || st.started, true)}. Se ainda não reiniciou, <b>reinicie o computador</b> e clique em “Tentar novamente” no Windows Update.
+        </div>
+      )}
 
-      {st && (st.done ? (
-        <Alert type="success" showIcon style={{ marginTop: 12 }}
-          title={<>Reparo concluído em {fmtDate(st.finished || st.started, true)}. Agora <b>reinicie o computador</b> e clique em “Tentar novamente” no Windows Update.</>}
-          description={st.renamed?.length && old.length ? <>As pastas antigas do cache ficaram guardadas; depois que as atualizações instalarem, dá para apagá-las logo abaixo.</> : undefined}
-          action={<Button onClick={() => open("windowsupdate")}>Abrir o Windows Update</Button>} />
-      ) : st.stale ? (
+      <Flex gap={8} wrap className="wu-toggles">
+        {toggle("steps", <OrderedListOutlined />, "Etapas do reparo")}
+        {old.length > 0 && toggle("old", <FolderOutlined />, `Pastas antigas do cache · ${fmtBytes(oldTotal)}`, updatedSince && deletable.length > 0)}
+        {toggle("more", <QuestionCircleOutlined />, "Se ainda falhar")}
+      </Flex>
+
+      {panel === "steps" && (
+        <ol className="wu-steps">
+          {STEPS.map(([title, sub], i) => {
+            const s = st?.steps?.[i];
+            return (
+              <li key={title} className={s ? "wu-step " + s.state : "wu-step"}>
+                <span className="wu-step-ico">{s ? STATE_ICON[s.state] || STATE_ICON.wait : <span className="wu-step-n">{i + 1}</span>}</span>
+                <div style={{ minWidth: 0 }}>
+                  <div>{title}</div>
+                  {(s?.note || sub) && <div className="small muted">{s?.note || sub}</div>}
+                </div>
+              </li>
+            );
+          })}
+        </ol>
+      )}
+
+      {st && !st.done && (st.stale ? (
         <Alert type="warning" showIcon style={{ marginTop: 12 }}
           title={`O reparo começado em ${fmtDate(st.started, true)} não chegou ao fim`}
           description="A janela foi fechada no meio ou o computador foi desligado. Pode rodar de novo: as etapas que já deram certo não atrapalham." />
@@ -199,7 +220,7 @@ export function WindowsUpdateRepair({ active }: { active: boolean }) {
           description="Acompanhe por lá ou aqui. Não feche a janela até aparecer “Pronto”. Se o aviso do Windows foi recusado, nada foi alterado." />
       ))}
 
-      {old.length > 0 && (
+      {panel === "old" && old.length > 0 && (
         <div className="wu-old">
           <Flex gap={12} align="flex-start" wrap>
             <div style={{ flex: "1 1 320px", minWidth: 0 }}>
@@ -222,8 +243,9 @@ export function WindowsUpdateRepair({ active }: { active: boolean }) {
         </div>
       )}
 
+      {panel === "more" && (
       <div className="wu-more">
-        <b className="small">Se ainda falhar depois de reiniciar</b>
+        <div className="small muted">Se o Windows Update ainda falhar depois do reparo e de reiniciar:</div>
         <div className="wu-more-grid">
           <div>
             <div className="small"><b>Reinstalar o Windows mantendo tudo.</b> Em Recuperação, “Corrigir problemas usando o Windows Update” baixa a versão atual e reinstala por cima, mantendo arquivos, programas e configurações. Leva cerca de uma hora e resolve quase sempre.</div>
@@ -245,6 +267,7 @@ export function WindowsUpdateRepair({ active }: { active: boolean }) {
           </div>
         </div>
       </div>
+      )}
     </section>
   );
 }
