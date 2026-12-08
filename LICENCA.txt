@@ -1,0 +1,24 @@
+Raio-X do Disco
+Copyright (c) 2026 rrartale
+
+Gratuito, com distribuição livre.
+
+Este programa é licenciado sob a licença Creative Commons
+Atribuição-NãoComercial-SemDerivações 4.0 Internacional (CC BY-NC-ND 4.0).
+
+Você pode copiar e redistribuir o programa em qualquer meio ou formato,
+desde que:
+
+  - Atribuição: cite o autor (rrartale) e indique esta licença;
+  - NãoComercial: não cobre pelo programa nem o use para fins comerciais
+    de venda ou revenda;
+  - SemDerivações: não distribua versões modificadas.
+
+O programa é fornecido "como está", sem garantia de qualquer tipo. O autor
+não se responsabiliza por danos decorrentes do seu uso.
+
+Resumo da licença:  https://creativecommons.org/licenses/by-nc-nd/4.0/deed.pt-br
+Texto legal:        https://creativecommons.org/licenses/by-nc-nd/4.0/legalcode.pt
+
+Os componentes de terceiros incluídos no programa (Wails, React, Ant Design,
+AG Grid, AG Charts e outros) continuam sob as licenças dos seus autores.
