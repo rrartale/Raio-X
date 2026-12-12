@@ -47,6 +47,10 @@ Se você usava o executável avulso (`RaioXDoDisco.exe`, sem instalar), o instal
 - Nada é apagado sem a sua confirmação. O que sai vai para a Lixeira, e o Histórico desfaz.
 - Cada versão é assinada pelo autor. Antes de atualizar, o programa confere essa assinatura e o SHA-256 do instalador, que ficam nas notas da versão; se algo não confere, nada é instalado. Essa assinatura é conferida pelo próprio Raio-X e não é a assinatura do Windows (Authenticode), que o instalador não tem.
 
+## Privacidade
+
+Consulte a [política de privacidade da edição de análise para a Microsoft Store](Privacidade-Microsoft-Store.md) para saber como o aplicativo lê arquivos e como proteger os relatórios CSV que você exporta.
+
 ## Licença
 
 Gratuito, com distribuição livre, sob a licença Creative Commons Atribuição-NãoComercial-SemDerivações 4.0 Internacional ([CC BY-NC-ND 4.0](https://creativecommons.org/licenses/by-nc-nd/4.0/deed.pt-br)): pode copiar e redistribuir, citando o autor, sem cobrar e sem modificar. O texto está em [LICENCA.txt](LICENCA.txt).
